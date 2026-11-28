@@ -114,6 +114,18 @@ describe('PlayerBar', () => {
     expect(player.get().t).toBe(duration(3) - 1);
   });
 
+  it('captures the pointer, so a drag that ends outside the timeline still ends', () => {
+    const { player } = mount();
+    const capture = vi.fn();
+    Object.assign(slider(), { setPointerCapture: capture });
+    // jsdom has no PointerEvent, so the id goes on the event by hand.
+    const down = new MouseEvent('pointerdown', { bubbles: true });
+    Object.assign(down, { pointerId: 7 });
+    fireEvent(slider(), down);
+    expect(capture).toHaveBeenCalledWith(7);
+    expect(player.get().scrubbing).toBe(true);
+  });
+
   it('leaves the left and right keys to the page, and keeps Home and End', () => {
     mount();
     expect(fireEvent.keyDown(slider(), { key: 'ArrowLeft' })).toBe(false);

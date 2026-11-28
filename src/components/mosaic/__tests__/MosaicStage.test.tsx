@@ -509,6 +509,66 @@ describe('MosaicStage', () => {
     expect(snapshot.destroy).toHaveBeenCalled();
   });
 
+  /** The red tint where the first tile of the last movement starts, 0 to 255. */
+  const startTint = () => Math.round(lastMove()[0][4] * 255);
+
+  it('goes to the held current face when a new list arrives in a movement', async () => {
+    await atRest({ paused: true });
+    await seek(8100);
+    act(() => control.setPhotos(photos('q')));
+    await settle(10);
+    expect(state().t).toBe(holdStart(1));
+  });
+
+  it('bridges from the face that the screen names', async () => {
+    await atRest({ paused: true });
+    await seek(7600);
+    act(() => control.setPhotos(photos('q')));
+    await settle(6);
+    expect([lastMove()[1], startTint(), endTint()]).toEqual(['morph', 40, 40]);
+  });
+
+  it('ends a bridge on a seek', async () => {
+    await atRest({ paused: true });
+    act(() => control.setPhotos(photos('q')));
+    await settle(6);
+    expect(progress()).toBeLessThan(0.5);
+    await seek(8100);
+    expect(progress()).toBe(0.5);
+    expect([startTint(), endTint()]).toEqual([40, 200]);
+  });
+
+  it('bridges a change of people from the face on screen, and holds the time', async () => {
+    await atRest();
+    act(() => control.setPeople([person('b'), person('a')]));
+    await flush();
+    const held = state().t;
+    expect(held).toBe(holdStart(0));
+    expect([lastMove()[1], startTint(), endTint()]).toEqual(['morph', 40, 200]);
+    await wait(500);
+    expect(progress()).toBeLessThan(1);
+    expect(state().t).toBe(held);
+    await wait(1000);
+    expect(state().t).toBeGreaterThan(held);
+  });
+
+  it('starts at once with reduced motion', async () => {
+    await mount({ reduced: true });
+    await settle(1);
+    expect(state().started).toBe(true);
+  });
+
+  it('gives no frames while a portrait loads', async () => {
+    mocks.loadPortrait.mockImplementation((cover: SerializedFace) =>
+      cover.id === 'c-a' ? Promise.resolve(portrait(40)) : new Promise(() => {})
+    );
+    await mount();
+    await settle(10);
+    expect(handle.frames(4000)).toBeNull();
+    expect(renderer.snapshot).not.toHaveBeenCalled();
+    expect(spies.onComplete).not.toHaveBeenCalledWith(true);
+  });
+
   it('destroys the renderer on close', async () => {
     const { unmount } = await atRest();
     unmount();

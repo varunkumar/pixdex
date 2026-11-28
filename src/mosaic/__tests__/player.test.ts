@@ -102,6 +102,17 @@ describe('mosaic player', () => {
     expect(make({ reduced: true, t: holdStart(1) }).get().t).toBe(holdStart(1));
   });
 
+  it('shows only finished faces with reduced motion, also after a seek', () => {
+    const p = make({ reduced: true });
+    p.seek(100, 0);
+    expect(p.get().t).toBe(holdStart(0));
+    p.seek(8100, 0);
+    expect(p.get().t).toBe(holdStart(1));
+    p.seek(holdStart(2) + 5100, 0);
+    expect(p.get().t).toBe(holdStart(2));
+    expect(make({ reduced: true, t: 8100 }).get().t).toBe(holdStart(1));
+  });
+
   it('restores a saved time and pause, inside the range', () => {
     expect(make({ t: 8000, paused: true }).get()).toMatchObject({ t: 8000, paused: true });
     expect(make({ t: 1e9 }).get().t).toBe(duration(3) - 1);
