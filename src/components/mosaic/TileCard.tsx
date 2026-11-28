@@ -3,14 +3,16 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactElement } fr
 import { MdClose, MdOpenInFull } from 'react-icons/md';
 import { MOSAIC_PHOTO_TRANSITION } from '../../mosaic/board';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
+import { originalPath } from '../../services/originals';
 import type { Picked } from './MosaicStage';
 
-/** The widest card, the same as in the style sheet. */
-const CARD_PX = 520;
+/** The widest card and its share of the smaller window side, the same as in the style sheet. */
+const CARD_PX = 900;
+const CARD_SHARE = 0.9;
 
 /** Where the card starts and ends its movement: the place and size of the tile. */
 function fromTile({ x, y, size }: Picked): CSSProperties {
-  const width = Math.min(0.8 * Math.min(window.innerWidth, window.innerHeight), CARD_PX);
+  const width = Math.min(CARD_SHARE * Math.min(window.innerWidth, window.innerHeight), CARD_PX);
   return {
     '--from-x': `${x - window.innerWidth / 2}px`,
     '--from-y': `${y - window.innerHeight / 2}px`,
@@ -18,7 +20,11 @@ function fromTile({ x, y, size }: Picked): CSSProperties {
   } as CSSProperties;
 }
 
-/** Preview of one tile: the whole thumbnail, with icons to open the photo or to close. */
+/**
+ * Preview of one tile: the whole photo, with icons to open the photo or to close. The thumbnail shows at once, and the
+ * original takes its place when it is decoded. A failed original (offline, or a format the browser does not know)
+ * keeps the thumbnail.
+ */
 export default function TileCard({
   picked,
   onClose,
@@ -42,6 +48,26 @@ export default function TileCard({
     return () => element.close();
   }, [open]);
 
+  const wanted = picked?.photo.id;
+  const [sharp, setSharp] = useState<string | null>(null);
+  useEffect(() => {
+    if (wanted === undefined) return;
+    const original = new Image();
+    let closed = false;
+    original.src = originalPath(wanted);
+    original.decode().then(
+      () => {
+        if (!closed) setSharp(wanted);
+      },
+      () => {}
+    );
+    return () => {
+      closed = true;
+      // Stops a download that nobody waits for. A decoded picture stays in the cache.
+      original.src = '';
+    };
+  }, [wanted]);
+
   if (!shown) return null;
   const { photo } = shown;
   return (
@@ -64,7 +90,7 @@ export default function TileCard({
       }}
     >
       <img
-        src={workerApiClient.thumbnailUrl(photo)}
+        src={sharp === photo.id ? originalPath(photo.id) : workerApiClient.thumbnailUrl(photo)}
         alt="Selected photo"
         className="pdx-mosaic-card-picture"
         style={{ viewTransitionName: MOSAIC_PHOTO_TRANSITION }}

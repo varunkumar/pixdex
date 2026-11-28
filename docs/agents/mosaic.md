@@ -45,6 +45,8 @@ Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-l
   actions. The person button opens the selected people. They jump to a face or remove an added person.
 - Keys: space plays or pauses, left and right go to the previous or next person, Home and End work on the timeline,
   Escape closes. The lists keep their own keys, and Escape closes only the list.
+- The preview card shows the thumbnail at once, then the original (`/api/originals/:id`) when it is decoded. A
+  failure keeps the thumbnail with no message. Close stops the load. Do not load an original before a card opens.
 - Reduced motion: no intro and no play. The page shows finished faces and cross-fades a jump. No play button.
 - Back state (`useHistoryState`): `mosaic-time` (saved on pause and before the photo page opens), `mosaic-paused`.
 - Never draw inside a player listener. React can still hold the old people at that moment.
@@ -79,6 +81,8 @@ Local D1, one face on each photo, 40 albums:
 - About 7 rows for each face. For the limit of 4 people with 3,000 faces each: about 84,000 rows (calculated).
 - 1 statement, 0 writes. The owner set the limit of 4 people after this measurement (it was 6).
 - Worker CPU: at most 400 rows mapped. No embeddings or blobs.
+- Preview card: each opened card sends 1 originals request. It costs 1 Pages Function request, 1 D1 access query and no
+  writes. The tunnel sends the original, often some MB.
 - Pictures: the first show requests up to 400 thumbnails and 4 covers. Each thumbnail is one proxy request, one D1
   query and one R2 read. The browser keeps thumbnails for one year.
 - Chrome, Apple GPU, 1280 by 850 at pixel ratio 2, 3,136 tiles: median frame 16.7 ms in the intro and in a face
