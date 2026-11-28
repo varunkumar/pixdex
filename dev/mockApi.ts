@@ -14,6 +14,7 @@ import type {
   AccessRequest,
   Fact,
   KnownPersonSummary,
+  MosaicPhoto,
   PersonSummary,
   SerializedFace,
   SerializedPhoto,
@@ -314,6 +315,11 @@ const newestOfAsha = LIBRARY.filter((m) => m.people.includes('own-asha'))
   .map((m) => m.photo)
   .sort((a, b) => (b.dateTime ?? '').localeCompare(a.dateTime ?? ''))[0];
 if (newestOfAsha) OWN[0].cover = personFacesOf('own-asha', [newestOfAsha.id])[0];
+// Each own person has a cover with a drawn face crop, so the mosaic portrait can be checked by eye.
+for (const p of OWN) {
+  const newest = p.cover ?? personFacesOf(p.id, LIBRARY.filter((m) => m.people.includes(p.id)).slice(0, 1).map((m) => m.photo.id))[0];
+  p.cover = { ...newest, cropUrl: `/faces/cover-${p.id}/crop` };
+}
 for (const k of KNOWN) k.photoCount = LIBRARY.filter((m) => m.known.includes(k.id)).length;
 
 function list(v: string | null): string[] {
@@ -353,6 +359,42 @@ function search(params: URLSearchParams): { results: SerializedPhoto[]; total: n
     return (b.dateTime ?? '').localeCompare(a.dateTime ?? '');
   });
   return { results: sorted.slice(offset, offset + limit), total: matched.length };
+}
+
+/** Skin, hair and background of each drawn face. */
+const FACE_COLOURS: [string, string, string][] = [
+  ['#e2ad84', '#2a170e', '#35507a'],
+  ['#b07a52', '#17100c', '#d8b25c'],
+  ['#f1c9a5', '#8a4b22', '#2f6b58'],
+  ['#8a5a3b', '#111111', '#c9d3e6'],
+  ['#d9a47a', '#8d8d8d', '#6a2f55'],
+];
+
+function faceSvg(id: string): string {
+  const index = Math.max(0, OWN.findIndex((p) => id === `cover-${p.id}`));
+  const [skin, hair, background] = FACE_COLOURS[index % FACE_COLOURS.length];
+  const ellipse = (cx: number, cy: number, rx: number, ry: number, fill: string) =>
+    `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${fill}"/>`;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 100 100">` +
+    `<rect width="100" height="100" fill="${background}"/>` +
+    ellipse(50, 108, 40, 28, '#20242e') +
+    ellipse(50, 44, 33, 36, hair) +
+    ellipse(50, 53, 26, 32, skin) +
+    ellipse(50, 27, 27, 13, hair) +
+    ellipse(40, 50, 3.6, 3, '#1d1410') +
+    ellipse(60, 50, 3.6, 3, '#1d1410') +
+    `<path d="M40,65 Q50,75 60,65" fill="none" stroke="#7a3b33" stroke-width="2.6"/></svg>`
+  );
+}
+
+/** Photos of the asked people: shared photos first, then newest first. */
+function mosaicPhotos(ids: string[]): MosaicPhoto[] {
+  const count = (m: MockPhoto) => ids.filter((id) => m.people.includes(id)).length;
+  return LIBRARY.filter((m) => count(m) > 0)
+    .sort((a, b) => count(b) - count(a) || (b.photo.dateTime ?? '').localeCompare(a.photo.dateTime ?? ''))
+    .slice(0, 400)
+    .map((m) => ({ id: m.photo.id, thumbnailUrl: m.photo.thumbnailUrl! }));
 }
 
 /** A themed placeholder in the photo's own shape: album colours, a soft sun, a dark hill and the subject as a label. */
@@ -538,6 +580,19 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
     const pendingCount = REQUESTS.filter((r) => r.status === 'pending').length;
     const requests = REQUESTS.filter((r) => !wanted || r.status === wanted).sort((a, b) => b.id - a.id);
     return sendJson(res, 200, { requests, pendingCount, queueFull: pendingCount >= 3 });
+  }
+  if (path === '/people/mosaic') {
+    const ids = [...new Set(list(url.searchParams.get('ids')))];
+    if (ids.length === 0 || ids.length > 4) return sendJson(res, 400, { error: 'ids must list 1 to 4 ids' });
+    return sendJson(res, 200, { photos: mosaicPhotos(ids) });
+  }
+  const crop = /^\/faces\/([^/]+)\/crop$/.exec(path);
+  if (crop) {
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'image/svg+xml');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(faceSvg(decodeURIComponent(crop[1])));
+    return true;
   }
   const personFaces = /^\/people\/([^/]+)\/faces$/.exec(path);
   if (personFaces) {

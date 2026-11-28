@@ -267,6 +267,14 @@ describe('Pages Function identity', () => {
       expect(new Headers(init.headers).get('x-viewer-email')).toBe('friend@example.com');
     });
 
+    it('forwards GET people/mosaic with the verified email', async () => {
+      const res = await get('/api/people/mosaic?ids=p1,p2', 'Friend@example.com');
+      expect(res.status).toBe(200);
+      const [[url, init]] = upstreamCalls();
+      expect(String(url)).toBe('https://worker.example.dev/people/mosaic?ids=p1%2Cp2');
+      expect(new Headers(init.headers).get('x-viewer-email')).toBe('friend@example.com');
+    });
+
     it('forwards GET people/review-queue with the verified email', async () => {
       const res = await get('/api/people/review-queue', 'Friend@example.com');
       expect(res.status).toBe(200);

@@ -33,6 +33,7 @@ touches two areas, read both.
 | [albums](docs/agents/albums.md) | Album cover banner, framing, People and Species tabs, `/albums/contents`, `species=` |
 | [access](docs/agents/access.md) | Access model, sharing, roles, write authorization, invites, `functions/` |
 | [people](docs/agents/people.md) | People, faces, names, ignore, matching, auto-match review, face queries and indexes |
+| [mosaic](docs/agents/mosaic.md) | Face mosaic show, `/people/mosaic`, its saved lists, rate limit and WebGPU renderer |
 | [known](docs/agents/known.md) | Known personalities: gallery, agent commands, Worker routes, `known=` |
 | [indexing](docs/agents/indexing.md) | Agent indexing, Google Drive, originals server, thumbnails, logs |
 | [species](docs/agents/species.md) | Species sidecar, backfill, species ingest and search text |

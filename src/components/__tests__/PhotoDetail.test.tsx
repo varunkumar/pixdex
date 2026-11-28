@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { makePhoto } from '../../test/fixtures';
@@ -76,6 +76,16 @@ describe('PhotoDetail', () => {
     vi.mocked(workerApiClient.getPhotoFaces).mockResolvedValue([]);
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    [{ mosaic: true }, 'pdx-mosaic-photo'],
+    [null, ''],
+  ])('names its picture for the mosaic transition only from the mosaic (%o)', async (state, name) => {
+    const { router } = renderWithRouter(routes, ['/search']);
+    await act(() => router.navigate('/photos/p1', { state }));
+    const image = (await screen.findAllByRole('img'))[0];
+    expect(image.style.getPropertyValue('view-transition-name')).toBe(name);
+  });
 
   it('shows the full description and every photo detail', async () => {
     renderWithRouter(routes, ['/photos/p1']);
