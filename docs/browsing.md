@@ -59,6 +59,7 @@ Many photos fly in and form the face of a person.
 - The bar at the bottom works like a video player. Play or pause the show, and drag the timeline to any moment.
 - Select the face in the bar to see the selected people. Select a person to show that face, or remove an added person.
 - Keys: left and right change the person, space plays or pauses, Escape closes.
+- Select the camera icon to save a picture of the moment that you see. It shows after all photos are loaded.
 - Select "Saved mosaics" to open an earlier mosaic, or to delete it. The list is only in this browser.
 - The browser keeps each mosaic. Select "Regenerate" to make it again with the newest photos. The icon shows 10
   minutes after the last time.

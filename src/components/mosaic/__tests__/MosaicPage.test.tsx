@@ -7,6 +7,7 @@ import { faceOf, holdStart, momentAt } from '../../../mosaic/timeline';
 import { leaveAndGoBack, renderWithRouter } from '../../../test/renderWithProviders';
 import type { PersonSummary, SerializedFace } from '../../../types/api';
 import MosaicPage from '../MosaicPage';
+import type { FrameSource } from '../../../mosaic/capture';
 import type MosaicStage from '../MosaicStage';
 
 vi.mock('../../../services/api/WorkerApiClient', () => ({
@@ -22,10 +23,16 @@ const support = vi.hoisted(() => ({ hasWebGpu: vi.fn() }));
 vi.mock('../../../mosaic/support', () => support);
 
 type StageProps = Parameters<typeof MosaicStage>[0];
-const stage = vi.hoisted(() => ({ props: null as unknown, mounts: 0 }));
+const stage = vi.hoisted(() => ({ props: null as unknown, mounts: 0, frames: null as unknown }));
+const capture = vi.hoisted(() => ({ saveBlob: vi.fn(), takePicture: vi.fn() }));
+vi.mock('../../../mosaic/capture', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../mosaic/capture')>()),
+  ...capture,
+}));
 vi.mock('../MosaicStage', () => {
-  function FakeStage(props: unknown) {
+  function FakeStage(props: { ref?: { current: unknown } }) {
     stage.props = props;
+    if (props.ref) props.ref.current = { frames: stage.frames };
     useEffect(() => void stage.mounts++, []);
     return <div data-testid="stage" />;
   }
@@ -78,6 +85,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   stage.props = null;
   stage.mounts = 0;
+  stage.frames = vi.fn(() => ({}) as FrameSource);
   support.hasWebGpu.mockReturnValue(true);
   vi.mocked(workerApiClient.getMe).mockResolvedValue({ email: VIEWER, admin: false });
   vi.mocked(workerApiClient.getPeople).mockResolvedValue(PEOPLE);
@@ -301,6 +309,46 @@ describe('MosaicPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
     expect(props().photos).toEqual([photos[1]]);
     expect(readSaved(VIEWER, ['a'])?.photos).toEqual([photos[1]]);
+  });
+
+  describe('picture', () => {
+    const complete = (value = true) => act(() => props().onComplete!(value));
+
+    it('shows the camera only when the photos are complete', async () => {
+      show();
+      await ready();
+      await start();
+      expect(screen.queryByRole('button', { name: 'Save picture' })).toBeNull();
+      await complete();
+      expect(screen.getByRole('button', { name: 'Save picture' })).toBeInTheDocument();
+      await complete(false);
+      expect(screen.queryByRole('button', { name: 'Save picture' })).toBeNull();
+    });
+
+    it('saves one picture of the moment at the playhead', async () => {
+      const blob = new Blob(['x']);
+      capture.takePicture.mockResolvedValue(blob);
+      show();
+      await ready();
+      await start();
+      await complete();
+      act(() => props().player.seek(4000, Date.now()));
+      await act(async () => click('Save picture'));
+      expect(stage.frames).toHaveBeenCalledExactlyOnceWith(4000);
+      expect(capture.takePicture).toHaveBeenCalledExactlyOnceWith(expect.anything(), 4000);
+      expect(capture.saveBlob).toHaveBeenCalledExactlyOnceWith(blob, expect.stringMatching(/^pixdex-mosaic-.+\.png$/));
+    });
+
+    it('says when the picture fails', async () => {
+      capture.takePicture.mockRejectedValue(new Error('no memory'));
+      show();
+      await ready();
+      await start();
+      await complete();
+      await act(async () => click('Save picture'));
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not save the picture.');
+      expect(capture.saveBlob).not.toHaveBeenCalled();
+    });
   });
 
   describe('saved mosaics', () => {
