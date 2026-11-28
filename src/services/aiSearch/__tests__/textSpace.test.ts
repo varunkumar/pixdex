@@ -64,7 +64,7 @@ describe('measureTextSpace', () => {
         ({
           drawImage: () => {},
           getImageData: () => ({ data: new Uint8ClampedArray(SIZE * SIZE * 4).fill(128) }),
-        }) as unknown as CanvasRenderingContext2D,
+        }) as unknown as ReturnType<HTMLCanvasElement['getContext']>,
     );
   });
 

@@ -1,0 +1,127 @@
+import { LENS_CELLS } from './board';
+
+/** Pictures on each side of the square atlas. */
+export const ATLAS_SIDE = 20;
+/** Floats for each tile: from and to cell (4), from tint (3), to tint (3), from and to photo (2), delay and curve (2). */
+export const TILE_FLOATS = 14;
+/** Floats of the uniform block, in the order of `Uniforms`. */
+export const UNIFORM_FLOATS = 16;
+/** The share of a transition that the delays use. */
+export const SPREAD = 0.5;
+export const KIND = { intro: 0, morph: 1, fade: 2 } as const;
+
+/**
+ * One quad for each tile. The vertex stage computes the motion from the time, so the CPU does no work in a frame.
+ * An atlas cell without a picture is transparent, so its tile shows the portrait colour.
+ */
+export const SHADER = /* wgsl */ `
+struct Uniforms {
+  view: vec2f,
+  origin: vec2f,
+  boardSize: f32,
+  side: f32,
+  time: f32,
+  kind: f32,
+  lens: vec2f,
+  lensAmount: f32,
+  focus: f32,
+  tintAmount: f32,
+  pad0: f32,
+  pad1: f32,
+  pad2: f32,
+}
+
+@group(0) @binding(0) var<uniform> u: Uniforms;
+@group(0) @binding(1) var atlas: texture_2d<f32>;
+@group(0) @binding(2) var pictures: sampler;
+
+struct Tile {
+  @location(0) path: vec4f,
+  @location(1) fromTint: vec3f,
+  @location(2) toTint: vec3f,
+  @location(3) photos: vec2f,
+  @location(4) motion: vec2f,
+}
+
+struct Varyings {
+  @builtin(position) position: vec4f,
+  @location(0) uv: vec2f,
+  @location(1) tint: vec3f,
+  @location(2) @interpolate(flat) photos: vec2f,
+  @location(3) @interpolate(flat) blend: f32,
+  @location(4) @interpolate(flat) tintAmount: f32,
+  @location(5) @interpolate(flat) ring: f32,
+}
+
+const PI = 3.14159265;
+
+fn ease(p: f32) -> f32 {
+  if (p < 0.5) { return 4.0 * p * p * p; }
+  let q = 2.0 - 2.0 * p;
+  return 1.0 - q * q * q / 2.0;
+}
+
+@vertex
+fn vertex(tile: Tile, @builtin(vertex_index) index: u32) -> Varyings {
+  let corner = vec2f(f32(index & 1u), f32(index >> 1u));
+  let progress = clamp((u.time - tile.motion.x * ${SPREAD}) / ${1 - SPREAD}, 0.0, 1.0);
+  let moved = ease(progress);
+  let fading = u.kind == ${KIND.fade}.0;
+  let from = tile.path.xy;
+  let to = tile.path.zw;
+  var cell = to;
+  var scale = 1.0;
+  if (!fading) {
+    let way = to - from;
+    cell = mix(from, to, moved) + vec2f(-way.y, way.x) * tile.motion.y * sin(PI * moved);
+    if (u.kind == ${KIND.intro}.0) {
+      scale = 1.0 + (1.0 - moved) * 2.5;
+    } else if (any(way != vec2f(0.0))) {
+      scale = 1.0 + 0.6 * sin(PI * moved);
+    }
+  }
+
+  let cellPx = u.boardSize / u.side;
+  let centre = u.origin + (cell + 0.5) * cellPx;
+  var near = u.lensAmount * max(0.0, 1.0 - distance(centre, u.lens) / (${LENS_CELLS}.0 * cellPx));
+  scale *= 1.0 + 3.0 * near * near;
+  var focused = 0.0;
+  if (u.lensAmount > 0.0 && to.y * u.side + to.x == u.focus) {
+    focused = u.lensAmount;
+    scale = mix(scale, 7.0, u.lensAmount);
+    near = max(near, u.lensAmount);
+  }
+  let size = max(cellPx * scale - 0.6, 0.5);
+  let point = centre + (corner - 0.5) * size;
+
+  var out: Varyings;
+  // A larger tile is nearer, so it covers its neighbours.
+  let depth = select(0.9 - min(scale, 8.0) / 10.0, 0.01, focused > 0.0);
+  out.position = vec4f(point.x / u.view.x * 2.0 - 1.0, 1.0 - point.y / u.view.y * 2.0, depth, 1.0);
+  out.uv = corner;
+  out.tint = mix(tile.fromTint, tile.toTint, moved);
+  out.photos = tile.photos;
+  out.blend = select(1.0, moved, fading);
+  out.tintAmount = u.tintAmount * (1.0 - near);
+  out.ring = select(0.0, 1.5 / size, focused > 0.5);
+  return out;
+}
+
+fn picture(photo: f32, uv: vec2f) -> vec4f {
+  // Half a texel of the smallest level keeps the neighbour pictures out.
+  let inside = clamp(uv, vec2f(0.5 / 16.0), vec2f(1.0 - 0.5 / 16.0));
+  let place = vec2f(photo % ${ATLAS_SIDE}.0, floor(photo / ${ATLAS_SIDE}.0));
+  return textureSample(atlas, pictures, (place + inside) / ${ATLAS_SIDE}.0);
+}
+
+@fragment
+fn fragment(in: Varyings) -> @location(0) vec4f {
+  let first = picture(in.photos.x, in.uv);
+  let second = picture(in.photos.y, in.uv);
+  let shown = mix(mix(in.tint, first.rgb, first.a), mix(in.tint, second.rgb, second.a), in.blend);
+  var colour = mix(shown, in.tint, in.tintAmount);
+  let edge = min(min(in.uv.x, in.uv.y), min(1.0 - in.uv.x, 1.0 - in.uv.y));
+  if (edge < in.ring) { colour = vec3f(1.0); }
+  return vec4f(colour, 1.0);
+}
+`;
