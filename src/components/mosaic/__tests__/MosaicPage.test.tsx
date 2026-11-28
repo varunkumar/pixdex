@@ -55,7 +55,11 @@ const routes = [
 ];
 const show = (address = '/people/a/mosaic') => renderWithRouter(routes, [address]);
 const ready = () => screen.findByTestId('stage');
-const rest = () => act(() => props().dispatch({ type: 'progress', share: 1, now: Date.now() }));
+const rest = () =>
+  act(() => {
+    props().dispatch({ type: 'ready' });
+    props().dispatch({ type: 'progress', share: 1, now: Date.now() });
+  });
 const finishIntro = () => act(() => props().dispatch({ type: 'skip', now: Date.now() }));
 const dialog = () => screen.getByRole('dialog', { name: 'Mosaic' });
 const key = (name: string) => act(() => void fireEvent.keyDown(dialog(), { key: name }));
@@ -322,6 +326,39 @@ describe('MosaicPage', () => {
     act(() => props().onError('pictures'));
     click('Retry');
     await waitFor(() => expect(props().photos).toEqual(photos));
+  });
+
+  it('asks for a new list on retry when no picture of the saved one loads', async () => {
+    writeSaved(VIEWER, ['a'], [photos[1]], Date.now());
+    show();
+    await ready();
+    act(() => props().onError('pictures'));
+    click('Retry');
+    await waitFor(() => expect(props().photos).toEqual(photos));
+    expect(workerApiClient.getMosaicPhotos).toHaveBeenCalledExactlyOnceWith(['a']);
+    expect(readSaved(VIEWER, ['a'])?.photos).toEqual(photos);
+    expect(stage.mounts).toBe(2);
+  });
+
+  it('keeps the saved list when the new request on retry fails', async () => {
+    writeSaved(VIEWER, ['a'], [photos[1]], Date.now());
+    vi.mocked(workerApiClient.getMosaicPhotos).mockRejectedValue(new Error('down'));
+    show();
+    await ready();
+    act(() => props().onError('pictures'));
+    click('Retry');
+    await waitFor(() => expect(stage.mounts).toBe(2));
+    expect(props().photos).toEqual([photos[1]]);
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not make a new mosaic.');
+  });
+
+  it('does not ask again on retry after a device error', async () => {
+    show();
+    await ready();
+    act(() => props().onError('device'));
+    click('Retry');
+    await ready();
+    expect(workerApiClient.getMosaicPhotos).toHaveBeenCalledTimes(1);
   });
 
   it('shows a failed photo request with retry', async () => {

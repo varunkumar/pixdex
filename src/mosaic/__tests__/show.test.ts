@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { showReducer, startShow, type Show, type ShowEvent } from '../show';
 
-const start = (over: Partial<Parameters<typeof startShow>[0]> = {}) =>
+const unready = (over: Partial<Parameters<typeof startShow>[0]> = {}) =>
   startShow({ faces: 3, face: 0, paused: false, reduced: false, skipIntro: false, now: 0, ...over });
+/** The stage has drawn its first layout. */
+const start = (over: Partial<Parameters<typeof startShow>[0]> = {}) => showReducer(unready(over), { type: 'ready' });
 const run = (show: Show, ...events: ShowEvent[]) => events.reduce(showReducer, show);
 const tick = (now: number): ShowEvent => ({ type: 'tick', now });
 /** At rest since 0, so the next face change is due at 8000. */
@@ -10,6 +12,24 @@ const rest = (over: Partial<Parameters<typeof startShow>[0]> = {}) =>
   run(start({ skipIntro: true, ...over }), { type: 'progress', share: 1, now: 0 });
 
 describe('mosaic show timing', () => {
+  it('does not start the flight before the stage is ready', () => {
+    const show = unready();
+    expect(run(show, { type: 'progress', share: 1, now: 100 }, tick(60000))).toBe(show);
+    const ready = showReducer(show, { type: 'ready' });
+    expect(showReducer(ready, { type: 'ready' })).toBe(ready);
+    expect(showReducer(ready, { type: 'progress', share: 1, now: 100 }).phase).toBe('intro');
+  });
+
+  it('counts a new layout at rest as a movement', () => {
+    const show = rest();
+    const moving = showReducer(show, { type: 'move', now: 500 });
+    expect(moving).toMatchObject({ phase: 'morph', face: 0, since: 500 });
+    expect(showReducer(moving, tick(2299))).toBe(moving);
+    expect(showReducer(moving, tick(2300)).phase).toBe('rest');
+    const loading = start();
+    expect(showReducer(loading, { type: 'move', now: 5 })).toBe(loading);
+  });
+
   it('starts the flight at 60% of the pictures', () => {
     const show = start();
     expect(showReducer(show, { type: 'progress', share: 0.59, now: 100 })).toBe(show);

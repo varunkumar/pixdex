@@ -22,6 +22,11 @@ Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-l
 
 - The person page shows the "Mosaic" icon only with a cover, 12 photos or more, and `navigator.gpu`.
 - Route: `/people/:id/mosaic?with=<id>,<id>`. The page keeps at most 3 visible others from `with`.
+- The flight starts only after the renderer and the portrait are ready (`ready` event). This keeps the show times and
+  the renderer times together.
+- Photos that load after the intro fade in. A new layout at rest counts as a face change (`move` event): no lens and
+  no picks. An intro that ends on its own sends no new layout.
+- "Retry" after a picture failure asks the server for a new list. A failed request keeps the saved list.
 - Times: the flight starts at 60% of the pictures or after 3 s. Intro 3.5 s. Next face after 8 s. A face change
   takes 1.8 s. The show waits while the lens or card is active, and 3 s more.
 - Grid: 56 by 56 tiles. Below 700 px width: 40 by 40. The page reads the width once.
