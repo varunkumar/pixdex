@@ -17,6 +17,7 @@ Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-l
 | `src/mosaic/saved.ts` | Saved photo lists in `localStorage` (`pixdex.mosaic`) |
 | `src/mosaic/pictures.ts` | Thumbnail and portrait loading, 12 at a time |
 | `src/mosaic/renderer.ts`, `shader.ts` | WebGPU drawing: one instanced quad per tile, 20 by 20 picture atlas with 4 mip levels. `snapshot` draws outside the page |
+| `src/mosaic/capture.ts` | Frame source, file names, file save and the PNG picture (4000 px) |
 | `src/mosaic/support.ts` | `hasWebGpu`. Keep it apart, so the person page does not load the renderer |
 | `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `PlayerBar`, `SavedList`, `TileCard`, `MosaicControls` |
 
@@ -47,6 +48,9 @@ Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-l
   Escape closes. The lists keep their own keys, and Escape closes only the list.
 - The preview card shows the thumbnail at once, then the original (`/api/originals/:id`) when it is decoded. A
   failure keeps the thumbnail with no message. Close stops the load. Do not load an original before a card opens.
+- The camera saves the moment at the playhead as a PNG of 4000 by 4000 px. It shows only after every photo and
+  portrait is ready. It has no lens, bridge, controls or names, and a solid dark background. It sends no request.
+- A picture and a video use `StageHandle.frames`: the same layouts and `buildMove` as the screen, on the timeline only.
 - Reduced motion: no intro and no play. The page shows finished faces and cross-fades a jump. No play button.
 - Back state (`useHistoryState`): `mosaic-time:<page person>` (saved on pause and before the photo page opens) and
   `mosaic-paused:<page person>`.

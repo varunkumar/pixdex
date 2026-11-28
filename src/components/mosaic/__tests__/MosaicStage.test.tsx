@@ -5,7 +5,7 @@ import type { Rgb } from '../../../mosaic/layout';
 import { createPlayer, type Player } from '../../../mosaic/player';
 import { holdStart } from '../../../mosaic/timeline';
 import type { MosaicPhoto, PersonSummary, SerializedFace } from '../../../types/api';
-import MosaicStage from '../MosaicStage';
+import MosaicStage, { type StageHandle } from '../MosaicStage';
 import { TILE_FLOATS } from '../../../mosaic/shader';
 
 const mocks = vi.hoisted(() => ({
@@ -72,7 +72,8 @@ const progress = () => renderer.draw.mock.lastCall![0] as number;
 const state = () => player.get();
 const seek = (t: number) => act(async () => (player.seek(t, Date.now()), void (await vi.advanceTimersByTimeAsync(20))));
 
-const spies = { onPick: vi.fn(), onError: vi.fn() };
+const spies = { onPick: vi.fn(), onError: vi.fn(), onComplete: vi.fn() };
+let handle: StageHandle;
 let player: Player;
 let control: { setPeople: (p: PersonSummary[]) => void; setPhotos: (p: MosaicPhoto[]) => void; setLocked: (v: boolean) => void };
 
@@ -94,6 +95,10 @@ function Harness({ initial }: { initial: MosaicPhoto[] }) {
       label="Mosaic of a"
       onPick={spies.onPick}
       onError={spies.onError}
+      onComplete={spies.onComplete}
+      ref={(made) => {
+        if (made) handle = made;
+      }}
     />
   );
 }
@@ -460,6 +465,48 @@ describe('MosaicStage', () => {
     await flush();
     expect(state().started).toBe(true);
     expect(kinds()).toEqual(['morph', 'intro']);
+  });
+
+  const newSnapshot = () => ({ canvas: {}, setMove: vi.fn(), draw: vi.fn(), destroy: vi.fn() });
+
+  it('says when every photo and portrait is ready, and when that ends', async () => {
+    await atRest();
+    expect(spies.onComplete.mock.calls).toEqual([[true]]);
+    act(() => control.setPhotos(photos('q')));
+    await flush();
+    expect(spies.onComplete.mock.calls).toEqual([[true], [false]]);
+    await settle(10);
+    expect(spies.onComplete.mock.lastCall).toEqual([true]);
+  });
+
+  it('gives no frames before every photo finished', async () => {
+    await mount();
+    await settle(9);
+    expect(handle.frames(4000)).toBeNull();
+    expect(renderer.snapshot).not.toHaveBeenCalled();
+    await settle(1, 'fail');
+    renderer.snapshot.mockReturnValue(newSnapshot());
+    expect(handle.frames(4000)).not.toBeNull();
+    expect(renderer.snapshot).toHaveBeenCalledWith(4000);
+  });
+
+  it.each([false, true])('draws any moment into a snapshot with full motion (reduced %s)', async (reduced) => {
+    await mount({ reduced });
+    await settle(10);
+    const snapshot = newSnapshot();
+    renderer.snapshot.mockReturnValue(snapshot);
+    const screen = renderer.setMove.mock.calls.length;
+    const frames = handle.frames(2160)!;
+    expect(frames.canvas).toBe(snapshot.canvas);
+    frames.draw(0);
+    frames.draw(8100);
+    frames.draw(8150);
+    expect(snapshot.setMove.mock.calls.map(([, kind]) => kind)).toEqual(['intro', 'morph']);
+    expect(snapshot.draw.mock.calls.map(([p]) => p)).toEqual([0, 0.5, expect.closeTo(0.5417, 3)]);
+    expect(renderer.setMove.mock.calls).toHaveLength(screen);
+    expect(renderer.setLens).not.toHaveBeenCalledWith(expect.anything(), expect.any(Number));
+    frames.destroy();
+    expect(snapshot.destroy).toHaveBeenCalled();
   });
 
   it('destroys the renderer on close', async () => {

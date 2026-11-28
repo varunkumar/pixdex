@@ -1,5 +1,16 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactElement } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactElement,
+  type Ref,
+} from 'react';
 import { boardFor, cellAt, TOUCH_LIFT, type Board } from '../../mosaic/board';
+import type { FrameSource } from '../../mosaic/capture';
 import { buildMove, shotOf, type MoveKind } from '../../mosaic/frames';
 import { arrange, gridFor, type Rgb, type TileInstance } from '../../mosaic/layout';
 import { inParallel, loadPortrait, loadTile, PARALLEL } from '../../mosaic/pictures';
@@ -26,6 +37,11 @@ interface Pictures {
   colors: (Rgb | null)[];
   /** Pictures that wait for the renderer, or for this list to show. */
   waiting: Map<number, ImageBitmap>;
+}
+
+export interface StageHandle {
+  /** The shown mosaic at any time, at a square size. Null until every photo and portrait is ready. */
+  frames(size: number): FrameSource | null;
 }
 
 /** The layouts of one list of photos: one for each person. */
@@ -68,6 +84,9 @@ const drop = (p: Pictures) => {
 };
 
 export default function MosaicStage(props: {
+  ref?: Ref<StageHandle>;
+  /** Tells when every photo and portrait of the shown mosaic is ready, and when that ends. */
+  onComplete?: (complete: boolean) => void;
   /** The selected people, each with a cover. A face of the show is a place in this list. */
   people: PersonSummary[];
   photos: MosaicPhoto[];
@@ -78,7 +97,7 @@ export default function MosaicStage(props: {
   onPick: (picked: Picked) => void;
   onError: (kind: 'pictures' | 'device') => void;
 }): ReactElement {
-  const { people, photos, player, locked, label } = props;
+  const { people, photos, player, locked, label, ref } = props;
   const [side] = useState(() => gridFor(window.innerWidth));
   const surface = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
@@ -96,6 +115,7 @@ export default function MosaicStage(props: {
   const waiting = useRef<{ since: number; timer: number } | null>(null);
   const frame = useRef(0);
   const lensOpen = useRef(false);
+  const reported = useRef(false);
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const failed = useRef(false);
   useLayoutEffect(() => {
@@ -121,10 +141,76 @@ export default function MosaicStage(props: {
     if (!latest.current.locked) latest.current.player.setBusy(false, Date.now());
   }, []);
 
+  /** The layout of one person, from the cache. Null until the portrait is ready. */
+  const tilesOf = useCallback(
+    (current: Layouts, person: string) => {
+      const known = current.byPerson.get(person);
+      if (known) return known;
+      const portrait = portraits.current.get(person);
+      if (!portrait) return null;
+      const { pictures, complete } = current;
+      // While the pictures load, each photo has its place. A finished list leaves out the failed ones.
+      const usable = pictures.photos.map((_, i) => i).filter((i) => !complete || !pictures.failed.has(i));
+      const tiles = arrange(usable, pictures.colors, portrait, side);
+      current.byPerson.set(person, tiles);
+      return tiles;
+    },
+    [side]
+  );
+
+  /** True if nothing of the asked mosaic still loads. */
+  const isReady = useCallback(() => {
+    const { people: selected, photos: asked } = latest.current;
+    const pictures = live.current;
+    return (
+      renderer.current !== null &&
+      pictures !== null &&
+      pictures.photos === asked &&
+      isComplete(pictures) &&
+      pictures.loaded.size > 0 &&
+      selected.every((p) => portraits.current.has(p.id))
+    );
+  }, []);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      frames(size) {
+        if (!isReady()) return null;
+        const selected = latest.current.people;
+        const own: Layouts = { pictures: live.current!, complete: true, byPerson: new Map() };
+        const layoutsOfAll = selected.map((p) => tilesOf(own, p.id)!);
+        const snapshot = renderer.current!.snapshot(size);
+        let drawnKey = '';
+        return {
+          canvas: snapshot.canvas,
+          // The timeline only: no bridge, no lens and full motion, also with reduced motion.
+          draw(t) {
+            const shot = shotOf(momentAt(t, selected.length));
+            const key = `${shot.from}|${shot.to}`;
+            if (key !== drawnKey) {
+              const from = shot.from === null ? null : layoutsOfAll[shot.from];
+              snapshot.setMove(buildMove(from, layoutsOfAll[shot.to], shot.kind, side), shot.kind);
+              drawnKey = key;
+            }
+            snapshot.draw(shot.progress);
+          },
+          destroy: () => snapshot.destroy(),
+        };
+      },
+    }),
+    [side, isReady, tilesOf]
+  );
+
   /** Draws the moment of the player. Returns without a drawing while something still loads. */
   const draw = useCallback(
     (time: number) => {
       const { player: show, people: selected } = latest.current;
+      const ready = isReady();
+      if (ready !== reported.current) {
+        reported.current = ready;
+        latest.current.onComplete?.(ready);
+      }
       const pictures = live.current;
       const target = renderer.current;
       if (!target || !pictures || selected.length === 0) return;
@@ -139,18 +225,7 @@ export default function MosaicStage(props: {
         current = { pictures, complete, byPerson: new Map() };
       layouts.current = current;
 
-      const tilesFor = (face: number) => {
-        const person = selected[inRange(face)].id;
-        const known = current.byPerson.get(person);
-        if (known) return known;
-        const portrait = portraits.current.get(person);
-        if (!portrait) return null;
-        // While the pictures load, each photo has its place. A finished list leaves out the failed ones.
-        const usable = pictures.photos.map((_, i) => i).filter((i) => !current.complete || !pictures.failed.has(i));
-        const tiles = arrange(usable, pictures.colors, portrait, side);
-        current.byPerson.set(person, tiles);
-        return tiles;
-      };
+      const tilesFor = (face: number) => tilesOf(current, selected[inRange(face)].id);
 
       const was = drawn.current;
       const cast = selected.map((p) => p.id).join(',');
@@ -208,7 +283,7 @@ export default function MosaicStage(props: {
       const late = time - waiting.current.since >= FLIGHT_WAIT_MS || complete;
       if (state.reduced || share >= FLIGHT_SHARE || (late && pictures.loaded.size > 0)) show.start(time);
     },
-    [side, closeLens]
+    [side, closeLens, isReady, tilesOf]
   );
 
   /** Asks for one frame. The loop goes on while the show or a bridge moves. */
@@ -290,6 +365,11 @@ export default function MosaicStage(props: {
       element.remove();
     };
   }, [side, fail, upload]);
+
+  // A new list or new people can end the ready state without any other event.
+  useEffect(() => {
+    request.current();
+  }, [people, photos]);
 
   useEffect(() => {
     canvas.current?.setAttribute('aria-label', label);

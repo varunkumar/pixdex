@@ -10,12 +10,13 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { MdClose } from 'react-icons/md';
+import { MdClose, MdPhotoCamera } from 'react-icons/md';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useHistoryState } from '../../hooks/useHistoryState';
 import { useMe } from '../../hooks/useMe';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { boardFor } from '../../mosaic/board';
+import { fileName, PICTURE_PX, saveBlob, takePicture } from '../../mosaic/capture';
 import { createPlayer, type PlayerState } from '../../mosaic/player';
 import {
   deleteSaved,
@@ -32,7 +33,7 @@ import { personOptions } from '../../services/peopleKeys';
 import type { PersonSummary } from '../../types/api';
 import FaceTile from '../FaceTile';
 import { Control, MosaicToolbar } from './MosaicControls';
-import MosaicStage, { type Picked } from './MosaicStage';
+import MosaicStage, { type Picked, type StageHandle } from './MosaicStage';
 import PlayerBar from './PlayerBar';
 import SavedList from './SavedList';
 import TileCard from './TileCard';
@@ -99,6 +100,11 @@ function MosaicShow(props: {
   const paused = useSyncExternalStore(player.subscribe, () => player.get().paused);
   const started = useSyncExternalStore(player.subscribe, () => player.get().started);
   const [picked, setPicked] = useState<Picked | null>(null);
+  const stage = useRef<StageHandle>(null);
+  /** Every photo and portrait is on screen, so the mosaic can be saved. */
+  const [complete, setComplete] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failedExport, setFailedExport] = useState<string | null>(null);
   const [cover] = useState(() => {
     if (timeBefore > 0) return null;
     const size = boardFor(window.innerWidth, window.innerHeight).size;
@@ -120,6 +126,20 @@ function MosaicShow(props: {
     setPaused(paused);
     setTime(player.get().t);
   }, [paused, player, setPaused, setTime]);
+
+  const savePicture = async () => {
+    const t = player.get().t;
+    setFailedExport(null);
+    setSaving(true);
+    try {
+      const source = stage.current?.frames(PICTURE_PX);
+      if (source) saveBlob(await takePicture(source, t), fileName('png', new Date()));
+    } catch {
+      setFailedExport('Could not save the picture.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const open = async (id: string) => {
     setTime(player.get().t);
@@ -154,6 +174,8 @@ function MosaicShow(props: {
   return (
     <div className="pdx-mosaic-show">
       <MosaicStage
+        ref={stage}
+        onComplete={setComplete}
         people={cast.people}
         photos={cast.photos}
         player={player}
@@ -170,7 +192,27 @@ function MosaicShow(props: {
         </div>
       )}
       <MosaicToolbar {...props.toolbar} />
-      <PlayerBar player={player} people={cast.people} nameOf={nameOf} fixed={fixed} onRemove={props.onRemove} />
+      <PlayerBar
+        player={player}
+        people={cast.people}
+        nameOf={nameOf}
+        fixed={fixed}
+        onRemove={props.onRemove}
+        actions={
+          complete && (
+            <Control label="Save picture" onClick={() => void savePicture()} loading={saving}>
+              <MdPhotoCamera size={22} />
+            </Control>
+          )
+        }
+      />
+      {failedExport && (
+        <Group className="pdx-mosaic-warning">
+          <Text role="alert" size="sm">
+            {failedExport}
+          </Text>
+        </Group>
+      )}
       <TileCard picked={picked} onClose={() => setPicked(null)} onOpen={(id) => void open(id)} />
     </div>
   );
