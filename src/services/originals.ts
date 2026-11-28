@@ -3,9 +3,11 @@ import type { SerializedPhoto } from '../types/api';
 // Every original (local disk or Google Drive) goes through the same-origin /api/originals
 // proxy (functions/api), which holds the tunnel token server-side and returns 502 when the
 // machine hosting the originals is offline. The agent streams Drive files with its own token.
+export const originalPath = (id: string) => `/api/originals/${encodeURIComponent(id)}`;
+
 export function getOriginalUrl(photo: SerializedPhoto): string | null {
   if (photo.source === 'local' || photo.source === 'google_drive') {
-    return `/api/originals/${encodeURIComponent(photo.id)}`;
+    return originalPath(photo.id);
   }
   return null;
 }

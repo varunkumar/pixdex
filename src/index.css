@@ -490,7 +490,9 @@ body {
 /* Mosaic preview card: it lifts and flips out of its tile, and moves back on close. */
 .pdx-mosaic-card {
   box-sizing: border-box;
-  width: min(80vmin, 520px);
+  width: min(90vmin, 900px);
+  max-width: none;
+  max-height: none;
   padding: 10px;
   overflow: visible;
   border: 0;
@@ -531,7 +533,8 @@ body {
 .pdx-mosaic-card-picture {
   display: block;
   width: 100%;
-  max-height: 70vh;
+  /* The card is never taller than the window: the buttons take the rest. */
+  max-height: calc(min(90vmin, 900px) - 80px);
   object-fit: contain;
   border-radius: 8px;
   cursor: zoom-in;
