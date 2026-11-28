@@ -20,8 +20,6 @@ export interface MosaicRenderer {
   destroy(): void;
 }
 
-export const hasWebGpu = (): boolean => 'gpu' in navigator;
-
 const TINT = 0.5;
 /** Picture sizes in the atlas: 128, 64, 32 and 16 px. */
 const MIP_LEVELS = 4;

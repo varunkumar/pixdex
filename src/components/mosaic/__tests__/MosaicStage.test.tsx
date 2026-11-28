@@ -50,7 +50,7 @@ const layouts = () => renderer.setLayout.mock.calls as [TileInstance[], { kind: 
 const lastLayout = () => layouts()[layouts().length - 1];
 
 const spies = { dispatch: vi.fn(), onPick: vi.fn(), onError: vi.fn() };
-let control: { setPhotos: (p: MosaicPhoto[]) => void; setLocked: (v: boolean) => void; dispatch: (e: ShowEvent) => void; show: Show };
+let control: { setPeople: (p: PersonSummary[]) => void; setPhotos: (p: MosaicPhoto[]) => void; setLocked: (v: boolean) => void; dispatch: (e: ShowEvent) => void; show: Show };
 
 function Harness({ initial, reduced }: { initial: MosaicPhoto[]; reduced: boolean }) {
   const [show, dispatch] = useReducer(showReducer, null, () =>
@@ -58,11 +58,11 @@ function Harness({ initial, reduced }: { initial: MosaicPhoto[]; reduced: boolea
   );
   const [list, setPhotos] = useState(initial);
   const [locked, setLocked] = useState(false);
-  const [people] = useState(() => [person('a'), person('b')]);
+  const [people, setPeople] = useState(() => [person('a'), person('b')]);
   // Every render, so the test always reads the newest values.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
-    control = { setPhotos, setLocked, dispatch, show };
+    control = { setPhotos, setPeople, setLocked, dispatch, show };
   });
   return (
     <MosaicStage
@@ -348,6 +348,14 @@ describe('MosaicStage', () => {
     expect(renderer.setPicture).not.toHaveBeenCalled();
     expect(renderer.setLayout).not.toHaveBeenCalled();
     expect(spies.onError).not.toHaveBeenCalled();
+  });
+
+  it('shows the new face when the list of people changes under it', async () => {
+    await atRest();
+    act(() => control.setPeople([person('b')]));
+    await flush();
+    expect(lastLayout()[1].kind).toBe('morph');
+    expect(lastLayout()[0][0].tint).toEqual([200, 200, 200]);
   });
 
   it('destroys the renderer on close', async () => {

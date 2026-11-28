@@ -1,0 +1,348 @@
+import { Button, Group, Loader, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { MdClose } from 'react-icons/md';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useHistoryState } from '../../hooks/useHistoryState';
+import { useMe } from '../../hooks/useMe';
+import { usePageTitle } from '../../hooks/usePageTitle';
+import { boardFor } from '../../mosaic/board';
+import { gridFor } from '../../mosaic/layout';
+import { readSaved, REGENERATE_AFTER_MS, writeSaved, type SavedMosaic } from '../../mosaic/saved';
+import { showReducer, startShow } from '../../mosaic/show';
+import { hasWebGpu } from '../../mosaic/support';
+import { workerApiClient } from '../../services/api/WorkerApiClient';
+import { personOptions } from '../../services/peopleKeys';
+import type { PersonSummary } from '../../types/api';
+import FaceTile from '../FaceTile';
+import { Control, MosaicFaces, MosaicToolbar } from './MosaicControls';
+import MosaicStage, { type Picked } from './MosaicStage';
+import TileCard from './TileCard';
+
+/** The person of the page and the people they can add. */
+const MAX_ADDED = 3;
+/** How often the page looks if "Regenerate" can show. */
+const CLOCK_MS = 30_000;
+
+type Mosaic = SavedMosaic & { ids: string[] };
+type Failure = 'pictures' | 'device';
+
+const FAILURES: Record<Failure, string> = {
+  device: 'The mosaic cannot show on this device.',
+  pictures: 'The photos did not load.',
+};
+const TOO_MANY = 'Too many requests. Try again in one minute.';
+const isLimited = (error: unknown) => (error as { status?: number } | null)?.status === 429;
+
+/** A new list from the server, saved in this browser for a known viewer. */
+async function makeMosaic(viewer: string | null, ids: string[]): Promise<Mosaic> {
+  const photos = await workerApiClient.getMosaicPhotos(ids);
+  const saved = viewer ? writeSaved(viewer, ids, photos, Date.now()) : { photos, savedAt: Date.now() };
+  return { ...saved, ids };
+}
+
+/** A message in the middle of the dark page. */
+const Notice = ({ children, onRetry }: { children: ReactNode; onRetry?: () => void }) => (
+  <Stack className="pdx-mosaic-notice" align="center" justify="center">
+    <Text role="alert">{children}</Text>
+    {onRetry && <Button onClick={onRetry}>Retry</Button>}
+  </Stack>
+);
+
+/** The running show: it exists from the first photo list until the page closes or fails. */
+function MosaicShow(props: {
+  mosaic: Mosaic;
+  people: PersonSummary[];
+  nameOf: (id: string) => string;
+  toolbar: Omit<Parameters<typeof MosaicToolbar>[0], 'paused' | 'onPause' | 'onReplay'>;
+  fixed: string;
+  onRemove: (id: string) => void;
+  onError: (kind: Failure) => void;
+}) {
+  const { mosaic, people, nameOf, fixed } = props;
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [facePerson, setFacePerson] = useHistoryState('mosaic-face', fixed);
+  const [pausedBefore, setPaused] = useHistoryState('mosaic-paused', false);
+  const [seen, setSeen] = useHistoryState('mosaic-seen', false);
+  const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // The people and photos change together, one step after the face has its new place in the list.
+  const [cast, setCast] = useState({ people, photos: mosaic.photos });
+  const indexOf = (list: PersonSummary[], id: string) => Math.max(0, list.findIndex((p) => p.id === id));
+  const [show, dispatch] = useReducer(showReducer, null, () =>
+    startShow({ faces: people.length, face: indexOf(people, facePerson), paused: pausedBefore, reduced, skipIntro: seen, now: Date.now() })
+  );
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const [cover] = useState(() => {
+    if (seen) return null;
+    const person = people[indexOf(people, facePerson)];
+    const size = boardFor(window.innerWidth, window.innerHeight, gridFor(window.innerWidth)).size;
+    return { face: { ...person.cover!, personName: null }, size };
+  });
+
+  const current = cast.people[show.face] ?? cast.people[0];
+
+  useLayoutEffect(() => {
+    if (cast.people === people && cast.photos === mosaic.photos) return;
+    dispatch({ type: 'faces', faces: people.length, face: indexOf(people, current.id), now: Date.now() });
+    // After the dispatch, so the stage never sees the new list with the old face number.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCast({ people, photos: mosaic.photos });
+  }, [people, mosaic.photos, cast, current.id]);
+
+  useEffect(() => setFacePerson(current.id), [current.id, setFacePerson]);
+  useEffect(() => setPaused(show.paused), [show.paused, setPaused]);
+  useEffect(() => {
+    if (show.phase === 'rest') setSeen(true);
+  }, [show.phase, setSeen]);
+
+  const open = async (id: string) => {
+    // With the photo data ready, the card picture can grow into the photo page.
+    await queryClient.prefetchQuery({ queryKey: ['photo', id], queryFn: () => workerApiClient.getPhoto(id) });
+    navigate(`/photos/${id}`, { state: { mosaic: true }, viewTransition: true });
+  };
+
+  const still = show.reduced || cast.people.length < 2;
+  const pause = still ? undefined : () => dispatch({ type: 'pause', now: Date.now() });
+  const name = nameOf(current.id);
+
+  // On the window: the focus can be on the dialog, outside this component.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (picked || event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target as Element;
+      if (target.closest('[role="menu"], input')) return;
+      // Space on a button presses that button.
+      if (event.key === ' ' && !target.closest('button')) {
+        event.preventDefault();
+        pause?.();
+      }
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        dispatch({ type: 'step', by: event.key === 'ArrowLeft' ? -1 : 1, now: Date.now() });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  return (
+    <div className="pdx-mosaic-show">
+      <MosaicStage
+        people={cast.people}
+        photos={cast.photos}
+        show={show}
+        dispatch={dispatch}
+        locked={picked !== null}
+        label={`Mosaic of ${name}`}
+        onPick={setPicked}
+        onError={props.onError}
+      />
+      {cover && (
+        <div className="pdx-mosaic-cover" data-gone={show.phase !== 'loading' || undefined} aria-hidden>
+          <span style={{ viewTransitionName: 'pdx-mosaic-cover' }}>
+            <FaceTile face={cover.face} size={cover.size} />
+          </span>
+        </div>
+      )}
+      <MosaicToolbar
+        {...props.toolbar}
+        paused={show.paused}
+        onPause={pause}
+        onReplay={show.reduced ? undefined : () => dispatch({ type: 'replay', now: Date.now() })}
+      />
+      <MosaicFaces
+        people={cast.people}
+        current={current.id}
+        nameOf={nameOf}
+        fixed={fixed}
+        onShow={(id) => dispatch({ type: 'go', face: cast.people.findIndex((p) => p.id === id), now: Date.now() })}
+        onRemove={props.onRemove}
+        caption={`${name} · ${cast.photos.length} ${cast.photos.length === 1 ? 'photo' : 'photos'}`}
+      />
+      <TileCard picked={picked} onClose={() => setPicked(null)} onOpen={(id) => void open(id)} />
+    </div>
+  );
+}
+
+/** The full-screen mosaic of a person, with up to 3 more people from the address (`with=`). */
+export default function MosaicPage() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const me = useMe();
+  const peopleQuery = useQuery({ queryKey: ['people'], queryFn: () => workerApiClient.getPeople() });
+  const people = peopleQuery.data;
+  const [attempt, setAttempt] = useState(0);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [supported] = useState(hasWebGpu);
+
+  const usable = useMemo(() => (people ?? []).filter((p) => p.cover), [people]);
+  const person = usable.find((p) => p.id === id);
+  const withParam = searchParams.get('with') ?? '';
+  // A hand-written address can name anyone: keep only other people that this viewer can see.
+  const added = useMemo(
+    () =>
+      [...new Set(withParam.split(','))]
+        .filter((other) => other !== id && usable.some((p) => p.id === other))
+        .slice(0, MAX_ADDED),
+    [withParam, id, usable]
+  );
+  const ids = useMemo(() => [id, ...added], [id, added]);
+  const names = useMemo(() => new Map(personOptions(people ?? []).map((o) => [o.value, o.label])), [people]);
+  const nameOf = useCallback((personId: string) => names.get(personId) ?? '', [names]);
+  const title = person ? `Mosaic of ${nameOf(person.id)}` : 'Mosaic';
+  usePageTitle(title);
+
+  const queryKey = ['mosaic', me.email, [...ids].sort().join(',')];
+  const query = useQuery({
+    queryKey,
+    // The saved list comes first: only a new set of people, or "Regenerate", asks the server.
+    queryFn: async (): Promise<Mosaic> => {
+      const saved = me.email ? readSaved(me.email, ids) : null;
+      return saved ? { ...saved, ids } : makeMosaic(me.email, ids);
+    },
+    enabled: supported && person !== undefined && !me.loading,
+    staleTime: Infinity,
+    retry: false,
+    placeholderData: keepPreviousData,
+  });
+  const mosaic = query.data;
+  const regenerate = useMutation({
+    mutationFn: (request: { key: unknown[]; viewer: string | null; ids: string[] }) => makeMosaic(request.viewer, request.ids),
+    onSuccess: (made, request) => queryClient.setQueryData(request.key, made),
+  });
+
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const clock = window.setInterval(() => setNow(Date.now()), CLOCK_MS);
+    return () => window.clearInterval(clock);
+  }, []);
+
+  // The people of the list on screen. While a new list loads, these are the people of the old one.
+  const shownIds = mosaic?.ids.join(',');
+  const cast = useMemo(
+    () => (shownIds ? shownIds.split(',').flatMap((shown) => usable.filter((p) => p.id === shown)) : []),
+    [shownIds, usable]
+  );
+
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    element.focus();
+    return () => element.close();
+  }, []);
+
+  const close = () => {
+    // Back keeps the state of the person page, if the viewer came from there.
+    if ((location.state as { fromPerson?: boolean } | null)?.fromPerson) navigate(-1);
+    else navigate(`/people/${id}`, { replace: true, viewTransition: true });
+  };
+  const select = (next: string[]) => {
+    regenerate.reset();
+    const params = new URLSearchParams(searchParams);
+    if (next.length > 0) params.set('with', next.join(','));
+    else params.delete('with');
+    setSearchParams(params, { replace: true, state: location.state });
+  };
+
+  const closeOnly = (
+    <Group className="pdx-mosaic-toolbar">
+      <Control label="Close mosaic" onClick={close}>
+        <MdClose size={26} />
+      </Control>
+    </Group>
+  );
+  const retry = () => {
+    setFailure(null);
+    setAttempt((n) => n + 1);
+    // An empty list is not saved, so ask for it again.
+    if (mosaic?.photos.length === 0) void query.refetch();
+  };
+
+  const problem = !supported
+    ? { text: 'This browser cannot show the mosaic.' }
+    : peopleQuery.isError
+      ? { text: 'Could not load the people.', onRetry: () => void peopleQuery.refetch() }
+      : people && !person
+        ? { text: 'This person was not found.' }
+        : failure
+          ? { text: FAILURES[failure], onRetry: retry }
+          : query.isError && !mosaic
+            ? { text: isLimited(query.error) ? TOO_MANY : 'Could not load the photos.', onRetry: () => void query.refetch() }
+            : null;
+
+  const fresh = mosaic && !query.isPlaceholderData ? now - mosaic.savedAt < REGENERATE_AFTER_MS : true;
+  const warning = regenerate.isError
+    ? isLimited(regenerate.error)
+      ? TOO_MANY
+      : 'Could not make a new mosaic.'
+    : query.isError && mosaic
+      ? isLimited(query.error)
+        ? TOO_MANY
+        : 'Could not load the photos.'
+      : null;
+
+  return (
+    <dialog
+      ref={dialog}
+      className="pdx-mosaic"
+      aria-label="Mosaic"
+      tabIndex={-1}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+    >
+      <VisuallyHidden>
+        <h1>{title}</h1>
+      </VisuallyHidden>
+      {problem ? (
+        <>
+          <Notice onRetry={problem.onRetry}>{problem.text}</Notice>
+          {closeOnly}
+        </>
+      ) : person && mosaic && cast.length > 0 ? (
+        <MosaicShow
+          key={attempt}
+          mosaic={mosaic}
+          people={cast}
+          nameOf={nameOf}
+          fixed={id}
+          onRemove={(other) => select(added.filter((a) => a !== other))}
+          onError={setFailure}
+          toolbar={{
+            candidates: added.length < MAX_ADDED ? usable.filter((p) => !ids.includes(p.id)) : [],
+            nameOf,
+            onAdd: (other) => select([...added, other]),
+            onRegenerate: fresh ? undefined : () => regenerate.mutate({ key: queryKey, viewer: me.email, ids }),
+            regenerating: regenerate.isPending,
+            onClose: close,
+          }}
+        />
+      ) : (
+        <>
+          <Stack className="pdx-mosaic-notice" align="center" justify="center">
+            <Loader color="gray" aria-label="Loading the mosaic" />
+          </Stack>
+          {closeOnly}
+        </>
+      )}
+      {warning && !problem && (
+        <Group className="pdx-mosaic-warning" gap="xs">
+          <Text role="alert" size="sm">
+            {warning}
+          </Text>
+          {query.isError && (
+            <Button size="xs" onClick={() => void query.refetch()}>
+              Retry
+            </Button>
+          )}
+        </Group>
+      )}
+    </dialog>
+  );
+}
