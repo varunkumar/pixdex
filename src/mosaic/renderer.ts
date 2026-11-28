@@ -266,7 +266,6 @@ export async function createRenderer(canvas: HTMLCanvasElement, side: number, on
       cancelAnimationFrame(frame);
       document.removeEventListener('visibilitychange', schedule);
       for (const resource of [tileBuffer, uniformBuffer, atlas, depth]) resource?.destroy();
-      context.unconfigure();
       device.destroy();
     },
   };
