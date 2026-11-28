@@ -1,4 +1,4 @@
-import { Button, Group, Loader, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { Button, Group, Loader, RingProgress, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   useCallback,
@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { MdClose, MdPhotoCamera } from 'react-icons/md';
+import { MdClose, MdDownload, MdPhotoCamera } from 'react-icons/md';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useHistoryState } from '../../hooks/useHistoryState';
 import { useMe } from '../../hooks/useMe';
@@ -26,7 +26,7 @@ import {
   writeSaved,
   type SavedMosaic,
 } from '../../mosaic/saved';
-import { hasWebGpu } from '../../mosaic/support';
+import { hasWebGpu, videoChoice, type VideoChoice } from '../../mosaic/support';
 import { faceOf, momentAt } from '../../mosaic/timeline';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { personOptions } from '../../services/peopleKeys';
@@ -141,6 +141,59 @@ function MosaicShow(props: {
     }
   };
 
+  const [choice, setChoice] = useState<VideoChoice | null>(null);
+  useEffect(() => {
+    let closed = false;
+    void videoChoice().then((found) => {
+      if (!closed) setChoice(found);
+    });
+    return () => {
+      closed = true;
+    };
+  }, []);
+  /** The percent of the video that is made, or null. */
+  const [progress, setProgress] = useState<number | null>(null);
+  const job = useRef<AbortController | null>(null);
+  const cancelVideo = useCallback(() => {
+    job.current?.abort();
+    job.current = null;
+    setProgress(null);
+  }, []);
+  // A video belongs to the people and photos that it started with. Close ends it too.
+  const peopleKey = people.map((p) => p.id).join(',');
+  useEffect(() => cancelVideo, [peopleKey, mosaic.photos, cancelVideo]);
+
+  const downloadVideo = async (chosen: VideoChoice) => {
+    const abort = new AbortController();
+    job.current = abort;
+    setFailedExport(null);
+    setProgress(0);
+    try {
+      // The video library loads only now.
+      const { makeVideo } = await import('../../mosaic/video');
+      abort.signal.throwIfAborted();
+      const source = stage.current?.frames(chosen.size);
+      if (!source) return;
+      const blob = await makeVideo({
+        source,
+        faces: cast.people.length,
+        choice: chosen,
+        signal: abort.signal,
+        onProgress: (share) => {
+          if (!abort.signal.aborted) setProgress(Math.floor(share * 100));
+        },
+      });
+      if (!abort.signal.aborted) saveBlob(blob, fileName('mp4', new Date()));
+    } catch {
+      if (!abort.signal.aborted) setFailedExport('Could not make the video.');
+    } finally {
+      if (job.current === abort) {
+        job.current = null;
+        setProgress(null);
+      }
+    }
+  };
+
   const open = async (id: string) => {
     setTime(player.get().t);
     // With the photo data ready, the card picture can grow into the photo page.
@@ -191,7 +244,16 @@ function MosaicShow(props: {
           </span>
         </div>
       )}
-      <MosaicToolbar {...props.toolbar} />
+      <MosaicToolbar
+        {...props.toolbar}
+        onRegenerate={
+          props.toolbar.onRegenerate &&
+          (() => {
+            cancelVideo();
+            props.toolbar.onRegenerate!();
+          })
+        }
+      />
       <PlayerBar
         player={player}
         people={cast.people}
@@ -200,9 +262,26 @@ function MosaicShow(props: {
         onRemove={props.onRemove}
         actions={
           complete && (
-            <Control label="Save picture" onClick={() => void savePicture()} loading={saving}>
-              <MdPhotoCamera size={22} />
-            </Control>
+            <>
+              <Control label="Save picture" onClick={() => void savePicture()} loading={saving}>
+                <MdPhotoCamera size={22} />
+              </Control>
+              {choice &&
+                (progress === null ? (
+                  <Control label="Download video" onClick={() => void downloadVideo(choice)}>
+                    <MdDownload size={24} />
+                  </Control>
+                ) : (
+                  <Control label={`Cancel video (${progress}%)`} onClick={cancelVideo}>
+                    <RingProgress
+                      size={40}
+                      thickness={4}
+                      sections={[{ value: progress, color: 'gray.0' }]}
+                      label={<MdClose size={14} className="pdx-mosaic-ring" />}
+                    />
+                  </Control>
+                ))}
+            </>
           )
         }
       />
