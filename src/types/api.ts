@@ -168,6 +168,12 @@ export interface PersonSummary {
   cover: SerializedFace | null;
 }
 
+/** One tile photo of a mosaic (`GET /people/mosaic`). */
+export interface MosaicPhoto {
+  id: string;
+  thumbnailUrl: string;
+}
+
 /** One person in an album (`GET /albums/contents`). */
 export interface AlbumPersonTile {
   id: string;
