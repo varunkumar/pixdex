@@ -1,5 +1,6 @@
 import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
+import app from '../src/index';
 import { embeddingToBytes } from '../src/people/embedding';
 import { OWNER_TEST_EMAIL, readHeaders } from './helpers';
 
@@ -8,7 +9,9 @@ const VIEWER = 'viewer@example.com';
 const OTHER = 'other@example.com';
 
 const run = (sql: string, ...params: unknown[]) => env.DB.prepare(sql).bind(...params).run();
-const get = (path: string, as: string = OWNER) => SELF.fetch(`https://example.com${path}`, { headers: readHeaders(as) });
+// The test pool provides a real ratelimit binding, so requests run without it unless a test passes a fake one.
+const get = (path: string, as: string = OWNER, limiter?: object) =>
+  app.request(path, { headers: readHeaders(as) }, { ...env, MOSAIC_LIMITER: limiter });
 const got = async (q: string, as: string = OWNER) => {
   const res = await get(`/people/mosaic?ids=${q}`, as);
   expect(res.status).toBe(200);
@@ -81,10 +84,10 @@ describe('GET /people/mosaic', () => {
   });
 
   it('checks the id list', async () => {
-    for (const path of ['/people/mosaic', '/people/mosaic?ids=,%20', '/people/mosaic?ids=a,b,c,d,e,f,g']) {
+    for (const path of ['/people/mosaic', '/people/mosaic?ids=,%20', '/people/mosaic?ids=a,b,c,d,e']) {
       expect((await get(path)).status, path).toBe(400);
     }
-    expect((await get('/people/mosaic?ids=a,b,c,d,e,f,a')).status).toBe(200);
+    expect((await get('/people/mosaic?ids=a,b,c,d,a')).status).toBe(200);
   });
 
   it('returns at most 400 photos', async () => {
@@ -94,6 +97,22 @@ describe('GET /people/mosaic', () => {
       await addFace(`manyface${i}`, `many${i}`, 'p4');
     }
     expect(await got('p4')).toHaveLength(400);
+  });
+
+  it('answers 429 when the limiter refuses, keyed by the viewer', async () => {
+    const keys: string[] = [];
+    const limiter = { limit: async ({ key }: { key: string }) => (keys.push(key), { success: false }) };
+    const res = await get('/people/mosaic?ids=p1', VIEWER, limiter);
+    expect(res.status).toBe(429);
+    expect(keys).toEqual([VIEWER]);
+  });
+
+  it('answers when the limiter allows, and does not count an invalid request', async () => {
+    const keys: string[] = [];
+    const limiter = { limit: async ({ key }: { key: string }) => (keys.push(key), { success: true }) };
+    expect((await get('/people/mosaic?ids=', OWNER, limiter)).status).toBe(400);
+    expect((await get('/people/mosaic?ids=p3', OWNER, limiter)).status).toBe(200);
+    expect(keys).toEqual([OWNER]);
   });
 
   it('needs a viewer', async () => {

@@ -3,7 +3,7 @@ import { userOf } from '../access';
 import { scopeFor } from '../db/visibility';
 import type { Env } from '../types';
 
-export const MAX_MOSAIC_PEOPLE = 6;
+export const MAX_MOSAIC_PEOPLE = 4;
 export const MAX_MOSAIC_PHOTOS = 400;
 
 /**
@@ -25,14 +25,20 @@ export const mosaicPhotosSql = (scopeSql: string) => `WITH hit AS (
 
 /**
  * No role check is read: an unknown or invisible person or photo matches nothing, and the answer holds no names.
- * D1: 1 statement, 0 writes.
+ * The query is costly, so the browser saves the answer and MOSAIC_LIMITER bounds the calls of each viewer. An absent
+ * binding means no limit. D1: 1 statement, 0 writes (about 7 rows read for each face of the asked people).
  */
 export async function mosaicRoute(c: Context<{ Bindings: Env }>) {
   const requested = (c.req.query('ids') ?? '').split(',').map((id) => id.trim()).filter(Boolean);
   const people = [...new Set(requested)];
   if (people.length === 0 || people.length > MAX_MOSAIC_PEOPLE)
     return c.json({ error: `ids must list 1 to ${MAX_MOSAIC_PEOPLE} ids` }, 400);
-  const access = scopeFor(userOf(c), 'ph.album');
+  const user = userOf(c);
+  if (c.env.MOSAIC_LIMITER) {
+    const { success } = await c.env.MOSAIC_LIMITER.limit({ key: user.email });
+    if (!success) return c.json({ error: 'Too many requests' }, 429);
+  }
+  const access = scopeFor(user, 'ph.album');
   const { results } = await c.env.DB.prepare(mosaicPhotosSql(access.sql))
     .bind(JSON.stringify(people), ...access.params)
     .all<{ id: string; content_hash: string }>();

@@ -65,7 +65,7 @@ tiles, timing and pointer hits. A thumbnail loader and a small WebGPU renderer d
 
 **Interfaces:**
 - Produces: `GET /people/mosaic?ids=a,b` returns `{ photos: { id: string; thumbnailUrl: string }[] }`;
-  `MAX_MOSAIC_PEOPLE = 6`, `MAX_MOSAIC_PHOTOS = 400`, `mosaicPhotosSql(scopeSql: string): string`,
+  `MAX_MOSAIC_PEOPLE = 4`, `MAX_MOSAIC_PHOTOS = 400`, `mosaicPhotosSql(scopeSql: string): string`,
   `mosaicRoute(c)`.
 
 - [ ] **Step 1: Create the branch.** `git switch -c feat/living-mosaic`. Commit the spec and this plan
