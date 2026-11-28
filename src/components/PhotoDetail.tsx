@@ -21,6 +21,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { usePrefetchImage } from '../hooks/usePrefetchImage';
+import { MOSAIC_PHOTO_TRANSITION } from '../mosaic/board';
 import { workerApiClient } from '../services/api/WorkerApiClient';
 import { copyText } from '../services/copy';
 import { exposureSummary, formatPhotoDate, mapsUrl } from '../services/exif';
@@ -66,6 +67,7 @@ const PhotoDetail = () => {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const fromMosaic = (location.state as { mosaic?: boolean } | null)?.mosaic === true;
   const [searchParams, setSearchParams] = useSearchParams();
 
   const {
@@ -178,6 +180,8 @@ const PhotoDetail = () => {
                   w="auto"
                   maw="100%"
                   bg="var(--mantine-color-default-hover)"
+                  // Only a photo opened from the mosaic grows out of its card.
+                  style={fromMosaic ? { viewTransitionName: MOSAIC_PHOTO_TRANSITION } : undefined}
                 />
                 {showFaces && <FaceOverlay faces={boxedFaces} />}
               </Box>

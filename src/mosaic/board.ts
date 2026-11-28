@@ -5,6 +5,9 @@ export interface Board {
   size: number;
 }
 
+/** The card picture and the main picture of the photo page share this view transition name. */
+export const MOSAIC_PHOTO_TRANSITION = 'pdx-mosaic-photo';
+
 /** Tiles around the pointer that the lens changes. */
 export const LENS_CELLS = 5;
 /** How far above the finger the lens shows. */

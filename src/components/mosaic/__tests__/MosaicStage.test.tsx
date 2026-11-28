@@ -59,6 +59,8 @@ function Harness({ initial, reduced }: { initial: MosaicPhoto[]; reduced: boolea
   const [list, setPhotos] = useState(initial);
   const [locked, setLocked] = useState(false);
   const [people] = useState(() => [person('a'), person('b')]);
+  // Every render, so the test always reads the newest values.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     control = { setPhotos, setLocked, dispatch, show };
   });
