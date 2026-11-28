@@ -8,17 +8,19 @@ export interface Board {
 /** The card picture and the main picture of the photo page share this view transition name. */
 export const MOSAIC_PHOTO_TRANSITION = 'pdx-mosaic-photo';
 
-/** Tiles around the pointer that the lens changes. */
-export const LENS_CELLS = 5;
+/** Tiles around the pointer that the lens changes. A finer grid has more, so the lens keeps its size on screen. */
+export const lensCells = (side: number) => (side * 5) / 56;
+/** How much the tile under the pointer grows. */
+export const focusScale = (side: number) => (side * 6) / 56;
 /** How far above the finger the lens shows. */
 export const TOUCH_LIFT = 90;
 
-/** Height kept free for the controls and the caption. */
-const CONTROLS_PX = 160;
+/** Height kept free for the toolbar and the player bar. */
+const CONTROLS_PX = 176;
 
-export function boardFor(width: number, height: number, side: number): Board {
-  const size = Math.max(1, Math.floor(Math.min(width, height - CONTROLS_PX) / side)) * side;
-  return { x: Math.floor((width - size) / 2), y: Math.floor((height - size) / 2), size };
+export function boardFor(width: number, height: number): Board {
+  const size = Math.max(1, Math.min(width, height - CONTROLS_PX));
+  return { x: (width - size) / 2, y: (height - size) / 2, size };
 }
 
 export function cellAt(board: Board, side: number, px: number, py: number): number | null {

@@ -20,7 +20,9 @@ vi.mock('../../../mosaic/pictures', async (importOriginal) => ({
   loadPortrait: mocks.loadPortrait,
 }));
 
-const SIDE = 56;
+const SIDE = 100;
+/** The 1000 by 800 board starts at 188, 88 and each tile is 6.24 px. */
+const CELL = 6.24;
 const newRenderer = () => ({
   resize: vi.fn(),
   setPicture: vi.fn(),
@@ -112,8 +114,7 @@ async function atRest(options?: Parameters<typeof mount>[0]) {
   return view;
 }
 
-// The 1000 by 800 board starts at 192, 92 and each tile is 11 px.
-const at = (column: number, row: number) => ({ clientX: 192 + column * 11 + 5, clientY: 92 + row * 11 + 5 });
+const at = (column: number, row: number) => ({ clientX: 188 + column * CELL + 3, clientY: 88 + row * CELL + 3 });
 const move = (surface: Element, init: object) => fireEvent.pointerMove(surface, { pointerType: 'mouse', ...init });
 function tap(surface: Element, init: object, pointerType = 'mouse') {
   fireEvent.pointerDown(surface, { pointerType, button: 0, ...init });
@@ -169,7 +170,7 @@ describe('MosaicStage', () => {
   it('sizes the renderer and names the canvas', async () => {
     const { canvas } = await mount();
     expect(mocks.createRenderer.mock.calls[0][1]).toBe(SIDE);
-    expect(renderer.resize).toHaveBeenCalledWith(1000, 800, 1, { x: 192, y: 92, size: 616 });
+    expect(renderer.resize).toHaveBeenCalledWith(1000, 800, 1, { x: 188, y: 88, size: 624 });
     expect(canvas.getAttribute('aria-label')).toBe('Mosaic of a');
     expect(canvas.getAttribute('role')).toBe('img');
   });
@@ -338,9 +339,9 @@ describe('MosaicStage', () => {
     tap(surface, at(2, 1));
     expect(spies.onPick).toHaveBeenCalledExactlyOnceWith({
       photo: photos('p')[photoAt(SIDE + 2)],
-      x: 192 + 2.5 * 11,
-      y: 92 + 1.5 * 11,
-      size: 11,
+      x: expect.closeTo(188 + 2.5 * CELL),
+      y: expect.closeTo(88 + 1.5 * CELL),
+      size: CELL,
     });
   });
 
@@ -355,16 +356,15 @@ describe('MosaicStage', () => {
     expect(renderer.setLens).toHaveBeenLastCalledWith(null, null);
     tap(surface, start, 'touch');
     expect(spies.onPick).toHaveBeenCalledTimes(1);
-    expect(spies.onPick.mock.calls[0][0].x).toBe(192 + 20.5 * 11);
+    expect(spies.onPick.mock.calls[0][0].x).toBeCloseTo(188 + 20.5 * CELL);
   });
 
   it('picks the right tile after a resize', async () => {
     const { surface } = await atRest();
     size = { width: 390, height: 844 };
     act(() => void window.dispatchEvent(new Event('resize')));
-    // 56 tiles of 6 px: the board starts at 27, 254.
-    expect(renderer.resize).toHaveBeenLastCalledWith(390, 844, 1, { x: 27, y: 254, size: 336 });
-    tap(surface, { clientX: 28, clientY: 255 });
+    expect(renderer.resize).toHaveBeenLastCalledWith(390, 844, 1, { x: 0, y: 227, size: 390 });
+    tap(surface, { clientX: 1, clientY: 228 });
     expect(spies.onPick.mock.calls[0][0].photo).toEqual(photos('p')[photoAt(0)]);
   });
 

@@ -62,6 +62,16 @@ const face = () => faceOf(momentAt(time(), props().player.get().faces));
 const dialog = () => screen.getByRole('dialog', { name: 'Mosaic' });
 const key = (name: string) => act(() => void fireEvent.keyDown(dialog(), { key: name }));
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+/** Opens the people list of the player bar. The bar shows from the start of the flight. */
+async function people() {
+  if (!screen.queryByRole('slider')) await start();
+  fireEvent.click(screen.getByRole('button', { name: /^People: / }));
+  await screen.findByRole('button', { name: /^Show / }).catch(() => {});
+}
+async function jumpTo(name: string) {
+  await people();
+  fireEvent.click(await screen.findByRole('button', { name: `Show ${name}` }));
+}
 const pick = () => act(() => props().onPick({ photo: photos[0], x: 1, y: 2, size: 3 }));
 
 beforeEach(() => {
@@ -84,8 +94,10 @@ describe('MosaicPage', () => {
     expect(document.title).toContain('Mosaic of Asha');
     expect(props().label).toBe('Mosaic of Asha');
     expect(props().photos).toEqual(photos);
-    expect(screen.getByText('Asha · 2 photos')).toBeInTheDocument();
+    await start();
+    expect(screen.getByRole('button', { name: 'People: Asha' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Replay' })).toBeNull();
   });
 
   it('cleans a hand-written list of people', async () => {
@@ -123,12 +135,13 @@ describe('MosaicPage', () => {
     click('Add person');
     const items = await screen.findAllByRole('menuitem');
     expect(items.map((i) => i.textContent)).toEqual(['Bina', 'Unnamed person', 'D', 'E']);
-    expect(screen.queryByRole('button', { name: 'Remove Asha' })).toBeNull();
     fireEvent.click(items[0]);
     await waitFor(() => expect(props().people.map((p) => p.id)).toEqual(['a', 'b']));
     expect(router.state.location.search).toBe('?with=b');
     expect(router.state.historyAction).toBe('REPLACE');
     expect(workerApiClient.getMosaicPhotos).toHaveBeenLastCalledWith(['a', 'b']);
+    await people();
+    expect(screen.queryByRole('button', { name: 'Remove Asha' })).toBeNull();
     click('Remove Bina');
     await waitFor(() => expect(props().people.map((p) => p.id)).toEqual(['a']));
     expect(router.state.location.search).toBe('');
@@ -137,7 +150,7 @@ describe('MosaicPage', () => {
   it('keeps the old picture while the new photos load, and keeps the current face', async () => {
     show('/people/a/mosaic?with=b');
     await ready();
-    click('Show Bina');
+    await jumpTo('Bina');
     expect(face()).toBe(1);
     vi.mocked(workerApiClient.getMosaicPhotos).mockReturnValue(new Promise(() => {}));
     click('Add person');
@@ -151,7 +164,8 @@ describe('MosaicPage', () => {
   it('goes to the first face when the current person is removed', async () => {
     show('/people/a/mosaic?with=b,d');
     await ready();
-    click('Show D');
+    await jumpTo('D');
+    await people();
     click('Remove D');
     await waitFor(() => expect(props().people).toHaveLength(2));
     expect(face()).toBe(0);
@@ -160,17 +174,18 @@ describe('MosaicPage', () => {
   it('keeps the same face when an earlier person is removed', async () => {
     show('/people/a/mosaic?with=b,d');
     await ready();
-    click('Show D');
+    await jumpTo('D');
+    await people();
     click('Remove Bina');
     await waitFor(() => expect(props().people).toHaveLength(2));
     expect(props().people[face()].id).toBe('d');
   });
 
-  it('changes the face with the circles and the keys, and pauses', async () => {
+  it('changes the face with the list and the keys, and pauses', async () => {
     show('/people/a/mosaic?with=b');
     await ready();
-    click('Show Bina');
-    expect(screen.getByText('Bina · 2 photos')).toBeInTheDocument();
+    await jumpTo('Bina');
+    expect(screen.getByRole('button', { name: 'People: Bina' })).toBeInTheDocument();
     await key('ArrowRight');
     expect(face()).toBe(0);
     await key('ArrowLeft');
@@ -181,13 +196,12 @@ describe('MosaicPage', () => {
     expect(props().player.get().paused).toBe(false);
   });
 
-  it('starts the intro again with Replay', async () => {
-    show();
+  it('steps between people with the arrows on the timeline', async () => {
+    show('/people/a/mosaic?with=b');
     await ready();
     await start();
-    act(() => props().player.goTo(0, Date.now()));
-    click('Replay');
-    expect(time()).toBe(0);
+    await act(() => void fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' }));
+    expect(face()).toBe(1);
   });
 
   it('ignores the keys while the card is open, and Escape closes only the card', async () => {
@@ -237,6 +251,7 @@ describe('MosaicPage', () => {
   it('restores the time and the pause after Back', async () => {
     const { router } = show('/people/a/mosaic?with=b');
     await ready();
+    await start();
     act(() => props().player.seek(4000, Date.now()));
     click('Pause');
     await leaveAndGoBack(router);
@@ -250,6 +265,7 @@ describe('MosaicPage', () => {
     show('/people/a/mosaic?with=b');
     await ready();
     expect(props().player.get()).toMatchObject({ reduced: true, paused: true, t: holdStart(0) });
+    await start();
     expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Replay' })).toBeNull();
     vi.mocked(window.matchMedia).mockImplementation(match);

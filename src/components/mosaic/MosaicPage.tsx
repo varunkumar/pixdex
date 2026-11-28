@@ -16,7 +16,6 @@ import { useHistoryState } from '../../hooks/useHistoryState';
 import { useMe } from '../../hooks/useMe';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { boardFor } from '../../mosaic/board';
-import { gridFor } from '../../mosaic/layout';
 import { createPlayer, type PlayerState } from '../../mosaic/player';
 import { readSaved, REGENERATE_AFTER_MS, writeSaved, type SavedMosaic } from '../../mosaic/saved';
 import { hasWebGpu } from '../../mosaic/support';
@@ -25,8 +24,9 @@ import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { personOptions } from '../../services/peopleKeys';
 import type { PersonSummary } from '../../types/api';
 import FaceTile from '../FaceTile';
-import { Control, MosaicFaces, MosaicToolbar } from './MosaicControls';
+import { Control, MosaicToolbar } from './MosaicControls';
 import MosaicStage, { type Picked } from './MosaicStage';
+import PlayerBar from './PlayerBar';
 import TileCard from './TileCard';
 
 /** The person of the page and the people they can add. */
@@ -70,7 +70,7 @@ function MosaicShow(props: {
   mosaic: Mosaic;
   people: PersonSummary[];
   nameOf: (id: string) => string;
-  toolbar: Omit<Parameters<typeof MosaicToolbar>[0], 'paused' | 'onPause' | 'onReplay'>;
+  toolbar: Parameters<typeof MosaicToolbar>[0];
   fixed: string;
   onRemove: (id: string) => void;
   onError: (kind: Failure) => void;
@@ -92,7 +92,7 @@ function MosaicShow(props: {
   const [picked, setPicked] = useState<Picked | null>(null);
   const [cover] = useState(() => {
     if (timeBefore > 0) return null;
-    const size = boardFor(window.innerWidth, window.innerHeight, gridFor(window.innerWidth)).size;
+    const size = boardFor(window.innerWidth, window.innerHeight).size;
     return { face: { ...people[0].cover!, personName: null }, size };
   });
 
@@ -119,7 +119,6 @@ function MosaicShow(props: {
     navigate(`/photos/${id}`, { state: { mosaic: true }, viewTransition: true });
   };
 
-  const pause = reduced ? undefined : () => player.toggle(Date.now());
   const name = nameOf(current.id);
 
   // On the window: the focus can be on the dialog, outside this component.
@@ -127,11 +126,12 @@ function MosaicShow(props: {
     const onKeyDown = (event: KeyboardEvent) => {
       if (picked || event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target as Element;
-      if (target.closest('[role="menu"], input')) return;
+      // A list has its own keys. The timeline passes its keys on.
+      if (target.closest('[role="menu"], .pdx-mosaic-list, input:not([type="range"])')) return;
       // Space on a button presses that button.
       if (event.key === ' ' && !target.closest('button')) {
         event.preventDefault();
-        pause?.();
+        player.toggle(Date.now());
       }
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
@@ -160,21 +160,8 @@ function MosaicShow(props: {
           </span>
         </div>
       )}
-      <MosaicToolbar
-        {...props.toolbar}
-        paused={paused}
-        onPause={pause}
-        onReplay={reduced ? undefined : () => player.seek(0, Date.now())}
-      />
-      <MosaicFaces
-        people={cast.people}
-        current={current.id}
-        nameOf={nameOf}
-        fixed={fixed}
-        onShow={(id) => player.goTo(indexOf(cast.people, id), Date.now())}
-        onRemove={props.onRemove}
-        caption={`${name} · ${cast.photos.length} ${cast.photos.length === 1 ? 'photo' : 'photos'}`}
-      />
+      <MosaicToolbar {...props.toolbar} />
+      <PlayerBar player={player} people={cast.people} nameOf={nameOf} fixed={fixed} onRemove={props.onRemove} />
       <TileCard picked={picked} onClose={() => setPicked(null)} onOpen={(id) => void open(id)} />
     </div>
   );

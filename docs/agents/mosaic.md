@@ -18,7 +18,7 @@ Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-l
 | `src/mosaic/pictures.ts` | Thumbnail and portrait loading, 12 at a time |
 | `src/mosaic/renderer.ts`, `shader.ts` | WebGPU drawing: one instanced quad per tile, 20 by 20 picture atlas with 4 mip levels. `snapshot` draws outside the page |
 | `src/mosaic/support.ts` | `hasWebGpu`. Keep it apart, so the person page does not load the renderer |
-| `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `TileCard`, `MosaicControls` |
+| `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `PlayerBar`, `TileCard`, `MosaicControls` |
 
 ## Behaviour
 
@@ -36,8 +36,16 @@ Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-l
   people, a finished photo list, or a jump with reduced motion. The show waits during a bridge. A seek ends it.
 - A list that finishes during a movement gets its new layout at the next held face.
 - "Retry" after a picture failure asks the server for a new list. A failed request keeps the saved list.
-- Grid: 56 by 56 tiles. Below 700 px width: 40 by 40. The page reads the width once.
-- Reduced motion: no intro and no play. The page shows finished faces and cross-fades a jump. No pause or replay icon.
+- Grid: 100 by 100 tiles. Below 700 px width: 64 by 64. The page reads the width once.
+- The board is the largest square that leaves 176 px for the toolbar and the player bar. Tiles can be part pixels. The
+  gap is 6% of a tile, so each output size looks the same.
+- The lens covers `side * 5 / 56` tiles and its focus tile grows `side * 6 / 56` times, so both keep their size on
+  screen for each grid.
+- The player bar shows from the start of the flight: current person, play, timeline (a native range input), time and
+  actions. The person button opens the selected people. They jump to a face or remove an added person.
+- Keys: space plays or pauses, left and right go to the previous or next person, Home and End work on the timeline,
+  Escape closes. The lists keep their own keys, and Escape closes only the list.
+- Reduced motion: no intro and no play. The page shows finished faces and cross-fades a jump. No play button.
 - Back state (`useHistoryState`): `mosaic-time` (saved on pause and before the photo page opens), `mosaic-paused`.
 - Never draw inside a player listener. React can still hold the old people at that moment.
 

@@ -1,26 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { boardFor, cellAt, LENS_CELLS, TOUCH_LIFT } from '../board';
+import { boardFor, cellAt, focusScale, lensCells, TOUCH_LIFT } from '../board';
 
 describe('mosaic board', () => {
-  it('centres a square that is a multiple of the grid and leaves room for the controls', () => {
-    expect(boardFor(1000, 800, 56)).toEqual({ x: 192, y: 92, size: 616 });
-    expect(boardFor(390, 844, 40)).toEqual({ x: 15, y: 242, size: 360 });
+  it('centres the largest square that leaves room for the controls', () => {
+    expect(boardFor(1000, 800)).toEqual({ x: 188, y: 88, size: 624 });
+    expect(boardFor(390, 844)).toEqual({ x: 0, y: 227, size: 390 });
   });
 
-  it('keeps at least one pixel for each tile in a tiny window', () => {
-    expect(boardFor(300, 100, 40).size).toBe(40);
+  it('keeps a size in a tiny window', () => {
+    expect(boardFor(300, 100).size).toBe(1);
   });
 
-  it('finds the cell under a point', () => {
-    const board = boardFor(1000, 800, 56);
-    expect(cellAt(board, 56, 192, 92)).toBe(0);
-    expect(cellAt(board, 56, 192 + 11, 92)).toBe(1);
-    expect(cellAt(board, 56, 192, 92 + 11)).toBe(56);
-    expect(cellAt(board, 56, 192 + 615.9, 92 + 615.9)).toBe(56 * 56 - 1);
-    for (const [x, y] of [[191.9, 92], [192, 91.9], [808, 92], [192, 708]]) expect(cellAt(board, 56, x, y)).toBeNull();
+  it('finds the cell under a point, also with part pixels', () => {
+    const board = boardFor(1000, 800);
+    expect(cellAt(board, 100, 188, 88)).toBe(0);
+    expect(cellAt(board, 100, 188 + 6.3, 88)).toBe(1);
+    expect(cellAt(board, 100, 188, 88 + 6.3)).toBe(100);
+    expect(cellAt(board, 100, 188 + 623.9, 88 + 623.9)).toBe(100 * 100 - 1);
+    for (const [x, y] of [[187.9, 88], [188, 87.9], [812, 88], [188, 712]]) expect(cellAt(board, 100, x, y)).toBeNull();
   });
 
-  it('uses the lens limits of the design', () => {
-    expect([LENS_CELLS, TOUCH_LIFT]).toEqual([5, 90]);
+  it('keeps the lens at the same size on screen for a finer grid', () => {
+    expect([lensCells(56), focusScale(56), TOUCH_LIFT]).toEqual([5, 6, 90]);
+    expect(lensCells(100) / 100).toBeCloseTo(5 / 56);
+    expect(focusScale(100) / 100).toBeCloseTo(6 / 56);
   });
 });
