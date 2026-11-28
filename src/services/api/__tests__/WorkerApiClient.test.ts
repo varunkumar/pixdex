@@ -358,4 +358,16 @@ describe('WorkerApiClient', () => {
     await client.getTimelineBuckets({ known: ['k1', 'k2'] });
     expect(fetchMock.mock.calls[2][0]).toBe('/api/timeline/buckets?known=k1%2Ck2');
   });
+
+  it('getMosaicPhotos asks for the people and returns the photos', async () => {
+    const photos = [{ id: 'p1', thumbnailUrl: '/thumbnails/h1' }];
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ photos })));
+    await expect(client.getMosaicPhotos(['a', 'b c'])).resolves.toEqual(photos);
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/people/mosaic?ids=a,b%20c');
+  });
+
+  it('a refused read carries its status', async () => {
+    fetchMock.mockResolvedValue(new Response('{}', { status: 429 }));
+    await expect(client.getMosaicPhotos(['a'])).rejects.toMatchObject({ status: 429 });
+  });
 });

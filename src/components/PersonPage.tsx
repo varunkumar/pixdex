@@ -4,12 +4,14 @@ import { notifications } from '@mantine/notifications';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import type { IconType } from 'react-icons';
+import { MdAutoFixHigh } from 'react-icons/md';
 import { TbCalendar, TbDotsVertical, TbSparkles, TbStar } from 'react-icons/tb';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useHistoryState } from '../hooks/useHistoryState';
 import { useLastAddress, useRememberAddress } from '../hooks/useLastAddress';
 import { useListParams } from '../hooks/useListParams';
 import { useMatchQueue } from '../hooks/useMatchQueue';
+import { hasWebGpu } from '../mosaic/support';
 import { workerApiClient, type PhotoSort } from '../services/api/WorkerApiClient';
 import { markReviewQueueStale, noteRemovedName } from '../services/matchQueue';
 import { faceItems, type FaceItem } from '../services/faces';
@@ -30,6 +32,8 @@ import SetCoverButton from './SetCoverButton';
 import SortIcons from './SortIcons';
 
 const PHOTO_PAGE_SIZES = [12, 24, 48] as const;
+/** A mosaic of fewer photos repeats each one too much. */
+const MOSAIC_MIN_PHOTOS = 12;
 
 const SORT_OPTIONS: { value: PhotoSort; label: string; icon?: IconType; text?: string }[] = [
   { value: 'date', label: 'Newest first', icon: TbCalendar },
@@ -279,7 +283,12 @@ const PersonPage = () => {
         <>
           <Group justify="space-between" align="center">
             <Group gap="md" wrap="nowrap">
-              {person.cover && <FaceTile face={{ ...person.cover, personName: null }} size={72} />}
+              {person.cover && (
+                // The cover grows into the mosaic, and back.
+                <span style={{ viewTransitionName: 'pdx-mosaic-cover' }}>
+                  <FaceTile face={{ ...person.cover, personName: null }} size={72} />
+                </span>
+              )}
               <Stack gap={0}>
                 <Title order={1} size="h2" c={person.name === null ? 'dimmed' : undefined}>
                   {person.name ?? UNNAMED_PERSON}
@@ -291,6 +300,22 @@ const PersonPage = () => {
                 {!person.canEdit && <PersonLabelEditor personId={person.id} name={person.name} />}
               </Stack>
             </Group>
+            {person.cover && person.photoCount >= MOSAIC_MIN_PHOTOS && hasWebGpu() && (
+              <Tooltip label="Mosaic">
+                <ActionIcon
+                  component={Link}
+                  to={`/people/${id}/mosaic`}
+                  state={{ fromPerson: true }}
+                  viewTransition
+                  size="lg"
+                  variant="light"
+                  aria-label="Mosaic"
+                  ml="auto"
+                >
+                  <MdAutoFixHigh size={20} />
+                </ActionIcon>
+              </Tooltip>
+            )}
             {person?.canEdit && (
               <Group gap="xs">
                 <Button

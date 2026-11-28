@@ -36,6 +36,8 @@ const RootLayout = () => (
 const router = createBrowserRouter([
   {
     element: <RootLayout />,
+    // Nothing to show while a lazy page loads on the first visit.
+    HydrateFallback: () => null,
     children: [
       { path: '/', element: <Dashboard /> },
       { path: '/albums', element: <Albums /> },
@@ -47,6 +49,8 @@ const router = createBrowserRouter([
       { path: '/review', element: <ReviewQueue /> },
       { path: '/people/:id', element: <PersonPage /> },
       { path: '/people/:id/review', element: <ReviewAutoFaces /> },
+      // Its own chunk: only a viewer who opens the mosaic loads the renderer.
+      { path: '/people/:id/mosaic', lazy: async () => ({ Component: (await import('./components/mosaic/MosaicPage')).default }) },
       { path: '/daily', element: <DailySuggestion /> },
       { path: '/admin/access', element: <AdminAccess /> },
       { path: '/ai-search', element: <LegacyAiRedirect /> },

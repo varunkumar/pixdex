@@ -129,7 +129,7 @@ Viewers get `path` and `driveFileId` as null in photo responses (the owner's loc
 Same-origin read proxy. Verifies the Access identity first (above). Adds `READ_TOKEN` server-side so it never ships in the
 bundle. Only an allowlist of read routes is forwarded (`search`, `timeline`, `timeline/buckets`, `albums`,
 `daily-pick`, `photos/:id`, `photos/:id/faces`, `thumbnails/:hash`, `faces/:id/crop`, `people`,
-`people/groups`, `people/ignored`, `people/review-queue`, `people/:id/auto-faces`, `people/:id/faces`, `people/known`, `albums/contents`, `insights/:name`, `me`, `admin/requests`) plus `originals/:id`, which goes
+`people/groups`, `people/ignored`, `people/review-queue`, `people/:id/auto-faces`, `people/:id/faces`, `people/mosaic`, `people/known`, `albums/contents`, `insights/:name`, `me`, `admin/requests`) plus `originals/:id`, which goes
 to the agent through the tunnel. `/ingest/*` is deliberately not reachable. The public
 `functions/enroll.ts` and `functions/api/enroll.ts` sit beside it and skip the Access JWT check (see Identity above).
 Thumbnails are cached immutably (content-hash addressed); originals and face crops are cached
@@ -429,6 +429,13 @@ changes only faces that are, at write time, still that person's auto match in an
 changed; anything else is skipped. Unlike `confirmFacesStmts` (naming a face), it never clears an ignore or a
 rejection. Both are for the person's owner. No migration and no new index (see `docs/development.md` for cost).
 
+### Face mosaic
+
+`GET /people/mosaic?ids=` returns up to 400 photos (id and thumbnail address) of 1 to 4 people, from visible albums
+and faces that are not ignored. One read-only statement. `MOSAIC_LIMITER` limits each viewer to 5 requests in 60 s.
+The browser saves the answer until the viewer regenerates it, and draws the show with WebGPU. Details and costs:
+[mosaic notes](agents/mosaic.md).
+
 ### Ignored faces
 
 `faces.ignored_at` (migration `0021_face_ignore.sql`) marks a face the album owner does not care about. Such a face is
@@ -477,5 +484,6 @@ Licence: InsightFace pretrained weights are non-commercial, personal use only.
 | `agent/.env` | `CLOUDFLARE_API_BASE_URL`, `INGEST_TOKEN`, `OLLAMA_*`, `GOOGLE_OAUTH_*`, `ORIGINALS_PORT/TOKEN`, `READ_TOKEN`, `OWNER_EMAIL` (the album owner: required to index, sent as `ownerEmail`; also the viewer for `serve-originals` and `index-status`), optional `FACE_SIDECAR_URL` (face scanning is off when unset), optional `SPECIES_SIDECAR_URL` (species identification is off when unset) |
 | Worker secrets | `READ_TOKEN`, `INGEST_TOKEN`, `ADMIN_EMAIL`, `CF_API_TOKEN`, `CF_ACCOUNT_ID`, `CF_ACCESS_GROUP_ID` (the Worker never reads `OWNER_EMAIL`; an old Worker secret of that name can be deleted; `CF_API_TOKEN` is as sensitive as the admin login) |
 | `worker/wrangler.toml` | `[[ratelimits]]` binding `ENROLL_LIMITER` (5 per 60 s); `namespace_id`: 7410061 is a valid id; change it only if the account already has a rate limiter with that id |
+| `worker/wrangler.toml` | `[[ratelimits]]` binding `MOSAIC_LIMITER` (5 per 60 s per viewer, `GET /people/mosaic`); `namespace_id`: 7410062, same rule |
 
 Never prefix server-side secrets with `VITE_`.

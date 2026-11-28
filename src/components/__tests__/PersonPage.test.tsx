@@ -1,6 +1,6 @@
 import { notifications } from '@mantine/notifications';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { makePhoto } from '../../test/fixtures';
 import { leaveAndGoBack, renderWithProviders, renderWithRouter } from '../../test/renderWithProviders';
@@ -648,5 +648,43 @@ describe('PersonPage', () => {
       expect(screen.queryByRole('tab')).toBeNull();
       expect(screen.queryByRole('progressbar', { name: 'Loading faces' })).toBeNull();
     });
+  });
+});
+
+describe('PersonPage mosaic link', () => {
+  const asha = (over: Partial<PersonSummary> = {}): PersonSummary => ({
+    id: 'pe1', name: 'Asha', faceCount: 20, photoCount: 12, canEdit: false, cover: face('c9', { personId: 'pe1' }), ...over,
+  });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(workerApiClient.getMe).mockResolvedValue({ email: 'me@example.com', admin: false });
+    vi.mocked(workerApiClient.searchPage).mockResolvedValue({ results: [], total: 0 });
+    vi.mocked(workerApiClient.getPersonFaces).mockResolvedValue([]);
+    Object.defineProperty(navigator, 'gpu', { configurable: true, value: {} });
+  });
+  afterEach(() => void Reflect.deleteProperty(navigator, 'gpu'));
+
+  const name = () => screen.findByRole('heading', { name: 'Asha' });
+
+  it('links to the mosaic from a person with a cover and 12 photos', async () => {
+    vi.mocked(workerApiClient.getPeople).mockResolvedValue([asha()]);
+    show();
+    await name();
+    expect(screen.getByRole('link', { name: 'Mosaic' })).toHaveAttribute('href', '/people/pe1/mosaic');
+  });
+
+  it.each([{ photoCount: 11 }, { cover: null }])('hides the link with %o', async (over) => {
+    vi.mocked(workerApiClient.getPeople).mockResolvedValue([asha(over)]);
+    show();
+    await name();
+    expect(screen.queryByRole('link', { name: 'Mosaic' })).toBeNull();
+  });
+
+  it('hides the link without WebGPU', async () => {
+    Reflect.deleteProperty(navigator, 'gpu');
+    vi.mocked(workerApiClient.getPeople).mockResolvedValue([asha()]);
+    show();
+    await name();
+    expect(screen.queryByRole('link', { name: 'Mosaic' })).toBeNull();
   });
 });

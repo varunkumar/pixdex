@@ -486,3 +486,145 @@ body {
   height: 100%;
   border-radius: 5px;
 }
+
+/* Mosaic preview card: it lifts and flips out of its tile, and moves back on close. */
+.pdx-mosaic-card {
+  box-sizing: border-box;
+  width: min(80vmin, 520px);
+  padding: 10px;
+  overflow: visible;
+  border: 0;
+  border-radius: 14px;
+  background: #151821;
+  color: #fff;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.6);
+  opacity: 0;
+  transform: perspective(1200px) translate(var(--from-x), var(--from-y)) scale(var(--from-scale)) rotateY(180deg);
+  transition-property: transform, opacity, display, overlay;
+  transition-duration: 0.45s;
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition-behavior: allow-discrete;
+}
+.pdx-mosaic-card[open] {
+  opacity: 1;
+  transform: perspective(1200px) translate(0, 0) scale(1) rotateY(0deg);
+}
+@starting-style {
+  .pdx-mosaic-card[open] {
+    opacity: 0;
+    transform: perspective(1200px) translate(var(--from-x), var(--from-y)) scale(var(--from-scale)) rotateY(180deg);
+  }
+}
+.pdx-mosaic-card::backdrop {
+  background: rgb(0 0 0 / 0);
+  transition: background-color 0.45s, display 0.45s, overlay 0.45s;
+  transition-behavior: allow-discrete;
+}
+.pdx-mosaic-card[open]::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+@starting-style {
+  .pdx-mosaic-card[open]::backdrop {
+    background: rgb(0 0 0 / 0);
+  }
+}
+.pdx-mosaic-card-picture {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: 8px;
+  cursor: zoom-in;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdx-mosaic-card,
+  .pdx-mosaic-card[open] {
+    transform: none;
+    transition-duration: 0.15s;
+  }
+  @starting-style {
+    .pdx-mosaic-card[open] {
+      transform: none;
+    }
+  }
+}
+
+/* The mosaic page: a full-screen dark dialog in both colour schemes. */
+.pdx-mosaic {
+  box-sizing: border-box;
+  width: 100vw;
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  border: 0;
+  background: radial-gradient(circle at 50% 45%, #171b27, #05060a 75%);
+  color: #fff;
+  color-scheme: dark;
+  outline: none;
+}
+.pdx-mosaic::backdrop {
+  background: #05060a;
+}
+.pdx-mosaic-toolbar {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: 12px;
+  z-index: 2;
+}
+.pdx-mosaic-faces {
+  position: absolute;
+  right: 0;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.pdx-mosaic-faces button {
+  pointer-events: auto;
+}
+.pdx-mosaic-face {
+  position: relative;
+  display: inline-flex;
+  border: 2px solid transparent;
+  border-radius: 50%;
+}
+.pdx-mosaic-face:has([aria-pressed='true']) {
+  border-color: #fff;
+}
+.pdx-mosaic-remove {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+}
+.pdx-mosaic-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition: opacity 0.7s, visibility 0.7s;
+}
+.pdx-mosaic-cover[data-gone] {
+  visibility: hidden;
+  opacity: 0;
+}
+.pdx-mosaic-notice {
+  position: absolute;
+  inset: 0;
+}
+.pdx-mosaic-warning {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #3b1d1d;
+}

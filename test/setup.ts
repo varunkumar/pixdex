@@ -30,4 +30,14 @@ if (typeof window !== 'undefined') {
 
   // Mantine's Select scrolls the active option into view; jsdom has no scrollIntoView.
   Element.prototype.scrollIntoView = vi.fn();
+
+  // jsdom has no modal dialogs: keep the `open` attribute and the `close` event.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    if (!this.hasAttribute('open')) return;
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
 }

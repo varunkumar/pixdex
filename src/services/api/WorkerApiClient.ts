@@ -20,6 +20,7 @@ import type {
   TimelineBucketsResponse,
   TimelineResponse,
   TimelineZoom,
+  MosaicPhoto,
 } from '../../types/api';
 import type { Framing } from '../framing';
 
@@ -110,7 +111,7 @@ export class WorkerApiClient {
       }
     }
     if (!response.ok) {
-      throw new Error(`Request to ${path} failed: ${response.status}`);
+      throw Object.assign(new Error(`Request to ${path} failed: ${response.status}`), { status: response.status });
     }
     return (await response.json()) as T;
   }
@@ -272,6 +273,12 @@ export class WorkerApiClient {
   async getPersonFaces(personId: string, photoIds: string[]): Promise<SerializedFace[]> {
     const path = `/people/${encodeURIComponent(personId)}/faces?photos=${photoIds.map(encodeURIComponent).join(',')}`;
     return (await this.getJson<{ faces: SerializedFace[] }>(path)).faces;
+  }
+
+  /** Photos of 1 to 4 people for the mosaic tiles. The server limits how often one viewer can ask. */
+  async getMosaicPhotos(personIds: string[]): Promise<MosaicPhoto[]> {
+    const path = `/people/mosaic?ids=${personIds.map(encodeURIComponent).join(',')}`;
+    return (await this.getJson<{ photos: MosaicPhoto[] }>(path)).photos;
   }
 
   async createPerson(name: string, faceIds?: string[]): Promise<{ id: string; name: string }> {

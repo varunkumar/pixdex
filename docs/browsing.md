@@ -46,6 +46,22 @@ The album page shows a large cover with the album name and photo count.
   to 3x, then save.
 - All viewers see this position. A new cover starts in the centre.
 
+## Mosaic
+
+Many photos fly in and form the face of a person.
+
+1. Open the page of a person who has a cover and 12 photos or more.
+2. Select the magic wand icon ("Mosaic"). The browser must support WebGPU.
+
+- Add up to 3 more people. The same tiles then move from face to face.
+- Point at the mosaic to see the photos near the pointer. On a phone, drag your finger.
+- Select a tile to see its photo. From there, open the photo page. "Back" returns to the same face.
+- Select a face circle to show that face. Keys: left and right change the face, space pauses, Escape closes.
+- The browser keeps each mosaic. Select "Regenerate" to make it again with the newest photos. The icon shows 10
+  minutes after the last time.
+- Until you regenerate, a mosaic can still show a photo that was removed from a person or from your shared albums.
+- With reduced motion, the faces cross-fade and do not change on their own.
+
 ## Photo grids
 
 - Each photo keeps its shape. Columns have different widths, so that they end on

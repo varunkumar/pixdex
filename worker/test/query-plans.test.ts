@@ -10,6 +10,7 @@ import { GROUP_CANDIDATES_SQL, MATCH_CANDIDATES_SQL, MATCH_MOVED_SQL, MATCH_UNNA
 import { IGNORE_FACES_SQL, personPhotoFacesSql, RESTORE_FACES_SQL } from '../src/routes/faces';
 import { CHOOSE_REFERENCES_SQL, DROP_REFERENCES_SQL } from '../src/people/referenceSelection';
 import { pendingSpeciesSql, SPECIES_ROWS_BY_HASH_SQL } from '../src/routes/ingest-species';
+import { mosaicPhotosSql } from '../src/routes/mosaic';
 
 import { ON_THIS_DAY_SQL } from '../src/insights/onThisDay';
 import { PEOPLE_SQL } from '../src/insights/people';
@@ -42,6 +43,14 @@ describe('query plans (no unbounded scans on the new owner paths)', () => {
     const p = await plan(personPhotoFacesSql(s.sql), U.email, U.email, '[]', 'p1', ...s.params);
     expect(p).toMatch(/SEARCH f USING INDEX idx_faces_photo_id \(photo_id=\?\)/);
     expect(p).not.toMatch(/idx_faces_person_status_created|SCAN f\b|SCAN ph\b/);
+  });
+
+  it('mosaic photos start at the person index and look photos up by id', async () => {
+    const s = scopeFor(U, 'ph.album');
+    const p = await plan(mosaicPhotosSql(s.sql), '["p1"]', ...s.params);
+    expect(p).toMatch(/SEARCH f USING INDEX idx_faces_person_(id|status_created) \(person_id=\?/);
+    expect(p).toMatch(/SEARCH ph USING INDEX sqlite_autoindex_photos_1 \(id=\?\)/);
+    expect(p).not.toMatch(/SCAN f\b|SCAN ph\b/);
   });
 
   it('person name uniqueness check uses the per-owner index', async () => {
