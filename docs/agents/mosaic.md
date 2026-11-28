@@ -18,7 +18,7 @@ Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-l
 | `src/mosaic/pictures.ts` | Thumbnail and portrait loading, 12 at a time |
 | `src/mosaic/renderer.ts`, `shader.ts` | WebGPU drawing: one instanced quad per tile, 20 by 20 picture atlas with 4 mip levels. `snapshot` draws outside the page |
 | `src/mosaic/support.ts` | `hasWebGpu`. Keep it apart, so the person page does not load the renderer |
-| `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `PlayerBar`, `TileCard`, `MosaicControls` |
+| `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `PlayerBar`, `SavedList`, `TileCard`, `MosaicControls` |
 
 ## Behaviour
 
@@ -48,7 +48,10 @@ Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-l
 - The preview card shows the thumbnail at once, then the original (`/api/originals/:id`) when it is decoded. A
   failure keeps the thumbnail with no message. Close stops the load. Do not load an original before a card opens.
 - Reduced motion: no intro and no play. The page shows finished faces and cross-fades a jump. No play button.
-- Back state (`useHistoryState`): `mosaic-time` (saved on pause and before the photo page opens), `mosaic-paused`.
+- Back state (`useHistoryState`): `mosaic-time:<page person>` (saved on pause and before the photo page opens) and
+  `mosaic-paused:<page person>`.
+- "Saved mosaics" lists the saved groups of this viewer whose people are all visible, without the open group. A row
+  opens the group with `replace`, with its page person first. It sends no request. A cross deletes the saved list.
 - Never draw inside a player listener. React can still hold the old people at that moment.
 
 ## Binding rules

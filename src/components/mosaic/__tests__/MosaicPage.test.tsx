@@ -303,6 +303,70 @@ describe('MosaicPage', () => {
     expect(readSaved(VIEWER, ['a'])?.photos).toEqual([photos[1]]);
   });
 
+  describe('saved mosaics', () => {
+    const list = async () => {
+      click('Saved mosaics');
+      await screen.findAllByRole('button', { name: /^Open mosaic of / });
+    };
+
+    it('has no button without another group that the viewer can see', async () => {
+      writeSaved(VIEWER, ['a', 'ghost'], photos, 1);
+      writeSaved(VIEWER, ['a', 'x'], photos, 2);
+      writeSaved('other@example.com', ['b'], photos, 3);
+      show();
+      await ready();
+      expect(screen.queryByRole('button', { name: 'Saved mosaics' })).toBeNull();
+    });
+
+    it('opens a saved group with no request, from the start', async () => {
+      writeSaved(VIEWER, ['b', 'd'], [photos[1]], 1);
+      writeSaved(VIEWER, ['a'], [photos[0]], 2);
+      const { router } = show();
+      await ready();
+      await start();
+      act(() => props().player.seek(4000, Date.now()));
+      click('Pause');
+      await list();
+      expect(screen.queryByRole('button', { name: 'Open mosaic of Asha' })).toBeNull();
+      click('Open mosaic of Bina, D');
+      await waitFor(() => expect(props().people.map((p) => p.id)).toEqual(['b', 'd']));
+      expect(router.state.location.pathname).toBe('/people/b/mosaic');
+      expect(router.state.location.search).toBe('?with=d');
+      expect(router.state.historyAction).toBe('REPLACE');
+      expect(router.state.location.state).toBeNull();
+      expect(props().photos).toEqual([photos[1]]);
+      expect(time()).toBe(0);
+      expect(workerApiClient.getMosaicPhotos).not.toHaveBeenCalled();
+    });
+
+    it('puts the page person first when the same people open under another person', async () => {
+      writeSaved(VIEWER, ['b', 'a'], photos, 1);
+      writeSaved(VIEWER, ['d'], photos, 2);
+      show('/people/a/mosaic?with=b');
+      await ready();
+      await list();
+      click('Open mosaic of D');
+      await waitFor(() => expect(props().people.map((p) => p.id)).toEqual(['d']));
+      await list();
+      // The browser cache holds this set from the page of Asha. The saved group has Bina first.
+      click('Open mosaic of Bina, Asha');
+      await waitFor(() => expect(props().people.map((p) => p.id)).toEqual(['b', 'a']));
+    });
+
+    it('deletes a saved group', async () => {
+      writeSaved(VIEWER, ['b'], photos, 1);
+      writeSaved(VIEWER, ['d'], photos, 2);
+      show();
+      await ready();
+      await list();
+      click('Delete mosaic of Bina');
+      expect(screen.queryByRole('button', { name: 'Open mosaic of Bina' })).toBeNull();
+      expect(readSaved(VIEWER, ['b'])).toBeNull();
+      click('Delete mosaic of D');
+      expect(screen.queryByRole('button', { name: 'Saved mosaics' })).toBeNull();
+    });
+  });
+
   it('says when the browser has no WebGPU', async () => {
     support.hasWebGpu.mockReturnValue(false);
     show();

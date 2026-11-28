@@ -17,7 +17,14 @@ import { useMe } from '../../hooks/useMe';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { boardFor } from '../../mosaic/board';
 import { createPlayer, type PlayerState } from '../../mosaic/player';
-import { readSaved, REGENERATE_AFTER_MS, writeSaved, type SavedMosaic } from '../../mosaic/saved';
+import {
+  deleteSaved,
+  listSaved,
+  readSaved,
+  REGENERATE_AFTER_MS,
+  writeSaved,
+  type SavedMosaic,
+} from '../../mosaic/saved';
 import { hasWebGpu } from '../../mosaic/support';
 import { faceOf, momentAt } from '../../mosaic/timeline';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
@@ -27,6 +34,7 @@ import FaceTile from '../FaceTile';
 import { Control, MosaicToolbar } from './MosaicControls';
 import MosaicStage, { type Picked } from './MosaicStage';
 import PlayerBar from './PlayerBar';
+import SavedList from './SavedList';
 import TileCard from './TileCard';
 
 /** The person of the page and the people they can add. */
@@ -78,8 +86,9 @@ function MosaicShow(props: {
   const { mosaic, people, nameOf, fixed } = props;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [timeBefore, setTime] = useHistoryState('mosaic-time', 0);
-  const [pausedBefore, setPaused] = useHistoryState('mosaic-paused', false);
+  // Named by the page person: another saved group starts from the beginning.
+  const [timeBefore, setTime] = useHistoryState(`mosaic-time:${fixed}`, 0);
+  const [pausedBefore, setPaused] = useHistoryState(`mosaic-paused:${fixed}`, false);
   const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   // The people and photos change together, one step after the face has its new place in the list.
   const [cast, setCast] = useState({ people, photos: mosaic.photos });
@@ -211,7 +220,8 @@ export default function MosaicPage() {
     retry: false,
     placeholderData: keepPreviousData,
   });
-  const mosaic = query.data;
+  // A cached list can have the order of an earlier address.
+  const mosaic = query.data && !query.isPlaceholderData ? { ...query.data, ids } : query.data;
   const regenerate = useMutation({
     mutationFn: (request: { key: unknown[]; viewer: string | null; ids: string[] }) => makeMosaic(request.viewer, request.ids),
     onSuccess: (made, request) => queryClient.setQueryData(request.key, made),
@@ -249,6 +259,29 @@ export default function MosaicPage() {
     if (next.length > 0) params.set('with', next.join(','));
     else params.delete('with');
     setSearchParams(params, { replace: true, state: location.state });
+  };
+
+  // The saved groups change when a list is made or deleted.
+  const [deleted, setDeleted] = useState(0);
+  const savedAt = query.data?.savedAt;
+  const open = [...ids].sort().join(',');
+  const groups = useMemo(
+    () =>
+      (me.email ? listSaved(me.email) : []).flatMap((group) => {
+        const members = group.ids.flatMap((member) => usable.filter((p) => p.id === member));
+        const other = [...group.ids].sort().join(',') !== open;
+        return other && members.length === group.ids.length ? [{ ...group, people: members }] : [];
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- storage is read again after each save and delete
+    [me.email, usable, open, savedAt, deleted]
+  );
+  const openSaved = ([page, ...others]: string[]) => {
+    regenerate.reset();
+    navigate(
+      { pathname: `/people/${page}/mosaic`, search: others.length > 0 ? `?with=${others.join(',')}` : '' },
+      // Another person: "Close" goes to that person page, not back.
+      { replace: true, state: page === id ? location.state : null }
+    );
   };
 
   const closeOnly = (
@@ -312,11 +345,11 @@ export default function MosaicPage() {
         </>
       ) : person && mosaic && cast.length > 0 ? (
         <MosaicShow
-          key={attempt}
+          key={`${attempt}:${mosaic.ids[0]}`}
           mosaic={mosaic}
           people={cast}
           nameOf={nameOf}
-          fixed={id}
+          fixed={mosaic.ids[0]}
           onRemove={(other) => select(added.filter((a) => a !== other))}
           onError={setFailure}
           toolbar={{
@@ -326,6 +359,17 @@ export default function MosaicPage() {
             onRegenerate: fresh ? undefined : () => regenerate.mutate({ key: queryKey, viewer: me.email, ids }),
             regenerating: regenerate.isPending,
             onClose: close,
+            saved: (
+              <SavedList
+                groups={groups}
+                nameOf={nameOf}
+                onOpen={openSaved}
+                onDelete={(members) => {
+                  deleteSaved(me.email!, members);
+                  setDeleted((n) => n + 1);
+                }}
+              />
+            ),
           }}
         />
       ) : (

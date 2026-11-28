@@ -20,6 +20,8 @@ export function MosaicToolbar(props: {
   candidates: PersonSummary[];
   nameOf: (id: string) => string;
   onAdd: (id: string) => void;
+  /** The saved mosaics button. */
+  saved?: ReactNode;
   onRegenerate?: () => void;
   regenerating: boolean;
   onClose: () => void;
@@ -51,6 +53,7 @@ export function MosaicToolbar(props: {
           </Menu.Dropdown>
         </Menu>
       )}
+      {props.saved}
       {props.onRegenerate && (
         <Control label="Regenerate" onClick={props.onRegenerate} loading={props.regenerating}>
           <MdAutorenew size={24} />
