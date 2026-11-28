@@ -2,7 +2,9 @@
 
 Agent notes. Read this file before you change this area. Update it with each change.
 The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the repository root.
-Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-living-mosaic-design.md).
+Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-living-mosaic-design.md), then
+[`2026-11-29-mosaic-player-design.md`](../superpowers/specs/2026-11-29-mosaic-player-design.md), which replaces parts
+of the first one.
 
 ## Parts
 
@@ -100,8 +102,16 @@ Local D1, one face on each photo, 40 albums:
   writes. The tunnel sends the original, often some MB.
 - Pictures: the first show requests up to 400 thumbnails and 4 covers. Each thumbnail is one proxy request, one D1
   query and one R2 read. The browser keeps thumbnails for one year.
-- Chrome, Apple GPU, 1280 by 850 at pixel ratio 2, 3,136 tiles: median frame 16.7 ms in the intro and in a face
-  change. 95% of frames took 18 ms or less. The longest frame took 18.7 ms.
 
-Not measured: live D1 rows, live Worker CPU, a real phone, and thumbnail reuse from the browser cache (the mock sends
-`no-store`). Check the live route with `wrangler tail` and `wrangler d1 insights`.
+Browser, on mock data (152 photos, 3 people), Chrome, Apple GPU, 1280 by 850 at pixel ratio 2, 10,000 tiles:
+
+- Frame: median 16.7 ms, 95% in 18.1 ms or less, longest 18.7 ms. The same median while a video is made.
+- One layout (Node, 100 by 100): 7 to 10 ms for 12 to 400 photos. With 3 photos: 263 ms, and 42% of tiles have a
+  neighbour with the same photo. Only a mosaic with many failed photos can have so few.
+- Picture: 4000 by 4000 px, 14.9 MB, 0.8 s.
+- Video: 2160 px, 19.9 s, 1,194 frames, 74 MB (about 30 Mbit/s for a setting of 24), made in 7.4 s.
+- Bundle: the video chunk is 204 kB (54 kB gzip) and loads only on download.
+
+Not measured: live D1 rows, live Worker CPU, live originals, real photos (they change the file sizes), a real phone,
+a video in a real hidden tab (checked only with animation frames off and timers at 1 s), and thumbnail reuse from the
+browser cache (the mock sends `no-store`). Check the live route with `wrangler tail` and `wrangler d1 insights`.
