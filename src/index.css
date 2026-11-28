@@ -486,3 +486,65 @@ body {
   height: 100%;
   border-radius: 5px;
 }
+
+/* Mosaic preview card: it lifts and flips out of its tile, and moves back on close. */
+.pdx-mosaic-card {
+  box-sizing: border-box;
+  width: min(80vmin, 520px);
+  padding: 10px;
+  overflow: visible;
+  border: 0;
+  border-radius: 14px;
+  background: #151821;
+  color: #fff;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.6);
+  opacity: 0;
+  transform: perspective(1200px) translate(var(--from-x), var(--from-y)) scale(var(--from-scale)) rotateY(180deg);
+  transition-property: transform, opacity, display, overlay;
+  transition-duration: 0.45s;
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition-behavior: allow-discrete;
+}
+.pdx-mosaic-card[open] {
+  opacity: 1;
+  transform: perspective(1200px) translate(0, 0) scale(1) rotateY(0deg);
+}
+@starting-style {
+  .pdx-mosaic-card[open] {
+    opacity: 0;
+    transform: perspective(1200px) translate(var(--from-x), var(--from-y)) scale(var(--from-scale)) rotateY(180deg);
+  }
+}
+.pdx-mosaic-card::backdrop {
+  background: rgb(0 0 0 / 0);
+  transition: background-color 0.45s, display 0.45s, overlay 0.45s;
+  transition-behavior: allow-discrete;
+}
+.pdx-mosaic-card[open]::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+@starting-style {
+  .pdx-mosaic-card[open]::backdrop {
+    background: rgb(0 0 0 / 0);
+  }
+}
+.pdx-mosaic-card-picture {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: 8px;
+  cursor: zoom-in;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdx-mosaic-card,
+  .pdx-mosaic-card[open] {
+    transform: none;
+    transition-duration: 0.15s;
+  }
+  @starting-style {
+    .pdx-mosaic-card[open] {
+      transform: none;
+    }
+  }
+}
