@@ -36,6 +36,8 @@ const RootLayout = () => (
 const router = createBrowserRouter([
   {
     element: <RootLayout />,
+    // Nothing to show while a lazy page loads on the first visit.
+    HydrateFallback: () => null,
     children: [
       { path: '/', element: <Dashboard /> },
       { path: '/albums', element: <Albums /> },

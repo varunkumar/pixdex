@@ -77,7 +77,7 @@ export default function TileCard({
           </ActionIcon>
         </Tooltip>
         <Tooltip label="Close" withinPortal={false}>
-          <ActionIcon size="xl" radius="xl" variant="default" aria-label="Close" onClick={onClose}>
+          <ActionIcon size="xl" radius="xl" variant="subtle" color="gray.0" aria-label="Close" onClick={onClose}>
             <MdClose size={22} />
           </ActionIcon>
         </Tooltip>

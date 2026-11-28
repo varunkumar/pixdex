@@ -67,13 +67,13 @@ fn vertex(tile: Tile, @builtin(vertex_index) index: u32) -> Varyings {
   let progress = clamp((u.time - tile.motion.x * ${SPREAD}) / ${1 - SPREAD}, 0.0, 1.0);
   let moved = ease(progress);
   let fading = u.kind == ${KIND.fade}.0;
-  let from = tile.path.xy;
-  let to = tile.path.zw;
-  var cell = to;
+  let start = tile.path.xy;
+  let end = tile.path.zw;
+  var cell = end;
   var scale = 1.0;
   if (!fading) {
-    let way = to - from;
-    cell = mix(from, to, moved) + vec2f(-way.y, way.x) * tile.motion.y * sin(PI * moved);
+    let way = end - start;
+    cell = mix(start, end, moved) + vec2f(-way.y, way.x) * tile.motion.y * sin(PI * moved);
     if (u.kind == ${KIND.intro}.0) {
       scale = 1.0 + (1.0 - moved) * 2.5;
     } else if (any(way != vec2f(0.0))) {
@@ -82,13 +82,16 @@ fn vertex(tile: Tile, @builtin(vertex_index) index: u32) -> Varyings {
   }
 
   let cellPx = u.boardSize / u.side;
-  let centre = u.origin + (cell + 0.5) * cellPx;
+  var centre = u.origin + (cell + 0.5) * cellPx;
   var near = u.lensAmount * max(0.0, 1.0 - distance(centre, u.lens) / (${LENS_CELLS}.0 * cellPx));
-  scale *= 1.0 + 3.0 * near * near;
+  scale *= 1.0 + 2.2 * near * near;
+  // The lens pushes the tiles apart, so the neighbours show around the focus tile.
+  centre += (centre - u.lens) * near * 1.1;
   var focused = 0.0;
-  if (u.lensAmount > 0.0 && to.y * u.side + to.x == u.focus) {
+  if (u.lensAmount > 0.0 && end.y * u.side + end.x == u.focus) {
     focused = u.lensAmount;
-    scale = mix(scale, 7.0, u.lensAmount);
+    scale = mix(scale, 6.0, u.lensAmount);
+    centre = u.origin + (cell + 0.5) * cellPx;
     near = max(near, u.lensAmount);
   }
   let size = max(cellPx * scale - 0.6, 0.5);
