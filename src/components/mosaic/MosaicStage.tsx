@@ -30,10 +30,15 @@ interface Applied {
   person: string;
   pictures: Pictures;
   phase: Show['phase'];
+  /** The layout on screen uses every photo that loaded. */
   complete: boolean;
+  /** When the last flight started. */
+  flewAt: number;
 }
 
 const TICK_MS = 250;
+/** An intro that ends earlier than this before its time was skipped. */
+const SKIP_MARGIN_MS = 200;
 /** A finger that moves less than this taps. */
 const TAP_PX = 10;
 
@@ -93,20 +98,37 @@ export default function MosaicStage(props: {
     const complete = isComplete(pictures);
     const change: Transition = { kind: now.reduced ? 'fade' : 'morph', ms: MORPH_MS };
     const jump: Transition = { kind: 'none', ms: 0 };
+    const skipped = was?.phase === 'intro' && now.phase === 'rest' && Date.now() - was.flewAt < INTRO_MS - SKIP_MARGIN_MS;
     let transition: Transition | null = null;
     if (now.phase === 'intro' && was?.phase !== 'intro') transition = { kind: 'intro', ms: INTRO_MS };
     else if (!was) transition = jump;
     else if (was.person !== person || was.pictures !== pictures) transition = now.phase === 'loading' ? jump : change;
-    else if ((was.phase === 'intro' || was.phase === 'loading') && now.phase === 'rest') transition = jump;
-    else if (complete && !was.complete) transition = { kind: 'keep', ms: 0 };
+    else if (skipped || (was.phase === 'loading' && now.phase === 'rest')) transition = jump;
+    // Late photos join a flight that still runs. At rest they fade in, so the mosaic does not change at once.
+    else if (complete && !was.complete)
+      transition = now.phase === 'intro' ? { kind: 'keep', ms: 0 } : now.phase === 'loading' ? jump : { kind: 'fade', ms: MORPH_MS };
 
-    applied.current = { person, pictures, phase: now.phase, complete };
+    applied.current = {
+      person,
+      pictures,
+      phase: now.phase,
+      complete: transition ? complete : (was?.complete ?? complete),
+      flewAt: transition?.kind === 'intro' ? Date.now() : (was?.flewAt ?? 0),
+    };
     if (!transition) return;
     // While the pictures load, each tile has a place for its photo. After that, only loaded photos fly.
     const all = pictures.photos.map((_, i) => i).filter((i) => !pictures.failed.has(i));
     const usable = now.phase === 'loading' || pictures.loaded.size === 0 ? all : all.filter((i) => pictures.loaded.has(i));
     tiles.current = arrange(usable, pictures.colors, target, side);
     renderer.current.setLayout(tiles.current, transition);
+    if (!was) {
+      // The first layout is on screen, so the flight may start.
+      latest.current.dispatch({ type: 'ready' });
+      latest.current.dispatch({ type: 'progress', share: pictures.loaded.size / pictures.photos.length, now: Date.now() });
+    } else if (now.phase === 'rest' && transition.ms > 0) {
+      // No lens and no picks while the tiles move.
+      latest.current.dispatch({ type: 'move', now: Date.now() });
+    }
   }, [side]);
 
   const upload = useCallback(() => {

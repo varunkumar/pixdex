@@ -7,6 +7,8 @@ export interface Show {
   busy: boolean;
   reduced: boolean;
   skipIntro: boolean;
+  /** The stage has drawn its first layout. Until then, the flight cannot start. */
+  ready: boolean;
   /** When the current phase began. */
   since: number;
   /** When the next automatic face change is due. */
@@ -14,6 +16,9 @@ export interface Show {
 }
 
 export type ShowEvent =
+  | { type: 'ready' }
+  /** The tiles move to a new layout, without a change of the face. */
+  | { type: 'move'; now: number }
   | { type: 'progress'; share: number; now: number }
   | { type: 'tick'; now: number }
   | { type: 'go'; face: number; now: number }
@@ -40,7 +45,7 @@ export function startShow(o: {
   now: number;
 }): Show {
   const { now, ...rest } = o;
-  return { ...rest, phase: 'loading', busy: false, since: now, nextAt: now + ADVANCE_MS };
+  return { ...rest, phase: 'loading', ready: false, busy: false, since: now, nextAt: now + ADVANCE_MS };
 }
 
 const atRest = (s: Show, now: number): Show => ({ ...s, phase: 'rest', since: now, nextAt: now + ADVANCE_MS });
@@ -53,7 +58,7 @@ function changeFace(s: Show, face: number, now: number): Show {
 }
 
 function tick(s: Show, now: number): Show {
-  if (s.phase === 'loading') return now - s.since >= FLIGHT_WAIT_MS ? fly(s, now) : s;
+  if (s.phase === 'loading') return s.ready && now - s.since >= FLIGHT_WAIT_MS ? fly(s, now) : s;
   if (s.phase === 'intro') return now - s.since >= INTRO_MS ? atRest(s, now) : s;
   if (s.phase === 'morph') return now - s.since >= MORPH_MS ? atRest(s, now) : s;
   const still = s.faces < 2 || s.paused || s.reduced || s.busy;
@@ -63,8 +68,12 @@ function tick(s: Show, now: number): Show {
 /** Returns the same object when nothing changes. */
 export function showReducer(s: Show, e: ShowEvent): Show {
   switch (e.type) {
+    case 'ready':
+      return s.ready ? s : { ...s, ready: true };
+    case 'move':
+      return s.phase === 'rest' ? { ...s, phase: 'morph', since: e.now } : s;
     case 'progress':
-      return s.phase === 'loading' && e.share >= FLIGHT_SHARE ? fly(s, e.now) : s;
+      return s.phase === 'loading' && s.ready && e.share >= FLIGHT_SHARE ? fly(s, e.now) : s;
     case 'tick':
       return tick(s, e.now);
     case 'go':

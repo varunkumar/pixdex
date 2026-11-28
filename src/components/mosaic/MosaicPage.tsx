@@ -42,10 +42,14 @@ async function makeMosaic(viewer: string | null, ids: string[]): Promise<Mosaic>
 }
 
 /** A message in the middle of the dark page. */
-const Notice = ({ children, onRetry }: { children: ReactNode; onRetry?: () => void }) => (
+const Notice = ({ children, onRetry, retrying }: { children: ReactNode; onRetry?: () => void; retrying?: boolean }) => (
   <Stack className="pdx-mosaic-notice" align="center" justify="center">
     <Text role="alert">{children}</Text>
-    {onRetry && <Button onClick={onRetry}>Retry</Button>}
+    {onRetry && (
+      <Button onClick={onRetry} loading={retrying}>
+        Retry
+      </Button>
+    )}
   </Stack>
 );
 
@@ -256,11 +260,12 @@ export default function MosaicPage() {
       </Control>
     </Group>
   );
-  const retry = () => {
+  const retry = async () => {
+    // The photos of a saved list can be gone for this viewer, so ask for a new list. The server limits the calls.
+    // A failed request keeps the old list and shows the warning.
+    if (failure === 'pictures') await regenerate.mutateAsync({ key: queryKey, viewer: me.email, ids }).catch(() => {});
     setFailure(null);
     setAttempt((n) => n + 1);
-    // An empty list is not saved, so ask for it again.
-    if (mosaic?.photos.length === 0) void query.refetch();
   };
 
   const problem = !supported
@@ -270,7 +275,7 @@ export default function MosaicPage() {
       : people && !person
         ? { text: 'This person was not found.' }
         : failure
-          ? { text: FAILURES[failure], onRetry: retry }
+          ? { text: FAILURES[failure], onRetry: () => void retry() }
           : query.isError && !mosaic
             ? { text: isLimited(query.error) ? TOO_MANY : 'Could not load the photos.', onRetry: () => void query.refetch() }
             : null;
@@ -302,7 +307,9 @@ export default function MosaicPage() {
       </VisuallyHidden>
       {problem ? (
         <>
-          <Notice onRetry={problem.onRetry}>{problem.text}</Notice>
+          <Notice onRetry={problem.onRetry} retrying={regenerate.isPending}>
+            {problem.text}
+          </Notice>
           {closeOnly}
         </>
       ) : person && mosaic && cast.length > 0 ? (

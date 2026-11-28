@@ -358,6 +358,48 @@ describe('MosaicStage', () => {
     expect(lastLayout()[0][0].tint).toEqual([200, 200, 200]);
   });
 
+  it('waits for a slow renderer before the flight, and does not cut it', async () => {
+    let ready!: (value: unknown) => void;
+    mocks.createRenderer.mockImplementation(() => new Promise((resolve) => (ready = resolve)));
+    await mount();
+    await settle(10);
+    await wait(5000);
+    expect(control.show.phase).toBe('loading');
+    await act(async () => ready(renderer));
+    await flush();
+    expect(control.show.phase).toBe('intro');
+    expect(layouts().map(([, t]) => t.kind)).toEqual(['none', 'intro']);
+  });
+
+  it('sends no new layout when the intro ends on its own, and fades in the late photos', async () => {
+    await mount();
+    await settle(6);
+    expect(lastLayout()[1].kind).toBe('intro');
+    const sent = layouts().length;
+    await wait(3600);
+    expect(control.show.phase).toBe('rest');
+    expect(layouts()).toHaveLength(sent);
+    await settle(4);
+    expect(lastLayout()[1]).toEqual({ kind: 'fade', ms: 1800 });
+    expect(control.show.phase).toBe('morph');
+  });
+
+  it('has no lens and no pick while a new set of photos moves in', async () => {
+    const { surface } = await atRest();
+    act(() => control.setPhotos(photos('q')));
+    await settle(10);
+    expect(control.show.phase).toBe('morph');
+    renderer.setLens.mockClear();
+    move(surface, at(2, 1));
+    tap(surface, at(2, 1));
+    expect(renderer.setLens.mock.calls.every(([point]) => point === null)).toBe(true);
+    expect(spies.onPick).not.toHaveBeenCalled();
+    await wait(2100);
+    expect(control.show.phase).toBe('rest');
+    tap(surface, at(2, 1));
+    expect(spies.onPick).toHaveBeenCalledTimes(1);
+  });
+
   it('destroys the renderer on close', async () => {
     const { unmount } = await atRest();
     unmount();
