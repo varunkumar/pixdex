@@ -1,4 +1,4 @@
-import { advance, duration, faceOf, holdStart, INTRO_MS, momentAt } from './timeline';
+import { advance, duration, faceOf, holdStart, momentAt } from './timeline';
 
 /** The wait after the lens or the card closes. */
 export const RESUME_MS = 1000;
@@ -41,8 +41,9 @@ export interface Player {
 
 export function createPlayer(o: { faces: number; t: number; paused: boolean; reduced: boolean }): Player {
   const clamp = (t: number, faces: number) => Math.min(Math.max(0, t), duration(faces) - 1);
-  // Reduced motion shows only finished faces, so it never starts inside the intro.
-  const first = o.reduced && o.t < INTRO_MS ? holdStart(0) : o.t;
+  // Reduced motion shows only finished faces: a time in the intro or in a movement goes to the face that it names.
+  const finished = (t: number, faces: number) => (o.reduced ? holdStart(faceOf(momentAt(t, faces))) : t);
+  const first = finished(o.t, o.faces);
   let state: PlayerState = {
     // A show with one face can rest exactly at its end.
     t: o.faces === 1 && first >= duration(1) ? duration(1) : clamp(first, o.faces),
@@ -66,7 +67,7 @@ export function createPlayer(o: { faces: number; t: number; paused: boolean; red
   const stopped = () => !state.started || state.paused || state.reduced || state.busy || state.scrubbing;
   const seek = (t: number) => {
     waitUntil = 0;
-    set({ t: clamp(t, state.faces) });
+    set({ t: finished(clamp(t, state.faces), state.faces) });
   };
 
   return {

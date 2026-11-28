@@ -128,7 +128,11 @@ export default function PlayerBar(props: {
           step={1}
           value={Math.round(state.t)}
           onChange={(event) => player.seek(Number(event.currentTarget.value), Date.now())}
-          onPointerDown={scrub(true)}
+          onPointerDown={(event) => {
+            // The end of the drag comes here, also outside the timeline.
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+            player.setScrubbing(true, Date.now());
+          }}
           onPointerUp={scrub(false)}
           onPointerCancel={scrub(false)}
           onLostPointerCapture={scrub(false)}

@@ -61,7 +61,8 @@ of the first one.
 - Privacy: each viewer who can see a mosaic can save its picture and video, also a viewer of a shared album. The
   files stay after a share ends.
 - A picture and a video use `StageHandle.frames`: the same layouts and `buildMove` as the screen, on the timeline only.
-- Reduced motion: no intro and no play. The page shows finished faces and cross-fades a jump. No play button.
+- Reduced motion: no intro and no play. The page shows finished faces and cross-fades a jump. No play button. The
+  player turns each time in the intro or a movement into the hold of the face that it names.
 - Back state (`useHistoryState`): `mosaic-time:<page person>` (saved on pause and before the photo page opens) and
   `mosaic-paused:<page person>`.
 - "Saved mosaics" lists the saved groups of this viewer whose people are all visible, without the open group. A row
