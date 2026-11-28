@@ -548,3 +548,83 @@ body {
     }
   }
 }
+
+/* The mosaic page: a full-screen dark dialog in both colour schemes. */
+.pdx-mosaic {
+  box-sizing: border-box;
+  width: 100vw;
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  border: 0;
+  background: radial-gradient(circle at 50% 45%, #171b27, #05060a 75%);
+  color: #fff;
+  color-scheme: dark;
+  outline: none;
+}
+.pdx-mosaic::backdrop {
+  background: #05060a;
+}
+.pdx-mosaic-toolbar {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: 12px;
+  z-index: 2;
+}
+.pdx-mosaic-faces {
+  position: absolute;
+  right: 0;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.pdx-mosaic-faces button {
+  pointer-events: auto;
+}
+.pdx-mosaic-face {
+  position: relative;
+  display: inline-flex;
+  border: 2px solid transparent;
+  border-radius: 50%;
+}
+.pdx-mosaic-face:has([aria-pressed='true']) {
+  border-color: #fff;
+}
+.pdx-mosaic-remove {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+}
+.pdx-mosaic-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition: opacity 0.7s, visibility 0.7s;
+}
+.pdx-mosaic-cover[data-gone] {
+  visibility: hidden;
+  opacity: 0;
+}
+.pdx-mosaic-notice {
+  position: absolute;
+  inset: 0;
+}
+.pdx-mosaic-warning {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #3b1d1d;
+}

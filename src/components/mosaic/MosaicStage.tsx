@@ -188,6 +188,8 @@ export default function MosaicStage(props: {
         }
       );
     }
+    // The same face number can now mean another person.
+    sync();
     return () => abort.abort();
   }, [people, side, sync, fail]);
 

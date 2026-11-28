@@ -1,0 +1,334 @@
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { workerApiClient } from '../../../services/api/WorkerApiClient';
+import { readSaved, writeSaved } from '../../../mosaic/saved';
+import { leaveAndGoBack, renderWithRouter } from '../../../test/renderWithProviders';
+import type { PersonSummary, SerializedFace } from '../../../types/api';
+import MosaicPage from '../MosaicPage';
+import type MosaicStage from '../MosaicStage';
+
+vi.mock('../../../services/api/WorkerApiClient', () => ({
+  workerApiClient: {
+    getMe: vi.fn(),
+    getPeople: vi.fn(),
+    getPhoto: vi.fn(),
+    getMosaicPhotos: vi.fn(),
+    thumbnailUrl: vi.fn((f: { thumbnailUrl: string }) => `/api${f.thumbnailUrl}`),
+  },
+}));
+const support = vi.hoisted(() => ({ hasWebGpu: vi.fn() }));
+vi.mock('../../../mosaic/support', () => support);
+
+type StageProps = Parameters<typeof MosaicStage>[0];
+const stage = vi.hoisted(() => ({ props: null as unknown, mounts: 0 }));
+vi.mock('../MosaicStage', () => {
+  function FakeStage(props: unknown) {
+    stage.props = props;
+    useEffect(() => void stage.mounts++, []);
+    return <div data-testid="stage" />;
+  }
+  return { default: FakeStage };
+});
+const props = () => stage.props as StageProps;
+
+const person = (id: string, name: string | null = id.toUpperCase(), cover = true): PersonSummary => ({
+  id,
+  name,
+  faceCount: 20,
+  photoCount: 20,
+  canEdit: true,
+  cover: cover ? ({ id: `c-${id}`, thumbnailUrl: '/thumbnails/h', bbox: { x: 0, y: 0, w: 1, h: 1 }, personName: name } as SerializedFace) : null,
+});
+const PEOPLE = [person('a', 'Asha'), person('b', 'Bina'), person('c', null), person('d'), person('e'), person('x', 'No cover', false)];
+const photos = [
+  { id: 'p1', thumbnailUrl: '/thumbnails/h1' },
+  { id: 'p2', thumbnailUrl: '/thumbnails/h2' },
+];
+const VIEWER = 'me@example.com';
+
+const routes = [
+  { path: '/people/:id/mosaic', element: <MosaicPage /> },
+  { path: '/people/:id', element: <p>person page</p> },
+  { path: '/photos/:id', element: <p>photo page</p> },
+  { path: '/elsewhere', element: <p>elsewhere</p> },
+];
+const show = (address = '/people/a/mosaic') => renderWithRouter(routes, [address]);
+const ready = () => screen.findByTestId('stage');
+const rest = () => act(() => props().dispatch({ type: 'progress', share: 1, now: Date.now() }));
+const finishIntro = () => act(() => props().dispatch({ type: 'skip', now: Date.now() }));
+const dialog = () => screen.getByRole('dialog', { name: 'Mosaic' });
+const key = (name: string) => act(() => void fireEvent.keyDown(dialog(), { key: name }));
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const pick = () => act(() => props().onPick({ photo: photos[0], x: 1, y: 2, size: 3 }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  stage.props = null;
+  stage.mounts = 0;
+  support.hasWebGpu.mockReturnValue(true);
+  vi.mocked(workerApiClient.getMe).mockResolvedValue({ email: VIEWER, admin: false });
+  vi.mocked(workerApiClient.getPeople).mockResolvedValue(PEOPLE);
+  vi.mocked(workerApiClient.getMosaicPhotos).mockResolvedValue(photos);
+});
+afterEach(() => window.localStorage.clear());
+
+describe('MosaicPage', () => {
+  it('shows the mosaic of the person, with one heading and a page title', async () => {
+    show();
+    await ready();
+    expect(workerApiClient.getMosaicPhotos).toHaveBeenCalledExactlyOnceWith(['a']);
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Mosaic of Asha']);
+    expect(document.title).toContain('Mosaic of Asha');
+    expect(props().label).toBe('Mosaic of Asha');
+    expect(props().photos).toEqual(photos);
+    expect(screen.getByText('Asha · 2 photos')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+  });
+
+  it('cleans a hand-written list of people', async () => {
+    show('/people/a/mosaic?with=b,a,b,ghost,x,c,d,e');
+    await ready();
+    expect(workerApiClient.getMosaicPhotos).toHaveBeenCalledExactlyOnceWith(['a', 'b', 'c', 'd']);
+    expect(props().people.map((p) => p.id)).toEqual(['a', 'b', 'c', 'd']);
+    expect(screen.queryByRole('button', { name: 'Add person' })).toBeNull();
+  });
+
+  it('uses a saved list without a request, and saves a new one', async () => {
+    writeSaved(VIEWER, ['a'], [photos[1]], Date.now());
+    show();
+    await ready();
+    expect(workerApiClient.getMosaicPhotos).not.toHaveBeenCalled();
+    expect(props().photos).toEqual([photos[1]]);
+  });
+
+  it('saves a new list for the viewer', async () => {
+    show('/people/a/mosaic?with=b');
+    await ready();
+    expect(readSaved(VIEWER, ['b', 'a'])?.photos).toEqual(photos);
+  });
+
+  it('saves nothing without a known viewer', async () => {
+    vi.mocked(workerApiClient.getMe).mockRejectedValue(new Error('no'));
+    show();
+    await ready();
+    expect(window.localStorage.getItem('pixdex.mosaic')).toBeNull();
+  });
+
+  it('adds and removes people in one replace each, up to 3 more', async () => {
+    const { router } = show();
+    await ready();
+    click('Add person');
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((i) => i.textContent)).toEqual(['Bina', 'Unnamed person', 'D', 'E']);
+    expect(screen.queryByRole('button', { name: 'Remove Asha' })).toBeNull();
+    fireEvent.click(items[0]);
+    await waitFor(() => expect(props().people.map((p) => p.id)).toEqual(['a', 'b']));
+    expect(router.state.location.search).toBe('?with=b');
+    expect(router.state.historyAction).toBe('REPLACE');
+    expect(workerApiClient.getMosaicPhotos).toHaveBeenLastCalledWith(['a', 'b']);
+    click('Remove Bina');
+    await waitFor(() => expect(props().people.map((p) => p.id)).toEqual(['a']));
+    expect(router.state.location.search).toBe('');
+  });
+
+  it('keeps the old picture while the new photos load, and keeps the current face', async () => {
+    show('/people/a/mosaic?with=b');
+    await ready();
+    click('Show Bina');
+    expect(props().show.face).toBe(1);
+    vi.mocked(workerApiClient.getMosaicPhotos).mockReturnValue(new Promise(() => {}));
+    click('Add person');
+    fireEvent.click((await screen.findAllByRole('menuitem'))[0]);
+    await waitFor(() => expect(workerApiClient.getMosaicPhotos).toHaveBeenCalledTimes(2));
+    expect(props().people.map((p) => p.id)).toEqual(['a', 'b']);
+    expect(props().photos).toEqual(photos);
+    expect(stage.mounts).toBe(1);
+  });
+
+  it('goes to the first face when the current person is removed', async () => {
+    show('/people/a/mosaic?with=b,d');
+    await ready();
+    click('Show D');
+    click('Remove D');
+    await waitFor(() => expect(props().people).toHaveLength(2));
+    expect(props().show.face).toBe(0);
+  });
+
+  it('keeps the same face when an earlier person is removed', async () => {
+    show('/people/a/mosaic?with=b,d');
+    await ready();
+    click('Show D');
+    click('Remove Bina');
+    await waitFor(() => expect(props().people).toHaveLength(2));
+    expect(props().people[props().show.face].id).toBe('d');
+  });
+
+  it('changes the face with the circles and the keys, and pauses', async () => {
+    show('/people/a/mosaic?with=b');
+    await ready();
+    click('Show Bina');
+    expect(screen.getByText('Bina · 2 photos')).toBeInTheDocument();
+    await key('ArrowRight');
+    expect(props().show.face).toBe(0);
+    await key('ArrowLeft');
+    expect(props().show.face).toBe(1);
+    await key(' ');
+    expect(props().show.paused).toBe(true);
+    click('Play');
+    expect(props().show.paused).toBe(false);
+  });
+
+  it('replays the intro', async () => {
+    show();
+    await ready();
+    await rest();
+    await finishIntro();
+    click('Replay');
+    expect(props().show.phase).toBe('intro');
+  });
+
+  it('ignores the keys while the card is open, and Escape closes only the card', async () => {
+    const { router } = show('/people/a/mosaic?with=b');
+    await ready();
+    await pick();
+    expect(props().locked).toBe(true);
+    await key('ArrowRight');
+    await key(' ');
+    expect(props().show).toMatchObject({ face: 0, paused: false });
+    fireEvent(screen.getByRole('dialog', { name: 'Photo preview' }), new Event('cancel', { cancelable: true }));
+    expect(props().locked).toBe(false);
+    expect(router.state.location.pathname).toBe('/people/a/mosaic');
+  });
+
+  it('closes to the person page with Escape and with the icon', async () => {
+    const first = show();
+    await ready();
+    fireEvent(dialog(), new Event('cancel', { cancelable: true }));
+    expect(await screen.findByText('person page')).toBeInTheDocument();
+    expect(first.router.state.location.pathname).toBe('/people/a');
+    first.unmount();
+    show();
+    await ready();
+    click('Close mosaic');
+    expect(await screen.findByText('person page')).toBeInTheDocument();
+  });
+
+  it('opens a photo with its data ready, and comes back to the same face without intro or card', async () => {
+    vi.mocked(workerApiClient.getPhoto).mockResolvedValue({ id: 'p1' } as never);
+    const { router } = show('/people/a/mosaic?with=b');
+    await ready();
+    await rest();
+    await finishIntro();
+    click('Show Bina');
+    await pick();
+    fireEvent.click(screen.getByRole('button', { name: 'Open photo' }));
+    expect(await screen.findByText('photo page')).toBeInTheDocument();
+    expect(workerApiClient.getPhoto).toHaveBeenCalledWith('p1');
+    expect(router.state.location.state).toEqual({ mosaic: true });
+    await act(() => router.navigate(-1));
+    await ready();
+    expect(props().show).toMatchObject({ face: 1, skipIntro: true });
+    expect(props().locked).toBe(false);
+    expect(workerApiClient.getMosaicPhotos).toHaveBeenCalledTimes(1);
+  });
+
+  it('remembers the pause', async () => {
+    const { router } = show('/people/a/mosaic?with=b');
+    await ready();
+    click('Pause');
+    await leaveAndGoBack(router);
+    await ready();
+    expect(props().show.paused).toBe(true);
+  });
+
+  it('has no pause button with reduced motion', async () => {
+    const match = vi.mocked(window.matchMedia).getMockImplementation()!;
+    vi.mocked(window.matchMedia).mockImplementation((query) => ({ ...match(query), matches: query.includes('reduced-motion') }));
+    show('/people/a/mosaic?with=b');
+    await ready();
+    expect(props().show.reduced).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Replay' })).toBeNull();
+    vi.mocked(window.matchMedia).mockImplementation(match);
+  });
+
+  it('offers a new mosaic only 10 minutes after the last one', async () => {
+    writeSaved(VIEWER, ['a'], [photos[1]], Date.now() - 9 * 60_000);
+    show();
+    await ready();
+    expect(screen.queryByRole('button', { name: 'Regenerate' })).toBeNull();
+  });
+
+  it('regenerates and replaces the saved list', async () => {
+    writeSaved(VIEWER, ['a'], [photos[1]], Date.now() - 10 * 60_000);
+    show();
+    await ready();
+    click('Regenerate');
+    await waitFor(() => expect(props().photos).toEqual(photos));
+    expect(workerApiClient.getMosaicPhotos).toHaveBeenCalledExactlyOnceWith(['a']);
+    expect(readSaved(VIEWER, ['a'])?.photos).toEqual(photos);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Regenerate' })).toBeNull());
+  });
+
+  it.each([
+    [429, 'Too many requests. Try again in one minute.'],
+    [500, 'Could not make a new mosaic.'],
+  ])('keeps the old mosaic when a new one fails with %i', async (status, message) => {
+    writeSaved(VIEWER, ['a'], [photos[1]], 0);
+    vi.mocked(workerApiClient.getMosaicPhotos).mockRejectedValue(Object.assign(new Error('no'), { status }));
+    show();
+    await ready();
+    click('Regenerate');
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(props().photos).toEqual([photos[1]]);
+    expect(readSaved(VIEWER, ['a'])?.photos).toEqual([photos[1]]);
+  });
+
+  it('says when the browser has no WebGPU', async () => {
+    support.hasWebGpu.mockReturnValue(false);
+    show();
+    expect(await screen.findByText('This browser cannot show the mosaic.')).toBeInTheDocument();
+    expect(screen.queryByTestId('stage')).toBeNull();
+    expect(workerApiClient.getMosaicPhotos).not.toHaveBeenCalled();
+  });
+
+  it.each(['/people/ghost/mosaic', '/people/x/mosaic'])('does not find %s', async (address) => {
+    show(address);
+    expect(await screen.findByText('This person was not found.')).toBeInTheDocument();
+    expect(workerApiClient.getMosaicPhotos).not.toHaveBeenCalled();
+    click('Close mosaic');
+  });
+
+  it.each([
+    ['device', 'The mosaic cannot show on this device.'],
+    ['pictures', 'The photos did not load.'],
+  ] as const)('shows a %s error and starts a new stage on retry', async (kind, message) => {
+    show();
+    await ready();
+    act(() => props().onError(kind));
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    expect(screen.queryByTestId('stage')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Close mosaic' })).toBeInTheDocument();
+    click('Retry');
+    await ready();
+    expect(stage.mounts).toBe(2);
+  });
+
+  it('asks again on retry after an empty answer', async () => {
+    vi.mocked(workerApiClient.getMosaicPhotos).mockResolvedValueOnce([]);
+    show();
+    await ready();
+    act(() => props().onError('pictures'));
+    click('Retry');
+    await waitFor(() => expect(props().photos).toEqual(photos));
+  });
+
+  it('shows a failed photo request with retry', async () => {
+    vi.mocked(workerApiClient.getMosaicPhotos).mockRejectedValueOnce(new Error('down'));
+    show();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the photos.');
+    click('Retry');
+    await ready();
+  });
+});

@@ -47,6 +47,8 @@ const router = createBrowserRouter([
       { path: '/review', element: <ReviewQueue /> },
       { path: '/people/:id', element: <PersonPage /> },
       { path: '/people/:id/review', element: <ReviewAutoFaces /> },
+      // Its own chunk: only a viewer who opens the mosaic loads the renderer.
+      { path: '/people/:id/mosaic', lazy: async () => ({ Component: (await import('./components/mosaic/MosaicPage')).default }) },
       { path: '/daily', element: <DailySuggestion /> },
       { path: '/admin/access', element: <AdminAccess /> },
       { path: '/ai-search', element: <LegacyAiRedirect /> },
