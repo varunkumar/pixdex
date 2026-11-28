@@ -1,5 +1,3 @@
-import { LENS_CELLS } from './board';
-
 /** Pictures on each side of the square atlas. */
 export const ATLAS_SIDE = 20;
 /** Floats for each tile: from and to cell (4), from tint (3), to tint (3), from and to photo (2), delay and curve (2). */
@@ -28,9 +26,9 @@ struct Uniforms {
   lensAmount: f32,
   focus: f32,
   tintAmount: f32,
+  lensCells: f32,
+  focusScale: f32,
   pad0: f32,
-  pad1: f32,
-  pad2: f32,
 }
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -84,14 +82,14 @@ fn vertex(tile: Tile, @builtin(vertex_index) index: u32) -> Varyings {
 
   let cellPx = u.boardSize / u.side;
   var centre = u.origin + (cell + 0.5) * cellPx;
-  var near = u.lensAmount * max(0.0, 1.0 - distance(centre, u.lens) / (${LENS_CELLS}.0 * cellPx));
+  var near = u.lensAmount * max(0.0, 1.0 - distance(centre, u.lens) / (u.lensCells * cellPx));
   scale *= 1.0 + 2.2 * near * near;
   // The lens pushes the tiles apart, so the neighbours show around the focus tile.
   centre += (centre - u.lens) * near * 1.1;
   var focused = 0.0;
   if (u.lensAmount > 0.0 && end.y * u.side + end.x == u.focus) {
     focused = u.lensAmount;
-    scale = mix(scale, 6.0, u.lensAmount);
+    scale = mix(scale, u.focusScale, u.lensAmount);
     centre = u.origin + (cell + 0.5) * cellPx;
     near = max(near, u.lensAmount);
   }

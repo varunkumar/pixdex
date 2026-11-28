@@ -16,8 +16,8 @@ const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 describe('mosaic layout', () => {
   it('picks the grid from the width', () => {
-    expect(gridFor(699)).toBe(40);
-    expect(gridFor(700)).toBe(56);
+    expect(gridFor(699)).toBe(64);
+    expect(gridFor(700)).toBe(100);
   });
 
   it('reads one colour for each pixel, and the average colour', () => {

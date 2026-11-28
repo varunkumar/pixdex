@@ -575,33 +575,121 @@ body {
   right: 12px;
   z-index: 2;
 }
-.pdx-mosaic-faces {
+/* The player bar at the bottom. On a narrow screen, the timeline has its own row above the other controls. */
+.pdx-mosaic-bar {
   position: absolute;
-  right: 0;
-  bottom: max(10px, env(safe-area-inset-bottom));
-  left: 0;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 1;
   display: flex;
-  flex-direction: column;
+  box-sizing: border-box;
+  width: min(900px, calc(100% - 24px));
   align-items: center;
-  gap: 6px;
-  pointer-events: none;
+  gap: 12px;
+  padding: 8px 14px;
+  transform: translateX(-50%);
+  border-radius: 16px;
+  background: rgb(21 24 33 / 0.85);
 }
-.pdx-mosaic-faces button {
-  pointer-events: auto;
+.pdx-mosaic-who {
+  display: flex;
+  max-width: 200px;
+  align-items: center;
+  gap: 8px;
 }
-.pdx-mosaic-face {
+.pdx-mosaic-row {
+  display: flex;
+  min-width: 180px;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+.pdx-mosaic-row:hover,
+.pdx-mosaic-row[aria-current] {
+  background: rgb(255 255 255 / 0.08);
+}
+/* Dark in both colour schemes, as the page is. */
+.pdx-mosaic-list.pdx-mosaic-list {
+  max-height: 50vh;
+  overflow-y: auto;
+  border-color: rgb(255 255 255 / 0.12);
+  background: #151821;
+  color: #fff;
+}
+.pdx-mosaic-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pdx-mosaic-timeline {
   position: relative;
-  display: inline-flex;
-  border: 2px solid transparent;
-  border-radius: 50%;
+  display: flex;
+  min-width: 80px;
+  height: 32px;
+  flex: 1;
+  align-items: center;
 }
-.pdx-mosaic-face:has([aria-pressed='true']) {
-  border-color: #fff;
-}
-.pdx-mosaic-remove {
+/* One block for the intro and one for each person. The inset matches half of the thumb. */
+.pdx-mosaic-blocks {
   position: absolute;
-  top: -4px;
-  right: -4px;
+  right: 7px;
+  left: 7px;
+  display: flex;
+  height: 6px;
+  gap: 3px;
+  background: linear-gradient(90deg, #fff var(--played), rgb(255 255 255 / 0.25) var(--played));
+  mask: linear-gradient(#000 0 0);
+}
+.pdx-mosaic-blocks > span {
+  flex-basis: 0;
+  border-right: 3px solid #151821;
+}
+.pdx-mosaic-blocks > span:last-child {
+  border-right: 0;
+}
+.pdx-mosaic-timeline input {
+  position: relative;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+}
+.pdx-mosaic-timeline input::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  appearance: none;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(0 0 0 / 0.35);
+}
+.pdx-mosaic-timeline input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+.pdx-mosaic-timeline input:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+@media (max-width: 699px) {
+  .pdx-mosaic-bar {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .pdx-mosaic-timeline {
+    order: -1;
+    flex-basis: 100%;
+  }
+  .pdx-mosaic-time {
+    margin-right: auto;
+  }
 }
 .pdx-mosaic-cover {
   position: absolute;

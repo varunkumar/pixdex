@@ -259,7 +259,7 @@ export default function MosaicStage(props: {
 
     const measure = () => {
       const { width, height } = element.getBoundingClientRect();
-      board.current = boardFor(width, height, side);
+      board.current = boardFor(width, height);
       renderer.current?.resize(width, height, Math.min(window.devicePixelRatio || 1, 2), board.current);
     };
     measure();

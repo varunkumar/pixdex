@@ -1,6 +1,6 @@
-import { ActionIcon, Group, Menu, Text, Tooltip, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Group, Menu, Tooltip } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { MdAutorenew, MdClose, MdPause, MdPersonAdd, MdPlayArrow, MdReplay } from 'react-icons/md';
+import { MdAutorenew, MdClose, MdPersonAdd } from 'react-icons/md';
 import type { PersonSummary } from '../../types/api';
 import FaceTile from '../FaceTile';
 
@@ -20,9 +20,6 @@ export function MosaicToolbar(props: {
   candidates: PersonSummary[];
   nameOf: (id: string) => string;
   onAdd: (id: string) => void;
-  paused: boolean;
-  onPause?: () => void;
-  onReplay?: () => void;
   onRegenerate?: () => void;
   regenerating: boolean;
   onClose: () => void;
@@ -54,16 +51,6 @@ export function MosaicToolbar(props: {
           </Menu.Dropdown>
         </Menu>
       )}
-      {props.onPause && (
-        <Control label={props.paused ? 'Play' : 'Pause'} onClick={props.onPause}>
-          {props.paused ? <MdPlayArrow size={26} /> : <MdPause size={26} />}
-        </Control>
-      )}
-      {props.onReplay && (
-        <Control label="Replay" onClick={props.onReplay}>
-          <MdReplay size={24} />
-        </Control>
-      )}
       {props.onRegenerate && (
         <Control label="Regenerate" onClick={props.onRegenerate} loading={props.regenerating}>
           <MdAutorenew size={24} />
@@ -73,55 +60,5 @@ export function MosaicToolbar(props: {
         <MdClose size={26} />
       </Control>
     </Group>
-  );
-}
-
-/** The selected people as face circles, and the caption of the current face. */
-export function MosaicFaces(props: {
-  people: PersonSummary[];
-  current: string;
-  nameOf: (id: string) => string;
-  onShow: (id: string) => void;
-  /** The person of the page, who stays selected. */
-  fixed: string;
-  onRemove: (id: string) => void;
-  caption: string;
-}) {
-  return (
-    <div className="pdx-mosaic-faces">
-      {props.people.length > 1 && (
-        <Group gap="md" justify="center">
-          {props.people.map((person) => (
-            <span key={person.id} className="pdx-mosaic-face">
-              <UnstyledButton
-                aria-label={`Show ${props.nameOf(person.id)}`}
-                aria-pressed={person.id === props.current}
-                title={props.nameOf(person.id)}
-                onClick={() => props.onShow(person.id)}
-              >
-                <span aria-hidden>
-                  <FaceTile face={{ ...person.cover!, personName: null }} size={48} round />
-                </span>
-              </UnstyledButton>
-              {person.id !== props.fixed && (
-                <ActionIcon
-                  className="pdx-mosaic-remove"
-                  size="xs"
-                  radius="xl"
-                  color="dark"
-                  aria-label={`Remove ${props.nameOf(person.id)}`}
-                  onClick={() => props.onRemove(person.id)}
-                >
-                  <MdClose size={12} />
-                </ActionIcon>
-              )}
-            </span>
-          ))}
-        </Group>
-      )}
-      <Text size="sm" c="gray.3" ta="center">
-        {props.caption}
-      </Text>
-    </div>
   );
 }

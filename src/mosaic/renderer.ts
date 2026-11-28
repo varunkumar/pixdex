@@ -1,5 +1,5 @@
 /// <reference types="@webgpu/types" />
-import type { Board } from './board';
+import { focusScale, lensCells, type Board } from './board';
 import type { MoveKind } from './frames';
 import { TILE_PX } from './pictures';
 import { ATLAS_SIDE, KIND, SHADER, TILE_FLOATS, UNIFORM_FLOATS } from './shader';
@@ -123,7 +123,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, side: number, on
         if (!depth) return;
         uniforms.set([
           view.width, view.height, board.x, board.y, board.size, side, progress, kind,
-          lens.x, lens.y, lens.amount, lens.focus, TINT,
+          lens.x, lens.y, lens.amount, lens.focus, TINT, lensCells(side), focusScale(side),
         ]);
         device.queue.writeBuffer(uniformBuffer, 0, uniforms);
         const encoder = device.createCommandEncoder();
