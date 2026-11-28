@@ -129,7 +129,7 @@ Viewers get `path` and `driveFileId` as null in photo responses (the owner's loc
 Same-origin read proxy. Verifies the Access identity first (above). Adds `READ_TOKEN` server-side so it never ships in the
 bundle. Only an allowlist of read routes is forwarded (`search`, `timeline`, `timeline/buckets`, `albums`,
 `daily-pick`, `photos/:id`, `photos/:id/faces`, `thumbnails/:hash`, `faces/:id/crop`, `people`,
-`people/groups`, `people/ignored`, `people/review-queue`, `people/:id/auto-faces`, `people/:id/faces`, `people/known`, `albums/contents`, `insights/:name`, `me`, `admin/requests`) plus `originals/:id`, which goes
+`people/groups`, `people/ignored`, `people/review-queue`, `people/:id/auto-faces`, `people/:id/faces`, `people/mosaic`, `people/known`, `albums/contents`, `insights/:name`, `me`, `admin/requests`) plus `originals/:id`, which goes
 to the agent through the tunnel. `/ingest/*` is deliberately not reachable. The public
 `functions/enroll.ts` and `functions/api/enroll.ts` sit beside it and skip the Access JWT check (see Identity above).
 Thumbnails are cached immutably (content-hash addressed); originals and face crops are cached
@@ -428,6 +428,13 @@ score and rowid, 48 per page). `POST /people/:id/auto-faces/review` (`{ confirm,
 changes only faces that are, at write time, still that person's auto match in an owned album, and returns the ids it
 changed; anything else is skipped. Unlike `confirmFacesStmts` (naming a face), it never clears an ignore or a
 rejection. Both are for the person's owner. No migration and no new index (see `docs/development.md` for cost).
+
+### Face mosaic
+
+`GET /people/mosaic?ids=` returns up to 400 photos (id and thumbnail address) of 1 to 4 people, from visible albums
+and faces that are not ignored. One read-only statement. `MOSAIC_LIMITER` limits each viewer to 5 requests in 60 s.
+The browser saves the answer until the viewer regenerates it, and draws the show with WebGPU. Details and costs:
+[mosaic notes](agents/mosaic.md).
 
 ### Ignored faces
 
