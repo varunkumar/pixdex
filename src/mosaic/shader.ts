@@ -7,7 +7,7 @@ export const TILE_FLOATS = 14;
 /** Floats of the uniform block, in the order of `Uniforms`. */
 export const UNIFORM_FLOATS = 16;
 /** The share of a transition that the delays use. */
-export const SPREAD = 0.5;
+export const SPREAD = 0.35;
 export const KIND = { intro: 0, morph: 1, fade: 2 } as const;
 
 /**
