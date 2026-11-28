@@ -31,7 +31,7 @@ The feature fails if one of these is true:
 
 - A person cannot recognise the face in the finished mosaic.
 - The tint is so strong that the photos in the tiles have no value.
-- A private name, an invisible photo or an ignored face appears.
+- A private name, an invisible photo or an ignored face appears (limit: see "Saved mosaic").
 
 ## The experience
 
@@ -80,7 +80,8 @@ All controls are icons with a tooltip and an accessible name: add person, pause 
 - The caption shows the name of the current face and the number of photos in the show.
 - A person without a name shows the same "unnamed" text as the people pages.
 - "Add person" lists the visible people that have a cover. The current person is first and always selected.
-- The user selects up to 5 more people. A cross on a circle removes an added person.
+- The user selects up to 3 more people (4 in total). A cross on a circle removes an added person.
+- "Regenerate" makes the saved mosaic again. See "Saved mosaic".
 - Keys: left and right change the face, space pauses, Escape closes.
 
 ### Motion and access
@@ -131,13 +132,28 @@ All controls are icons with a tooltip and an accessible name: add person, pause 
 
 `GET /people/mosaic?ids=<id>,<id>` returns `{ photos: [{ id, thumbnailUrl }] }`.
 
-- 1 to 6 ids, trimmed and without duplicates. Zero or more than 6 gives 400.
+- 1 to 4 ids, trimmed and without duplicates. Zero or more than 4 gives 400.
 - One set-based statement. Ids are bound through `json_each`, never put into the SQL text.
 - Faces: status `auto` or `confirmed`, and not ignored. Photos: only the caller's visible albums.
 - An unknown or invisible person matches nothing. The answer holds no names.
 - At most 400 photos. Photos with more selected people come first. Then each person gets turns, newest photo first.
 - The query starts from the person index of `faces`. Pin the plan in `worker/test/query-plans.test.ts`.
+- A rate limit binding allows 5 requests in 60 seconds for each viewer. More gives 429.
 - Add the path to the GET allowlist of the Pages proxy. No migration.
+
+### Saved mosaic
+
+The query is the costly part. The browser saves its answer and uses it again until the viewer regenerates it.
+
+- Saved data: the photo ids, the thumbnail addresses and the time. Storage: `localStorage`.
+- One entry for each viewer and set of people. The order of the people does not matter. At most 20 entries.
+- A saved entry has no end date. An empty answer is not saved. Without a known viewer, nothing is read or saved.
+- The layout has no random values, so the same photos give the same mosaic.
+- "Regenerate" shows 10 minutes after the save time. It replaces the entry. A failure keeps the old entry.
+- Portraits come from the current covers, which the app reads anyway.
+- Limit of this choice: until a regeneration, a saved entry does not get new photos. It can keep a photo after an
+  ignore, a new assignment or the end of a share. The browser already keeps thumbnails for one year. A person who the
+  viewer cannot see does not show, and a photo that the viewer cannot see does not open.
 
 ### Frontend parts
 
@@ -176,11 +192,11 @@ Galaxy can reuse parts later. Do not add features for it now.
 These numbers are estimates. Measure them on a local D1 and put the results in the notes.
 
 - **D1, new route:** 1 statement, 0 writes. The 400 limit bounds the answer, not the rows read. Reads grow with the
-  faces of the selected people (estimate: 3 to 5 rows for each face). For 6 people with 3,000 faces each, this is
-  54K to 90K rows. If the measurement is much higher, tell the owner before the merge.
-- **Caching:** the browser keeps the answer in the query cache for 5 minutes. No other page requests it.
+  faces of the selected people (measured: about 7 rows for each face). For 6 people with 3,000 faces each, the
+  measurement was 126,058 rows, so the owner set the limit to 4 people (about 84,000 rows, calculated).
+- **Caching:** the browser saves the answer until a regeneration. No other page requests it.
 - **Worker CPU:** at most 400 rows mapped, about 40 KB of JSON. No embeddings, blobs or loops over table size.
-- **Pictures:** the first show requests up to 400 thumbnails and up to 6 covers. Each thumbnail is one proxy
+- **Pictures:** the first show requests up to 400 thumbnails and up to 4 covers. Each thumbnail is one proxy
   request, one D1 query and one R2 read. The browser keeps thumbnails for one year. Limit: 12 parallel requests.
 - **Browser:** target 60 frames each second on a current laptop and phone with 3,136 tiles.
 

@@ -4,7 +4,7 @@
 
 **Goal:** A full-screen show on the person page, where photos form a person's face and move from face to face.
 
-**Architecture:** One read-only Worker route returns up to 400 photos of 1 to 6 people. Pure TypeScript modules decide
+**Architecture:** One read-only Worker route returns up to 400 photos of 1 to 4 people. Pure TypeScript modules decide
 tiles, timing and pointer hits. A thumbnail loader and a small WebGPU renderer draw them under HTML controls.
 
 **Tech Stack:** Hono and D1 (Worker), React 19, Mantine, TanStack Query, react-router 7, WebGPU, View Transitions API.
@@ -17,7 +17,8 @@ tiles, timing and pointer hits. A thumbnail loader and a small WebGPU renderer d
 - Cutting-edge browsers only. No fallback renderer. No new runtime dependency (`@webgpu/types` for development only).
 - No migration, no D1 writes, no downloads of original files, no agent change.
 - Faces: status `auto` or `confirmed`, never ignored. Photos: only visible albums. The route returns no names.
-- Limits: 6 people, 400 photos, 12 parallel picture requests, 12 photos minimum for the button, pixel ratio 2.
+- Saved mosaic: see the spec. "Regenerate" after 10 minutes. Server limit: 5 requests in 60 s for each viewer.
+- Limits: 4 people, 400 photos, 12 parallel picture requests, 12 photos minimum for the button, pixel ratio 2.
 - Grid: 56 by 56. Below 700 px viewport width: 40 by 40. Tile pictures: 128 px. Tint: 0.5.
 - Times: advance 8000 ms, resume 3000 ms, flight at 60% or 3000 ms, intro 3500 ms, face change 1800 ms.
 - Controls are icons with a tooltip and an accessible name. Hide controls that a user cannot use.
@@ -34,7 +35,7 @@ tiles, timing and pointer hits. A thumbnail loader and a small WebGPU renderer d
 1. Very few photos (1 usable photo for 3,136 tiles): the layout ends and fills each cell. (Task 3)
 2. Some or all thumbnails fail: failed photos are not used; if all fail, an error with "Retry" shows. (Task 7)
 3. Selection change or close while pictures or the GPU still load: no write to a destroyed renderer, no leak. (Task 7)
-4. A hand-written `with=` (current id, repeats, unknown ids, 9 ids): cleaned to at most 5 visible others. (Task 9)
+4. A hand-written `with=` (current id, repeats, unknown ids, 9 ids): cleaned to at most 3 visible others. (Task 9)
 5. Phone rotation or window resize during the show: a click still selects the tile under the pointer. (Task 7)
 
 ## File structure
@@ -45,6 +46,7 @@ tiles, timing and pointer hits. A thumbnail loader and a small WebGPU renderer d
 | `src/mosaic/layout.ts` | Grid, colours, tile set, position of each tile, portrait cut (pure) |
 | `src/mosaic/show.ts` | Phases and timing as a reducer (pure) |
 | `src/mosaic/board.ts` | Board rectangle and pointer to cell (pure) |
+| `src/mosaic/saved.ts` | Saved photo lists in `localStorage` |
 | `src/mosaic/pictures.ts` | Limited parallel loading, tile and portrait decoding |
 | `src/mosaic/renderer.ts`, `src/mosaic/shader.ts` | WebGPU drawing |
 | `src/components/mosaic/MosaicStage.tsx` | Canvas, loader, renderer, pointer |
@@ -143,6 +145,10 @@ SELECT id, content_hash FROM shown ORDER BY n DESC, turn, who LIMIT 400
   `rows_written` of the statement for 1 and 6 people. If 6 people read more than 120,000 rows, stop and tell the
   owner. Keep the numbers for Task 10.
 - [ ] **Step 9: Commit** `feat(worker): add the mosaic photos route`.
+- [ ] **Step 10 (added after the measurement):** `MAX_MOSAIC_PEOPLE = 4`. Add `MOSAIC_LIMITER?: RateLimit` to
+  `Env` and `wrangler.toml` (`namespace_id = "7410062"`, 5 in 60 s). The route calls it with the viewer email before
+  the query and answers 429. Without the binding there is no limit. Test both. Commit
+  `feat(worker): limit the mosaic to 4 people and rate limit it`.
 
 ### Task 2: API client and mock data
 
@@ -162,6 +168,12 @@ SELECT id, content_hash FROM shown ORDER BY n DESC, turn, who LIMIT 400
   SVG (different skin, hair and background for each person), so the portrait is recognisable in a manual check.
 - [ ] **Step 4: Run** `npm test`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat: add the mosaic photos client and mock`.
+- [ ] **Step 6: Saved lists.** Test first, then create `src/mosaic/saved.ts`:
+  `readSaved(viewer: string, ids: string[]): SavedMosaic | null`, `writeSaved(viewer, ids, photos, now): SavedMosaic`,
+  `interface SavedMosaic { photos: MosaicPhoto[]; savedAt: number }`, `MAX_SAVED = 20`,
+  `REGENERATE_AFTER_MS = 600_000`. Key `pixdex.mosaic`, entry key from the viewer and the sorted ids. Tests: round
+  trip in any id order; another viewer gets null; the oldest entry drops after 20; an empty list is not stored; bad
+  JSON, a bad entry and a throwing storage give null and no error. Commit `feat: save the mosaic photo lists`.
 
 ### Task 3: Layout logic
 
@@ -408,9 +420,12 @@ export default function MosaicStage(props: {
 - Produces: route `/people/:id/mosaic` with `?with=<id>,<id>`.
 
 - [ ] **Step 1: Failing tests** (mock the client, `MosaicStage`, and `hasWebGpu`):
-  - Requests photos for `[id]`. With `?with=b,id,b,ghost,c,d,e,f,g`, requests `[id, b, c, d, e, f]`.
+  - Requests photos for `[id]`. With `?with=b,id,b,ghost,c,d,e`, requests `[id, b, c, d]`.
+  - A saved list for the viewer sends no request. A new answer is saved. Without a viewer email nothing is saved.
+  - "Regenerate" is hidden before 10 minutes. After that it requests again and replaces the saved list. A failure
+    keeps the old mosaic and shows a message. A 429 answer shows "Too many requests. Try again in one minute."
   - "Add person" lists only visible people with a cover, without the current person. A pick adds it to `with` with
-    one `replace` navigation. At 5 added, the control is hidden. A cross removes a person; the current person has none.
+    one `replace` navigation. At 3 added, the control is hidden. A cross removes a person; the current person has none.
   - Circle click shows that person's name. Left, right, space and Escape work; with the card open, left, right and
     space do nothing and Escape closes only the card.
   - One person: no pause button. `reduced`: no pause button.
@@ -426,7 +441,8 @@ export default function MosaicStage(props: {
   - Route: `{ path: '/people/:id/mosaic', lazy: async () => ({ Component: (await import('./components/mosaic/MosaicPage')).default }) }`
     inside the existing layout children, so `MatchStatus` stays mounted.
   - The page is a full-screen `<dialog>` opened with `showModal()`, dark in both colour schemes.
-  - Query `['mosaic', ids]`, `staleTime` 5 minutes, previous data kept while the next loads.
+  - Query `['mosaic', viewer, sortedIds]`, `staleTime` Infinity, previous data kept while the next loads. The query
+    function reads the saved list first. It waits until `useMe` answers. Regenerate icon: `MdAutorenew`.
   - `useHistoryState` keys: `mosaic-face` (person id), `mosaic-paused`, `mosaic-seen`.
   - Icons: `MdAutoFixHigh` (wand), `MdPersonAdd`, `MdPause`, `MdPlayArrow`, `MdReplay`, `MdClose`.
   - Cover transition: the person page cover and a first-frame cover image on the page share
