@@ -9,6 +9,8 @@ export const UNIFORM_FLOATS = 16;
 /** The share of a transition that the delays use. */
 export const SPREAD = 0.35;
 export const KIND = { intro: 0, morph: 1, fade: 2 } as const;
+/** The share of a cell that stays empty, so every output size looks the same. */
+const GAP = 0.06;
 
 /**
  * One quad for each tile. The vertex stage computes the motion from the time, so the CPU does no work in a frame.
@@ -55,10 +57,9 @@ struct Varyings {
 
 const PI = 3.14159265;
 
+// No jerk at the start or the end.
 fn ease(p: f32) -> f32 {
-  if (p < 0.5) { return 4.0 * p * p * p; }
-  let q = 2.0 - 2.0 * p;
-  return 1.0 - q * q * q / 2.0;
+  return p * p * p * (p * (p * 6.0 - 15.0) + 10.0);
 }
 
 @vertex
@@ -77,7 +78,7 @@ fn vertex(tile: Tile, @builtin(vertex_index) index: u32) -> Varyings {
     if (u.kind == ${KIND.intro}.0) {
       scale = 1.0 + (1.0 - moved) * 2.5;
     } else if (any(way != vec2f(0.0))) {
-      scale = 1.0 + 0.6 * sin(PI * moved);
+      scale = 1.0 + 0.35 * sin(PI * moved);
     }
   }
 
@@ -94,7 +95,7 @@ fn vertex(tile: Tile, @builtin(vertex_index) index: u32) -> Varyings {
     centre = u.origin + (cell + 0.5) * cellPx;
     near = max(near, u.lensAmount);
   }
-  let size = max(cellPx * scale - 0.6, 0.5);
+  let size = max(cellPx * scale * ${1 - GAP}, 0.5);
   let point = centre + (corner - 0.5) * size;
 
   var out: Varyings;

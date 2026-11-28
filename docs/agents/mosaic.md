@@ -10,11 +10,13 @@ Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-l
 |---|---|
 | `worker/src/routes/mosaic.ts` | `GET /people/mosaic?ids=`: 1 to 4 people, at most 400 photos, ids and thumbnail addresses only |
 | `src/mosaic/layout.ts` | Grid, colour match, tile order, portrait cut. No random values |
-| `src/mosaic/show.ts` | Phases and times as a reducer |
+| `src/mosaic/timeline.ts` | The show as a function of one time: intro, holds and movements. No state |
+| `src/mosaic/player.ts` | The time, play, pause, seek and waits, in a store outside React |
+| `src/mosaic/frames.ts` | The tile buffer of one movement. No random values and no window size |
 | `src/mosaic/board.ts` | Board rectangle, pointer to cell, shared constants |
 | `src/mosaic/saved.ts` | Saved photo lists in `localStorage` (`pixdex.mosaic`) |
 | `src/mosaic/pictures.ts` | Thumbnail and portrait loading, 12 at a time |
-| `src/mosaic/renderer.ts`, `shader.ts` | WebGPU drawing: one instanced quad per tile, 20 by 20 picture atlas with 4 mip levels |
+| `src/mosaic/renderer.ts`, `shader.ts` | WebGPU drawing: one instanced quad per tile, 20 by 20 picture atlas with 4 mip levels. `snapshot` draws outside the page |
 | `src/mosaic/support.ts` | `hasWebGpu`. Keep it apart, so the person page does not load the renderer |
 | `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `TileCard`, `MosaicControls` |
 
@@ -22,16 +24,22 @@ Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-l
 
 - The person page shows the "Mosaic" icon only with a cover, 12 photos or more, and `navigator.gpu`.
 - Route: `/people/:id/mosaic?with=<id>,<id>`. The page keeps at most 3 visible others from `with`.
-- The flight starts only after the renderer and the portrait are ready (`ready` event). This keeps the show times and
-  the renderer times together.
-- Photos that load after the intro fade in. A new layout at rest counts as a face change (`move` event): no lens and
-  no picks. An intro that ends on its own sends no new layout.
+- The stage turns the player time into one movement and a progress. It sends a movement to the renderer only when it
+  changes. The screen, a picture and a video must use this same path.
+- Times: intro 2.5 s, each face 5 s, movement 1.2 s. With 2 or more people the show loops to the end of the intro.
+  With 1 person it stops at the end, and play starts it again.
+- The flight starts after the renderer and the portrait are ready, at 60% of the pictures or after 3 s with 1 picture.
+- The time stops while the lens or the card is active, and starts 1 s after. One frame adds at most 100 ms, so a
+  hidden tab does not make the time leap.
+- Lens and card work only while a face holds. A click during the intro shows the finished face.
+- A bridge is a 1.2 s movement on the wall clock, for a change that the timeline does not know: a new photo list or
+  people, a finished photo list, or a jump with reduced motion. The show waits during a bridge. A seek ends it.
+- A list that finishes during a movement gets its new layout at the next held face.
 - "Retry" after a picture failure asks the server for a new list. A failed request keeps the saved list.
-- Times: the flight starts at 60% of the pictures or after 3 s. Intro 3.5 s. Next face after 8 s. A face change
-  takes 1.8 s. The show waits while the lens or card is active, and 3 s more.
 - Grid: 56 by 56 tiles. Below 700 px width: 40 by 40. The page reads the width once.
-- Reduced motion: no intro, no automatic change, a cross-fade between faces, no pause or replay icon.
-- Back state (`useHistoryState`): `mosaic-face` (person id), `mosaic-paused`, `mosaic-seen`.
+- Reduced motion: no intro and no play. The page shows finished faces and cross-fades a jump. No pause or replay icon.
+- Back state (`useHistoryState`): `mosaic-time` (saved on pause and before the photo page opens), `mosaic-paused`.
+- Never draw inside a player listener. React can still hold the old people at that moment.
 
 ## Binding rules
 

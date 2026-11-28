@@ -1,6 +1,15 @@
 import { Button, Group, Loader, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import { MdClose } from 'react-icons/md';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useHistoryState } from '../../hooks/useHistoryState';
@@ -8,9 +17,10 @@ import { useMe } from '../../hooks/useMe';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { boardFor } from '../../mosaic/board';
 import { gridFor } from '../../mosaic/layout';
+import { createPlayer, type PlayerState } from '../../mosaic/player';
 import { readSaved, REGENERATE_AFTER_MS, writeSaved, type SavedMosaic } from '../../mosaic/saved';
-import { showReducer, startShow } from '../../mosaic/show';
 import { hasWebGpu } from '../../mosaic/support';
+import { faceOf, momentAt } from '../../mosaic/timeline';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { personOptions } from '../../services/peopleKeys';
 import type { PersonSummary } from '../../types/api';
@@ -53,6 +63,8 @@ const Notice = ({ children, onRetry, retrying }: { children: ReactNode; onRetry?
   </Stack>
 );
 
+const selectFace = (s: PlayerState) => faceOf(momentAt(s.t, s.faces));
+
 /** The running show: it exists from the first photo list until the page closes or fails. */
 function MosaicShow(props: {
   mosaic: Mosaic;
@@ -66,48 +78,48 @@ function MosaicShow(props: {
   const { mosaic, people, nameOf, fixed } = props;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [facePerson, setFacePerson] = useHistoryState('mosaic-face', fixed);
+  const [timeBefore, setTime] = useHistoryState('mosaic-time', 0);
   const [pausedBefore, setPaused] = useHistoryState('mosaic-paused', false);
-  const [seen, setSeen] = useHistoryState('mosaic-seen', false);
   const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   // The people and photos change together, one step after the face has its new place in the list.
   const [cast, setCast] = useState({ people, photos: mosaic.photos });
   const indexOf = (list: PersonSummary[], id: string) => Math.max(0, list.findIndex((p) => p.id === id));
-  const [show, dispatch] = useReducer(showReducer, null, () =>
-    startShow({ faces: people.length, face: indexOf(people, facePerson), paused: pausedBefore, reduced, skipIntro: seen, now: Date.now() })
-  );
+  const [player] = useState(() => createPlayer({ faces: people.length, t: timeBefore, paused: pausedBefore, reduced }));
+  // Only the parts that change the controls: the time changes in each frame.
+  const face = useSyncExternalStore(player.subscribe, () => selectFace(player.get()));
+  const paused = useSyncExternalStore(player.subscribe, () => player.get().paused);
+  const started = useSyncExternalStore(player.subscribe, () => player.get().started);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [cover] = useState(() => {
-    if (seen) return null;
-    const person = people[indexOf(people, facePerson)];
+    if (timeBefore > 0) return null;
     const size = boardFor(window.innerWidth, window.innerHeight, gridFor(window.innerWidth)).size;
-    return { face: { ...person.cover!, personName: null }, size };
+    return { face: { ...people[0].cover!, personName: null }, size };
   });
 
-  const current = cast.people[show.face] ?? cast.people[0];
+  const current = cast.people[face] ?? cast.people[0];
 
   useLayoutEffect(() => {
     if (cast.people === people && cast.photos === mosaic.photos) return;
-    dispatch({ type: 'faces', faces: people.length, face: indexOf(people, current.id), now: Date.now() });
-    // After the dispatch, so the stage never sees the new list with the old face number.
+    player.setFaces(people.length, indexOf(people, current.id), Date.now());
+    // The stage draws in the next frame, after React has the new list.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCast({ people, photos: mosaic.photos });
-  }, [people, mosaic.photos, cast, current.id]);
+  }, [people, mosaic.photos, cast, current.id, player]);
 
-  useEffect(() => setFacePerson(current.id), [current.id, setFacePerson]);
-  useEffect(() => setPaused(show.paused), [show.paused, setPaused]);
+  // Back restores the time and the pause.
   useEffect(() => {
-    if (show.phase === 'rest') setSeen(true);
-  }, [show.phase, setSeen]);
+    setPaused(paused);
+    setTime(player.get().t);
+  }, [paused, player, setPaused, setTime]);
 
   const open = async (id: string) => {
+    setTime(player.get().t);
     // With the photo data ready, the card picture can grow into the photo page.
     await queryClient.prefetchQuery({ queryKey: ['photo', id], queryFn: () => workerApiClient.getPhoto(id) });
     navigate(`/photos/${id}`, { state: { mosaic: true }, viewTransition: true });
   };
 
-  const still = show.reduced || cast.people.length < 2;
-  const pause = still ? undefined : () => dispatch({ type: 'pause', now: Date.now() });
+  const pause = reduced ? undefined : () => player.toggle(Date.now());
   const name = nameOf(current.id);
 
   // On the window: the focus can be on the dialog, outside this component.
@@ -123,7 +135,7 @@ function MosaicShow(props: {
       }
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
-        dispatch({ type: 'step', by: event.key === 'ArrowLeft' ? -1 : 1, now: Date.now() });
+        player.step(event.key === 'ArrowLeft' ? -1 : 1, Date.now());
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -135,15 +147,14 @@ function MosaicShow(props: {
       <MosaicStage
         people={cast.people}
         photos={cast.photos}
-        show={show}
-        dispatch={dispatch}
+        player={player}
         locked={picked !== null}
         label={`Mosaic of ${name}`}
         onPick={setPicked}
         onError={props.onError}
       />
       {cover && (
-        <div className="pdx-mosaic-cover" data-gone={show.phase !== 'loading' || undefined} aria-hidden>
+        <div className="pdx-mosaic-cover" data-gone={started || undefined} aria-hidden>
           <span style={{ viewTransitionName: 'pdx-mosaic-cover' }}>
             <FaceTile face={cover.face} size={cover.size} />
           </span>
@@ -151,16 +162,16 @@ function MosaicShow(props: {
       )}
       <MosaicToolbar
         {...props.toolbar}
-        paused={show.paused}
+        paused={paused}
         onPause={pause}
-        onReplay={show.reduced ? undefined : () => dispatch({ type: 'replay', now: Date.now() })}
+        onReplay={reduced ? undefined : () => player.seek(0, Date.now())}
       />
       <MosaicFaces
         people={cast.people}
         current={current.id}
         nameOf={nameOf}
         fixed={fixed}
-        onShow={(id) => dispatch({ type: 'go', face: cast.people.findIndex((p) => p.id === id), now: Date.now() })}
+        onShow={(id) => player.goTo(indexOf(cast.people, id), Date.now())}
         onRemove={props.onRemove}
         caption={`${name} · ${cast.photos.length} ${cast.photos.length === 1 ? 'photo' : 'photos'}`}
       />
