@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { workerApiClient } from '../../../services/api/WorkerApiClient';
 import { readSaved, writeSaved } from '../../../mosaic/saved';
+import { faceOf, holdStart, momentAt } from '../../../mosaic/timeline';
 import { leaveAndGoBack, renderWithRouter } from '../../../test/renderWithProviders';
 import type { PersonSummary, SerializedFace } from '../../../types/api';
 import MosaicPage from '../MosaicPage';
@@ -55,12 +56,9 @@ const routes = [
 ];
 const show = (address = '/people/a/mosaic') => renderWithRouter(routes, [address]);
 const ready = () => screen.findByTestId('stage');
-const rest = () =>
-  act(() => {
-    props().dispatch({ type: 'ready' });
-    props().dispatch({ type: 'progress', share: 1, now: Date.now() });
-  });
-const finishIntro = () => act(() => props().dispatch({ type: 'skip', now: Date.now() }));
+const start = () => act(() => props().player.start(Date.now()));
+const time = () => props().player.get().t;
+const face = () => faceOf(momentAt(time(), props().player.get().faces));
 const dialog = () => screen.getByRole('dialog', { name: 'Mosaic' });
 const key = (name: string) => act(() => void fireEvent.keyDown(dialog(), { key: name }));
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
@@ -87,7 +85,7 @@ describe('MosaicPage', () => {
     expect(props().label).toBe('Mosaic of Asha');
     expect(props().photos).toEqual(photos);
     expect(screen.getByText('Asha · 2 photos')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
   });
 
   it('cleans a hand-written list of people', async () => {
@@ -140,7 +138,7 @@ describe('MosaicPage', () => {
     show('/people/a/mosaic?with=b');
     await ready();
     click('Show Bina');
-    expect(props().show.face).toBe(1);
+    expect(face()).toBe(1);
     vi.mocked(workerApiClient.getMosaicPhotos).mockReturnValue(new Promise(() => {}));
     click('Add person');
     fireEvent.click((await screen.findAllByRole('menuitem'))[0]);
@@ -156,7 +154,7 @@ describe('MosaicPage', () => {
     click('Show D');
     click('Remove D');
     await waitFor(() => expect(props().people).toHaveLength(2));
-    expect(props().show.face).toBe(0);
+    expect(face()).toBe(0);
   });
 
   it('keeps the same face when an earlier person is removed', async () => {
@@ -165,7 +163,7 @@ describe('MosaicPage', () => {
     click('Show D');
     click('Remove Bina');
     await waitFor(() => expect(props().people).toHaveLength(2));
-    expect(props().people[props().show.face].id).toBe('d');
+    expect(props().people[face()].id).toBe('d');
   });
 
   it('changes the face with the circles and the keys, and pauses', async () => {
@@ -174,22 +172,22 @@ describe('MosaicPage', () => {
     click('Show Bina');
     expect(screen.getByText('Bina · 2 photos')).toBeInTheDocument();
     await key('ArrowRight');
-    expect(props().show.face).toBe(0);
+    expect(face()).toBe(0);
     await key('ArrowLeft');
-    expect(props().show.face).toBe(1);
+    expect(face()).toBe(1);
     await key(' ');
-    expect(props().show.paused).toBe(true);
+    expect(props().player.get().paused).toBe(true);
     click('Play');
-    expect(props().show.paused).toBe(false);
+    expect(props().player.get().paused).toBe(false);
   });
 
-  it('replays the intro', async () => {
+  it('starts the intro again with Replay', async () => {
     show();
     await ready();
-    await rest();
-    await finishIntro();
+    await start();
+    act(() => props().player.goTo(0, Date.now()));
     click('Replay');
-    expect(props().show.phase).toBe('intro');
+    expect(time()).toBe(0);
   });
 
   it('ignores the keys while the card is open, and Escape closes only the card', async () => {
@@ -199,7 +197,7 @@ describe('MosaicPage', () => {
     expect(props().locked).toBe(true);
     await key('ArrowRight');
     await key(' ');
-    expect(props().show).toMatchObject({ face: 0, paused: false });
+    expect([face(), props().player.get().paused]).toEqual([0, false]);
     fireEvent(screen.getByRole('dialog', { name: 'Photo preview' }), new Event('cancel', { cancelable: true }));
     expect(props().locked).toBe(false);
     expect(router.state.location.pathname).toBe('/people/a/mosaic');
@@ -218,13 +216,12 @@ describe('MosaicPage', () => {
     expect(await screen.findByText('person page')).toBeInTheDocument();
   });
 
-  it('opens a photo with its data ready, and comes back to the same face without intro or card', async () => {
+  it('opens a photo with its data ready, and comes back to the same time without card', async () => {
     vi.mocked(workerApiClient.getPhoto).mockResolvedValue({ id: 'p1' } as never);
     const { router } = show('/people/a/mosaic?with=b');
     await ready();
-    await rest();
-    await finishIntro();
-    click('Show Bina');
+    await start();
+    act(() => props().player.seek(holdStart(1) + 700, Date.now()));
     await pick();
     fireEvent.click(screen.getByRole('button', { name: 'Open photo' }));
     expect(await screen.findByText('photo page')).toBeInTheDocument();
@@ -232,18 +229,19 @@ describe('MosaicPage', () => {
     expect(router.state.location.state).toEqual({ mosaic: true });
     await act(() => router.navigate(-1));
     await ready();
-    expect(props().show).toMatchObject({ face: 1, skipIntro: true });
+    expect(time()).toBe(holdStart(1) + 700);
     expect(props().locked).toBe(false);
     expect(workerApiClient.getMosaicPhotos).toHaveBeenCalledTimes(1);
   });
 
-  it('remembers the pause', async () => {
+  it('restores the time and the pause after Back', async () => {
     const { router } = show('/people/a/mosaic?with=b');
     await ready();
+    act(() => props().player.seek(4000, Date.now()));
     click('Pause');
     await leaveAndGoBack(router);
     await ready();
-    expect(props().show.paused).toBe(true);
+    expect(props().player.get()).toMatchObject({ t: 4000, paused: true });
   });
 
   it('has no pause button with reduced motion', async () => {
@@ -251,7 +249,7 @@ describe('MosaicPage', () => {
     vi.mocked(window.matchMedia).mockImplementation((query) => ({ ...match(query), matches: query.includes('reduced-motion') }));
     show('/people/a/mosaic?with=b');
     await ready();
-    expect(props().show.reduced).toBe(true);
+    expect(props().player.get()).toMatchObject({ reduced: true, paused: true, t: holdStart(0) });
     expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Replay' })).toBeNull();
     vi.mocked(window.matchMedia).mockImplementation(match);

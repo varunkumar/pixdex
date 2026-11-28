@@ -1,10 +1,12 @@
 import { act, fireEvent, render } from '@testing-library/react';
-import { useLayoutEffect, useReducer, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Rgb, TileInstance } from '../../../mosaic/layout';
-import { showReducer, startShow, type Show, type ShowEvent } from '../../../mosaic/show';
+import type { Rgb } from '../../../mosaic/layout';
+import { createPlayer, type Player } from '../../../mosaic/player';
+import { holdStart } from '../../../mosaic/timeline';
 import type { MosaicPhoto, PersonSummary, SerializedFace } from '../../../types/api';
 import MosaicStage from '../MosaicStage';
+import { TILE_FLOATS } from '../../../mosaic/shader';
 
 const mocks = vi.hoisted(() => ({
   createRenderer: vi.fn(),
@@ -22,9 +24,10 @@ const SIDE = 56;
 const newRenderer = () => ({
   resize: vi.fn(),
   setPicture: vi.fn(),
-  setLayout: vi.fn(),
+  setMove: vi.fn(),
+  draw: vi.fn(),
   setLens: vi.fn(),
-  clearPictures: vi.fn(),
+  snapshot: vi.fn(),
   destroy: vi.fn(),
 });
 let renderer: ReturnType<typeof newRenderer>;
@@ -38,41 +41,53 @@ const photos = (prefix: string, n = 10): MosaicPhoto[] =>
   Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i}`, thumbnailUrl: `/thumbnails/${prefix}${i}` }));
 const portrait = (value: number): Rgb[] => Array.from({ length: SIDE * SIDE }, () => [value, value, value]);
 
-const flush = () => act(() => vi.advanceTimersByTimeAsync(0));
+/** One animation frame. */
+const flush = () => act(() => vi.advanceTimersByTimeAsync(20));
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 async function settle(count: number, how: 'ok' | 'fail' = 'ok') {
   await act(async () => {
     for (const p of pending.splice(0, count)) p[how]();
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(20);
   });
 }
-const layouts = () => renderer.setLayout.mock.calls as [TileInstance[], { kind: string; ms: number }][];
-const lastLayout = () => layouts()[layouts().length - 1];
+const moves = () => renderer.setMove.mock.calls as [Float32Array, string][];
+const kinds = () => moves().map(([, kind]) => kind);
+const lastMove = () => moves()[moves().length - 1];
+const tile = (data: Float32Array, i: number) => data.slice(i * TILE_FLOATS, (i + 1) * TILE_FLOATS);
+/** The photo of the last movement that ends in a cell. */
+function photoAt(cell: number) {
+  const [data] = lastMove();
+  for (let i = 0; i < SIDE * SIDE; i++) {
+    const t = tile(data, i);
+    if (t[3] * SIDE + t[2] === cell) return t[11];
+  }
+  throw new Error('no tile');
+}
+/** The red tint of the first tile at the end of the last movement, 0 to 255. */
+const endTint = () => Math.round(lastMove()[0][7] * 255);
+const usedPhotos = () => new Set(Array.from({ length: SIDE * SIDE }, (_, i) => tile(lastMove()[0], i)[11]));
+const progress = () => renderer.draw.mock.lastCall![0] as number;
+const state = () => player.get();
+const seek = (t: number) => act(async () => (player.seek(t, Date.now()), void (await vi.advanceTimersByTimeAsync(20))));
 
-const spies = { dispatch: vi.fn(), onPick: vi.fn(), onError: vi.fn() };
-let control: { setPeople: (p: PersonSummary[]) => void; setPhotos: (p: MosaicPhoto[]) => void; setLocked: (v: boolean) => void; dispatch: (e: ShowEvent) => void; show: Show };
+const spies = { onPick: vi.fn(), onError: vi.fn() };
+let player: Player;
+let control: { setPeople: (p: PersonSummary[]) => void; setPhotos: (p: MosaicPhoto[]) => void; setLocked: (v: boolean) => void };
 
-function Harness({ initial, reduced }: { initial: MosaicPhoto[]; reduced: boolean }) {
-  const [show, dispatch] = useReducer(showReducer, null, () =>
-    startShow({ faces: 2, face: 0, paused: false, reduced, skipIntro: false, now: Date.now() })
-  );
+function Harness({ initial }: { initial: MosaicPhoto[] }) {
   const [list, setPhotos] = useState(initial);
   const [locked, setLocked] = useState(false);
   const [people, setPeople] = useState(() => [person('a'), person('b')]);
   // Every render, so the test always reads the newest values.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
-    control = { setPhotos, setPeople, setLocked, dispatch, show };
+    control = { setPhotos, setPeople, setLocked };
   });
   return (
     <MosaicStage
       people={people}
       photos={list}
-      show={show}
-      dispatch={(e) => {
-        spies.dispatch(e);
-        dispatch(e);
-      }}
+      player={player}
       locked={locked}
       label="Mosaic of a"
       onPick={spies.onPick}
@@ -81,20 +96,19 @@ function Harness({ initial, reduced }: { initial: MosaicPhoto[]; reduced: boolea
   );
 }
 
-async function mount({ list = photos('p'), reduced = false } = {}) {
-  const view = render(<Harness initial={list} reduced={reduced} />);
+async function mount({ list = photos('p'), reduced = false, t = 0, paused = false } = {}) {
+  player = createPlayer({ faces: 2, t, paused, reduced });
+  const view = render(<Harness initial={list} />);
   await flush();
   const canvas = view.container.querySelector('canvas')!;
   return { ...view, canvas, surface: canvas.parentElement! };
 }
-/** All pictures load and the intro ends. */
+/** All pictures load and the show holds the first face. */
 async function atRest(options?: Parameters<typeof mount>[0]) {
   const view = await mount(options);
   await settle(10);
-  await wait(3600);
-  expect(control.show.phase).toBe('rest');
+  await seek(holdStart(0));
   renderer.setLens.mockClear();
-  spies.dispatch.mockClear();
   return view;
 }
 
@@ -160,29 +174,39 @@ describe('MosaicStage', () => {
     expect(canvas.getAttribute('role')).toBe('img');
   });
 
-  it('shows the portrait colours first, then reports progress and uploads each picture', async () => {
+  it('shows the finished face first, then starts at 60% of the pictures', async () => {
     await mount();
-    expect(lastLayout()[1].kind).toBe('none');
-    expect(lastLayout()[0]).toHaveLength(SIDE * SIDE);
-    expect(lastLayout()[0][0].tint).toEqual([40, 40, 40]);
+    expect(kinds()).toEqual(['morph']);
+    expect(progress()).toBe(1);
+    expect(endTint()).toBe(40);
     await settle(5);
     expect(renderer.setPicture).toHaveBeenCalledTimes(5);
-    expect(spies.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'progress', share: 0.5 }));
-    expect(control.show.phase).toBe('loading');
+    expect(state().started).toBe(false);
     await settle(1);
-    expect(control.show.phase).toBe('intro');
-    expect(lastLayout()[1]).toEqual({ kind: 'intro', ms: 3500 });
-    expect(new Set(lastLayout()[0].map((t) => t.photo))).toEqual(new Set([0, 1, 2, 3, 4, 5]));
+    expect(state().started).toBe(true);
+    await flush();
+    expect(lastMove()[1]).toBe('intro');
+    expect(progress()).toBeLessThan(0.1);
     await settle(4);
-    expect(lastLayout()[1].kind).toBe('keep');
-    expect(new Set(lastLayout()[0].map((t) => t.photo)).size).toBe(10);
+    // The finished list changes the layout inside the intro, without a bridge.
+    expect(lastMove()[1]).toBe('intro');
+    expect(usedPhotos().size).toBe(10);
+  });
+
+  it('starts after 3 seconds with one picture', async () => {
+    await mount();
+    await settle(1);
+    await wait(2900);
+    expect(state().started).toBe(false);
+    await wait(200);
+    expect(state().started).toBe(true);
   });
 
   it('does not use a failed photo', async () => {
     await mount();
     await settle(1, 'fail');
     await settle(9);
-    expect(lastLayout()[0].some((t) => t.photo === 0)).toBe(false);
+    expect(usedPhotos().has(0)).toBe(false);
     expect(spies.onError).not.toHaveBeenCalled();
   });
 
@@ -213,70 +237,107 @@ describe('MosaicStage', () => {
     expect(spies.onError).toHaveBeenCalledWith('device');
   });
 
-  it('jumps to the finished portrait when the intro is skipped', async () => {
+  it('shows the finished face on a click in the intro', async () => {
     const { surface } = await mount();
     await settle(10);
     tap(surface, at(0, 0));
-    expect(spies.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'skip' }));
-    expect(control.show.phase).toBe('rest');
-    expect(lastLayout()[1].kind).toBe('none');
+    expect(state().t).toBe(holdStart(0));
     expect(spies.onPick).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [false, 'morph'],
-    [true, 'fade'],
-  ])('changes the face with reduced motion %s by a %s', async (reduced, kind) => {
-    await atRest({ reduced });
-    act(() => control.dispatch({ type: 'go', face: 1, now: Date.now() }));
-    expect(lastLayout()[1]).toEqual({ kind, ms: 1800 });
-    expect(lastLayout()[0][0].tint).toEqual([200, 200, 200]);
-  });
-
-  it('moves to the next face on its own', async () => {
-    await atRest();
+  it('sends one movement for each segment and only a progress between', async () => {
+    await mount();
+    await settle(10);
+    renderer.setMove.mockClear();
+    await seek(0);
+    renderer.setMove.mockClear();
     await wait(8000);
-    expect(control.show.face).toBe(1);
-    expect(lastLayout()[1].kind).toBe('morph');
+    expect(kinds()).toEqual(['morph', 'morph']);
+    expect(progress()).toBeGreaterThan(0);
+    expect(progress()).toBeLessThan(1);
   });
 
-  it('opens the lens on the tile under the pointer and stops the show once', async () => {
+  it('shows the exact moment after a seek', async () => {
+    await atRest({ paused: true });
+    await seek(8100);
+    expect(progress()).toBe(0.5);
+    expect(lastMove()[1]).toBe('morph');
+    expect(endTint()).toBe(200);
+  });
+
+  it('cross-fades a jump with reduced motion', async () => {
+    await mount({ reduced: true });
+    await settle(10);
+    await wait(1300);
+    renderer.setMove.mockClear();
+    await act(async () => player.goTo(1, Date.now()));
+    await flush();
+    expect(kinds()).toEqual(['fade']);
+    expect(endTint()).toBe(200);
+    await wait(600);
+    expect(progress()).toBeLessThan(1);
+    await wait(700);
+    expect(progress()).toBe(1);
+  });
+
+  it('opens the lens on the tile under the pointer and holds the time while it is open and 1 s after', async () => {
     const { surface } = await atRest();
     move(surface, at(2, 1));
     move(surface, at(3, 1));
     expect(renderer.setLens).toHaveBeenLastCalledWith({ x: at(3, 1).clientX, y: at(3, 1).clientY }, SIDE + 3);
-    expect(spies.dispatch.mock.calls.filter(([e]) => e.type === 'busy')).toHaveLength(1);
-    expect(control.show.busy).toBe(true);
+    expect(state().busy).toBe(true);
+    const held = state().t;
+    await wait(2000);
+    expect(state().t).toBe(held);
     fireEvent.pointerLeave(surface);
     expect(renderer.setLens).toHaveBeenLastCalledWith(null, null);
-    expect(control.show.busy).toBe(false);
+    expect(state().busy).toBe(false);
+    await wait(900);
+    expect(state().t).toBe(held);
+    await wait(300);
+    expect(state().t).toBeGreaterThan(held);
   });
 
-  it('has no lens and no pick during a face change or while locked', async () => {
+  it('closes the lens when the show leaves the face', async () => {
     const { surface } = await atRest();
-    act(() => control.dispatch({ type: 'go', face: 1, now: Date.now() }));
+    move(surface, at(2, 1));
+    await seek(8100);
+    expect(renderer.setLens).toHaveBeenLastCalledWith(null, null);
+    expect(state().busy).toBe(false);
+  });
+
+  it.each([
+    ['the intro', 100],
+    ['a movement', 8100],
+  ])('has no lens in %s', async (_name, t) => {
+    const { surface } = await atRest({ paused: true });
+    await seek(t);
     renderer.setLens.mockClear();
     move(surface, at(2, 1));
-    tap(surface, at(2, 1));
     expect(renderer.setLens.mock.calls.every(([point]) => point === null)).toBe(true);
-    await wait(1900);
+  });
+
+  it('has no pick in a movement, and no lens and no pick while locked', async () => {
+    const { surface } = await atRest({ paused: true });
+    await seek(8100);
+    tap(surface, at(2, 1));
+    await seek(holdStart(1));
     act(() => control.setLocked(true));
-    expect(control.show.busy).toBe(true);
+    expect(state().busy).toBe(true);
     renderer.setLens.mockClear();
     move(surface, at(2, 1));
     tap(surface, at(2, 1));
     expect(renderer.setLens.mock.calls.every(([point]) => point === null)).toBe(true);
     expect(spies.onPick).not.toHaveBeenCalled();
     act(() => control.setLocked(false));
-    expect(control.show.busy).toBe(false);
+    expect(state().busy).toBe(false);
   });
 
   it('picks the photo of the clicked tile', async () => {
     const { surface } = await atRest();
     tap(surface, at(2, 1));
-    const tile = lastLayout()[0].find((t) => t.cell === SIDE + 2)!;
     expect(spies.onPick).toHaveBeenCalledExactlyOnceWith({
-      photo: photos('p')[tile.photo],
+      photo: photos('p')[photoAt(SIDE + 2)],
       x: 192 + 2.5 * 11,
       y: 92 + 1.5 * 11,
       size: 11,
@@ -304,22 +365,51 @@ describe('MosaicStage', () => {
     // 56 tiles of 6 px: the board starts at 27, 254.
     expect(renderer.resize).toHaveBeenLastCalledWith(390, 844, 1, { x: 27, y: 254, size: 336 });
     tap(surface, { clientX: 28, clientY: 255 });
-    const tile = lastLayout()[0].find((t) => t.cell === 0)!;
-    expect(spies.onPick.mock.calls[0][0].photo).toEqual(photos('p')[tile.photo]);
+    expect(spies.onPick.mock.calls[0][0].photo).toEqual(photos('p')[photoAt(0)]);
   });
 
-  it('keeps the old picture until 60% of a new set loads', async () => {
-    await atRest();
+  it('keeps the old picture until 60% of a new set loads, then bridges and holds the time', async () => {
+    const { surface } = await atRest();
     renderer.setPicture.mockClear();
-    const before = layouts().length;
+    const before = moves().length;
     act(() => control.setPhotos(photos('q')));
     await settle(5);
     expect(renderer.setPicture).not.toHaveBeenCalled();
-    expect(layouts()).toHaveLength(before);
+    expect(moves()).toHaveLength(before);
     await settle(1);
     expect(renderer.setPicture).toHaveBeenCalledTimes(6);
     expect(renderer.setPicture.mock.calls[0][1].url).toBe('/thumbnails/q0');
-    expect(lastLayout()[1]).toEqual({ kind: 'morph', ms: 1800 });
+    expect(lastMove()[1]).toBe('morph');
+    const held = state().t;
+    renderer.setLens.mockClear();
+    move(surface, at(2, 1));
+    tap(surface, at(2, 1));
+    expect(renderer.setLens.mock.calls.every(([point]) => point === null)).toBe(true);
+    expect(spies.onPick).not.toHaveBeenCalled();
+    await wait(1000);
+    expect(state().t).toBe(held);
+    await wait(400);
+    expect(state().t).toBeGreaterThan(held);
+  });
+
+  it('fades in a finished list on a held face', async () => {
+    await mount();
+    await settle(6);
+    await seek(holdStart(0));
+    renderer.setMove.mockClear();
+    await settle(4);
+    expect(kinds()).toEqual(['fade']);
+  });
+
+  it('keeps the layout of a list that finishes in a movement until the next face', async () => {
+    await mount();
+    await settle(6);
+    await seek(7600);
+    renderer.setMove.mockClear();
+    await settle(4);
+    expect(kinds()).toEqual([]);
+    await wait(1300);
+    expect(kinds()).toContain('fade');
   });
 
   it('drops the pictures of a set that was replaced while it loaded', async () => {
@@ -346,7 +436,7 @@ describe('MosaicStage', () => {
     await act(async () => ready(renderer));
     expect(renderer.destroy).toHaveBeenCalled();
     expect(renderer.setPicture).not.toHaveBeenCalled();
-    expect(renderer.setLayout).not.toHaveBeenCalled();
+    expect(renderer.setMove).not.toHaveBeenCalled();
     expect(spies.onError).not.toHaveBeenCalled();
   });
 
@@ -354,50 +444,22 @@ describe('MosaicStage', () => {
     await atRest();
     act(() => control.setPeople([person('b')]));
     await flush();
-    expect(lastLayout()[1].kind).toBe('morph');
-    expect(lastLayout()[0][0].tint).toEqual([200, 200, 200]);
+    expect(lastMove()[1]).toBe('morph');
+    expect(endTint()).toBe(200);
   });
 
-  it('waits for a slow renderer before the flight, and does not cut it', async () => {
+  it('waits for a slow renderer before the flight', async () => {
     let ready!: (value: unknown) => void;
     mocks.createRenderer.mockImplementation(() => new Promise((resolve) => (ready = resolve)));
     await mount();
     await settle(10);
     await wait(5000);
-    expect(control.show.phase).toBe('loading');
+    expect(state().started).toBe(false);
     await act(async () => ready(renderer));
     await flush();
-    expect(control.show.phase).toBe('intro');
-    expect(layouts().map(([, t]) => t.kind)).toEqual(['none', 'intro']);
-  });
-
-  it('sends no new layout when the intro ends on its own, and fades in the late photos', async () => {
-    await mount();
-    await settle(6);
-    expect(lastLayout()[1].kind).toBe('intro');
-    const sent = layouts().length;
-    await wait(3600);
-    expect(control.show.phase).toBe('rest');
-    expect(layouts()).toHaveLength(sent);
-    await settle(4);
-    expect(lastLayout()[1]).toEqual({ kind: 'fade', ms: 1800 });
-    expect(control.show.phase).toBe('morph');
-  });
-
-  it('has no lens and no pick while a new set of photos moves in', async () => {
-    const { surface } = await atRest();
-    act(() => control.setPhotos(photos('q')));
-    await settle(10);
-    expect(control.show.phase).toBe('morph');
-    renderer.setLens.mockClear();
-    move(surface, at(2, 1));
-    tap(surface, at(2, 1));
-    expect(renderer.setLens.mock.calls.every(([point]) => point === null)).toBe(true);
-    expect(spies.onPick).not.toHaveBeenCalled();
-    await wait(2100);
-    expect(control.show.phase).toBe('rest');
-    tap(surface, at(2, 1));
-    expect(spies.onPick).toHaveBeenCalledTimes(1);
+    await flush();
+    expect(state().started).toBe(true);
+    expect(kinds()).toEqual(['morph', 'intro']);
   });
 
   it('destroys the renderer on close', async () => {

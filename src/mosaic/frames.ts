@@ -30,7 +30,12 @@ const noise = (index: number, salt: number) => {
  * The tile buffer of one movement, `TILE_FLOATS` for each instance of `to`: start and end cell, both tints, both
  * photos, delay and curve. It has no random values and no window size, so the screen and a video move the same way.
  */
-export function buildMove(from: TileInstance[] | null, to: TileInstance[], kind: MoveKind, side: number): Float32Array {
+export function buildMove(
+  from: TileInstance[] | null,
+  to: TileInstance[],
+  kind: MoveKind,
+  side: number
+): Float32Array<ArrayBuffer> {
   const data = new Float32Array(to.length * TILE_FLOATS);
   const byCell = kind === 'fade' && from ? new Map(from.map((t) => [t.cell, t])) : null;
   to.forEach((tile, i) => {
