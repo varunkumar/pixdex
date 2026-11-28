@@ -18,7 +18,8 @@ Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-l
 | `src/mosaic/pictures.ts` | Thumbnail and portrait loading, 12 at a time |
 | `src/mosaic/renderer.ts`, `shader.ts` | WebGPU drawing: one instanced quad per tile, 20 by 20 picture atlas with 4 mip levels. `snapshot` draws outside the page |
 | `src/mosaic/capture.ts` | Frame source, file names, file save and the PNG picture (4000 px) |
-| `src/mosaic/support.ts` | `hasWebGpu`. Keep it apart, so the person page does not load the renderer |
+| `src/mosaic/video.ts` | MP4 with WebCodecs and `mediabunny`, loaded with `import()` on download |
+| `src/mosaic/support.ts` | `hasWebGpu` and `videoChoice`. Keep it apart, so the person page does not load the renderer |
 | `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `PlayerBar`, `SavedList`, `TileCard`, `MosaicControls` |
 
 ## Behaviour
@@ -50,6 +51,13 @@ Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-l
   failure keeps the thumbnail with no message. Close stops the load. Do not load an original before a card opens.
 - The camera saves the moment at the playhead as a PNG of 4000 by 4000 px. It shows only after every photo and
   portrait is ready. It has no lens, bridge, controls or names, and a solid dark background. It sends no request.
+- Download makes an MP4 (H.264, no sound) of 2160 px at 60 fps, else 1080 px. The button is hidden if the browser
+  cannot encode either. It holds the intro and each face once, and ends on the last face. Full motion, also with
+  reduced motion.
+- The video loop waits only for the encoder. Do not add a wait for a timer or an animation frame: it must run in a
+  hidden tab. Close, a change of people or photos, "Regenerate" and a second click cancel it.
+- Privacy: each viewer who can see a mosaic can save its picture and video, also a viewer of a shared album. The
+  files stay after a share ends.
 - A picture and a video use `StageHandle.frames`: the same layouts and `buildMove` as the screen, on the timeline only.
 - Reduced motion: no intro and no play. The page shows finished faces and cross-fades a jump. No play button.
 - Back state (`useHistoryState`): `mosaic-time:<page person>` (saved on pause and before the photo page opens) and

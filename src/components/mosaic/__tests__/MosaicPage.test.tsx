@@ -19,7 +19,9 @@ vi.mock('../../../services/api/WorkerApiClient', () => ({
     thumbnailUrl: vi.fn((f: { thumbnailUrl: string }) => `/api${f.thumbnailUrl}`),
   },
 }));
-const support = vi.hoisted(() => ({ hasWebGpu: vi.fn() }));
+const support = vi.hoisted(() => ({ hasWebGpu: vi.fn(), videoChoice: vi.fn() }));
+const video = vi.hoisted(() => ({ makeVideo: vi.fn() }));
+vi.mock('../../../mosaic/video', () => video);
 vi.mock('../../../mosaic/support', () => support);
 
 type StageProps = Parameters<typeof MosaicStage>[0];
@@ -85,8 +87,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   stage.props = null;
   stage.mounts = 0;
-  stage.frames = vi.fn(() => ({}) as FrameSource);
+  stage.frames = vi.fn(() => ({ destroy: vi.fn() }) as unknown as FrameSource);
   support.hasWebGpu.mockReturnValue(true);
+  support.videoChoice.mockResolvedValue({ size: 2160, bitrate: 1, codec: 'avc1' });
   vi.mocked(workerApiClient.getMe).mockResolvedValue({ email: VIEWER, admin: false });
   vi.mocked(workerApiClient.getPeople).mockResolvedValue(PEOPLE);
   vi.mocked(workerApiClient.getMosaicPhotos).mockResolvedValue(photos);
@@ -348,6 +351,98 @@ describe('MosaicPage', () => {
       await act(async () => click('Save picture'));
       expect(screen.getByRole('alert')).toHaveTextContent('Could not save the picture.');
       expect(capture.saveBlob).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('video', () => {
+    type Job = Parameters<typeof import('../../../mosaic/video').makeVideo>[0];
+    let job: Job;
+    let finish: { ok: (blob: Blob) => void; fail: (error: Error) => void };
+    beforeEach(() => {
+      video.makeVideo.mockImplementation((asked: Job) => {
+        job = asked;
+        return new Promise<Blob>((ok, fail) => (finish = { ok, fail }));
+      });
+    });
+    async function ready_(address = '/people/a/mosaic?with=b') {
+      const view = show(address);
+      await ready();
+      await start();
+      await act(async () => props().onComplete!(true));
+      return view;
+    }
+    async function download() {
+      fireEvent.click(await screen.findByRole('button', { name: 'Download video' }));
+      await waitFor(() => expect(video.makeVideo).toHaveBeenCalled());
+    }
+
+    it('has no button when the browser cannot encode the video', async () => {
+      support.videoChoice.mockResolvedValue(null);
+      await ready_();
+      expect(screen.getByRole('button', { name: 'Save picture' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Download video' })).toBeNull();
+    });
+
+    it('shows the progress and saves one file, while the show can play', async () => {
+      await ready_();
+      await download();
+      expect(stage.frames).toHaveBeenCalledExactlyOnceWith(2160);
+      expect(job).toMatchObject({ faces: 2, choice: { size: 2160 } });
+      act(() => job.onProgress(0.42));
+      expect(screen.getByRole('button', { name: 'Cancel video (42%)' })).toBeInTheDocument();
+      expect(props().player.get().paused).toBe(false);
+      const blob = new Blob(['x']);
+      await act(async () => finish.ok(blob));
+      expect(capture.saveBlob).toHaveBeenCalledExactlyOnceWith(blob, expect.stringMatching(/^pixdex-mosaic-.+\.mp4$/));
+      expect(screen.getByRole('button', { name: 'Download video' })).toBeInTheDocument();
+    });
+
+    it('cancels on a second click, with no file and no message', async () => {
+      await ready_();
+      await download();
+      click('Cancel video (0%)');
+      expect(job.signal.aborted).toBe(true);
+      expect(screen.getByRole('button', { name: 'Download video' })).toBeInTheDocument();
+      await act(async () => finish.ok(new Blob(['late'])));
+      expect(capture.saveBlob).not.toHaveBeenCalled();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('cancels when a person is removed', async () => {
+      await ready_();
+      await download();
+      await people();
+      click('Remove Bina');
+      await waitFor(() => expect(job.signal.aborted).toBe(true));
+      await act(async () => finish.fail(new DOMException('stop', 'AbortError')));
+      expect(capture.saveBlob).not.toHaveBeenCalled();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('cancels on Regenerate, also when that fails', async () => {
+      writeSaved(VIEWER, ['a'], [photos[1]], 0);
+      vi.mocked(workerApiClient.getMosaicPhotos).mockRejectedValue(new Error('down'));
+      await ready_('/people/a/mosaic');
+      await download();
+      click('Regenerate');
+      expect(job.signal.aborted).toBe(true);
+    });
+
+    it('cancels when the page closes', async () => {
+      await ready_();
+      await download();
+      click('Close mosaic');
+      await screen.findByText('person page');
+      expect(job.signal.aborted).toBe(true);
+    });
+
+    it('says when the video fails, and the show goes on', async () => {
+      await ready_();
+      await download();
+      await act(async () => finish.fail(new Error('encoder')));
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not make the video.');
+      expect(screen.getByRole('button', { name: 'Download video' })).toBeInTheDocument();
+      expect(screen.getByTestId('stage')).toBeInTheDocument();
     });
   });
 

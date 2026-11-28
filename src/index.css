@@ -621,6 +621,10 @@ body {
   background: #151821;
   color: #fff;
 }
+.pdx-mosaic-ring {
+  display: block;
+  margin: auto;
+}
 .pdx-mosaic-time {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
