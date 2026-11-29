@@ -77,29 +77,34 @@ describe('GET /albums/slideshow', () => {
     expect((await pool()).photos.map((p) => p.id)).toEqual(['p000000', 'p000001']);
   });
 
-  it('keeps the 9 best of 99 groups in date order', async () => {
-    await fill(1980); // 20 photos in each group
+  it('keeps the 9 best of 100 groups in date order', async () => {
+    await fill(2000); // 20 photos in each group
     await share('Kanha');
     const { total, photos } = await pool();
-    expect(total).toBe(1980);
-    expect(photos).toHaveLength(891);
-    expect(new Set(photos.map((p) => p.bucket)).size).toBe(99);
+    expect(total).toBe(2000);
+    expect(photos).toHaveLength(900);
+    expect(new Set(photos.map((p) => p.bucket)).size).toBe(100);
     expect(photos.every((p) => p.rank >= 1 && p.rank <= 9)).toBe(true);
     expect(photos.map((p) => p.id)).toEqual([...photos.map((p) => p.id)].sort());
     // Scores in the first group are 0 to 9 twice: the two 9s come first.
     expect(photos.filter((p) => p.bucket === 0 && p.rank <= 2).map((p) => p.id)).toEqual(['p000009', 'p000019']);
   });
 
-  it('puts undated photos in the last group, last', async () => {
+  it('fills the pool for an album with no dates', async () => {
+    await fill(2000, { undated: true });
+    await share('Kanha');
+    expect((await pool()).photos).toHaveLength(900);
+  });
+
+  it('puts undated photos last, with their share of the pool', async () => {
     await fill(200);
-    await fill(30, { prefix: 'u', undated: true });
+    await fill(200, { prefix: 'u', undated: true });
     await share('Kanha');
     const { total, photos } = await pool();
-    expect(total).toBe(230);
-    const undated = photos.filter((p) => p.bucket === 99);
-    expect(undated).toHaveLength(9);
-    expect(photos.slice(-9)).toEqual(undated);
-    expect(photos.length).toBeLessThanOrEqual(900);
+    expect(total).toBe(400);
+    const undated = photos.filter((p) => p.id.startsWith('u'));
+    expect(undated).toHaveLength(200);
+    expect(photos.slice(-200)).toEqual(undated);
   });
 
   it('answers 429 over the limit, and runs no photo query', async () => {
