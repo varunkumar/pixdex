@@ -5,7 +5,7 @@ import { MdClose, MdDownload, MdFullscreen, MdFullscreenExit, MdPhotoCamera } fr
 import { useNavigate } from 'react-router-dom';
 import { HOME, type Camera } from '../../galaxy/camera';
 import { findGroups } from '../../galaxy/groups';
-import { layoutGalaxy } from '../../galaxy/layout';
+import { layoutGalaxy, type Point } from '../../galaxy/layout';
 import { closest, yearsOf } from '../../galaxy/model';
 import type { Hit } from '../../galaxy/pick';
 import type { Selection } from '../../galaxy/scene';
@@ -107,6 +107,8 @@ export default function GalaxyShow(props: {
     () => !reduced && momentOf(player.get().t, years.length, yearMs).kind === 'year'
   );
 
+  /** The places that the viewer gave to faces, for this visit. */
+  const [moved, setMoved] = useHistoryState<Record<string, Point>>('galaxy:moved', {});
   const [picked, setPicked] = useState<Picked | null>(null);
   /** Every face picture is there, so the galaxy can be saved. */
   const [ready, setReady] = useState(false);
@@ -137,7 +139,7 @@ export default function GalaxyShow(props: {
     if (viewer) writeGalaxyShow(viewer, next);
   };
 
-  const changes = useMemo(() => ({ data, track, yearMs }), [data, track, yearMs]);
+  const changes = useMemo(() => ({ data, track, yearMs, moved }), [data, track, yearMs, moved]);
   const total = showMs(years.length, yearMs);
   const exports = useShowExport({
     frames: (size, forVideo) => {
@@ -235,6 +237,8 @@ export default function GalaxyShow(props: {
         player={player}
         selection={selection}
         camera={camera}
+        moved={moved}
+        onMove={(id, place) => setMoved({ ...moved, [id]: place })}
         locked={picked !== null || making}
         full={view.full}
         quiet={view.quiet}

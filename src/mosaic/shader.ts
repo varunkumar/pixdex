@@ -3,7 +3,7 @@ export const ATLAS_SIDE = 20;
 /** Floats for each tile: from and to cell (4), from tint (3), to tint (3), from and to photo (2), delay and curve (2). */
 export const TILE_FLOATS = 14;
 /** Floats of the uniform block, in the order of `Uniforms`. */
-export const UNIFORM_FLOATS = 20;
+export const UNIFORM_FLOATS = 22;
 /** The share of a transition that the delays use. */
 export const SPREAD = 0.35;
 export const KIND = { intro: 0, morph: 1, fade: 2 } as const;
@@ -17,7 +17,10 @@ const SWEEP = 0.22;
  */
 const ZOOM_TILES = 12;
 const ZOOM_OF_FOCUS = 0.75;
-/** The share of a cell that stays empty, so every output size looks the same. */
+/**
+ * The share of a cell that stays empty, so every output size looks the same. It is rounded to whole pixels: each row and
+ * column then has the same gap. A cell under 9 px has none.
+ */
 const GAP = 0.06;
 
 /**
@@ -43,6 +46,8 @@ struct Uniforms {
   sweep: f32,
   heading: f32,
   seed: f32,
+  // Screen pixels for each unit of the view.
+  ratio: vec2f,
 }
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -69,6 +74,8 @@ struct Varyings {
 }
 
 const PI = 3.14159265;
+// Rounds an edge to a pixel. It is a little more than a half, so that two tiles round their shared edge the same way.
+const EDGE = 0.502;
 
 // A random number from 0 to 1 for a cell, a turn and a use. Whole numbers, so it stays random for any value.
 fn chance(cell: vec2f, turn: u32, use_: u32) -> f32 {
@@ -144,8 +151,12 @@ fn vertex(tile: Tile, @builtin(vertex_index) index: u32) -> Varyings {
     centre = u.origin + (cell + 0.5) * cellPx;
     near = max(near, u.lensAmount);
   }
-  let size = max(cellPx * scale * ${1 - GAP}, 0.5);
-  let point = centre + (corner - 0.5) * size;
+  // The screen draws whole pixels, so the edges of a tile and its gap are whole pixels too.
+  let size = cellPx * scale;
+  let gap = round(size * u.ratio * ${GAP});
+  let low = floor((centre - 0.5 * size) * u.ratio + EDGE);
+  let high = max(floor((centre + 0.5 * size) * u.ratio + EDGE) - gap, low + 1.0);
+  let point = mix(low, high, corner) / u.ratio;
 
   var out: Varyings;
   // A larger tile is nearer, so it covers its neighbours.

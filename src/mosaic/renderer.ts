@@ -128,6 +128,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, side: number, on
           view.width, view.height, board.x, board.y, board.size, side, progress, kind,
           lens.x, lens.y, lens.amount, lens.focus, TINT, lensCells(side), focusScale(side),
           shimmer.amount, shimmer.clock, shimmer.sweep, shimmer.heading, shimmer.seed,
+          target.canvas.width / view.width, target.canvas.height / view.height,
         ]);
         device.queue.writeBuffer(uniformBuffer, 0, uniforms);
         const encoder = device.createCommandEncoder();

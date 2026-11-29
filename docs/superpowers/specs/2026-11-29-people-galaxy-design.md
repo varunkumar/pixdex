@@ -76,7 +76,8 @@ view that a person opens sometimes.
 
 ### The galaxy
 
-- A face size shows the number of photos. A link width and its moving light show the number of shared photos.
+- Faces do not hide each other. They push apart on screen. A moved face keeps its place until the page closes.
+- A face size shows the number of photos, up to a limit. A link width and its moving light show the number of shared photos.
 - A link needs 2 shared photos or more.
 - Each group has a soft colour cloud. A lone star is a little dim and has no cloud.
 - Names show for large, near and selected faces. A person without a name for this viewer shows "Unnamed person".
@@ -86,7 +87,8 @@ view that a person opens sometimes.
 
 | Action | Touch | Mouse and keys |
 |---|---|---|
-| Turn | Drag with one finger | Drag |
+| Turn | Drag empty space with one finger | Drag empty space |
+| Move a face | Drag the face | Drag the face |
 | Zoom | Pinch | Wheel |
 | Fly to a person | Tap the face | Click the face |
 | Open a link | Tap the line | Click the line |
