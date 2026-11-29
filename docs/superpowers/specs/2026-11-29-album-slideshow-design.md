@@ -42,10 +42,11 @@ Mock images used placeholder pictures. All three drop the text that the mocks ha
 
 ## Route `GET /albums/slideshow?name=<album>`
 
-- Answer: `{ total, photos: [{ id, hash, bucket }] }`, photos in date order. No names, paths or dates.
+- Answer: `{ total, photos: [{ id, hash, bucket, rank }] }`, photos in date order. No names, paths or dates.
 - Scope: `scopeFor`. An album that the viewer cannot see gives 404. An empty or missing name gives 400. Never trim it.
-- The dated photos form 100 equal groups by date order (`NTILE`). Each group keeps its 9 best by `COMBINED_SCORE_SQL`.
-  Photos with no date form the last group. At most 900 photos.
+- The photos form 100 equal groups by their place in date order (`ROW_NUMBER`). Each group keeps its 9 best by
+  `COMBINED_SCORE_SQL`. At most 900 photos. Photos with no date come last, with their share of the groups. (Changed
+  during the build: one group of undated photos gave an album with no dates only 9 photos.)
 - One statement. It must use `idx_photos_album_cover` as a covering index. SQL builds the JSON, and the Worker passes
   the text on. Pin the plan in `query-plans.test.ts`.
 - Add it to the Pages proxy GET allowlist.

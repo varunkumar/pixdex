@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { loadHero } from '../../services/heroImage';
 import { makePhoto } from '../../test/fixtures';
@@ -436,5 +436,34 @@ describe('AlbumPhotos hero', () => {
     expect(screen.getAllByRole('heading', { name: 'Kanha' })).toHaveLength(1);
     expect(container.querySelector('.pdx-hero')).toBeNull();
     expect(loadHero).not.toHaveBeenCalled();
+  });
+});
+
+describe('AlbumPhotos slideshow entry', () => {
+  const album = (photoCount: number) =>
+    vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue({
+      albums: [{ name: 'Kanha', photoCount, coverPhotoId: 'c', coverThumbnailUrl: null, latestDate: null, role: 'viewer' }],
+      total: 1,
+    });
+  const entry = () => screen.queryByRole('link', { name: 'Slideshow' });
+  const webGpu = () => Object.defineProperty(navigator, 'gpu', { configurable: true, value: {} });
+  afterEach(() => delete (navigator as unknown as Record<string, unknown>).gpu);
+
+  it('links to the slideshow of an album with 12 photos, also for a viewer', async () => {
+    webGpu();
+    album(12);
+    renderAlbum();
+    expect(await screen.findByRole('link', { name: 'Slideshow' })).toHaveAttribute('href', '/albums/Kanha/slideshow');
+  });
+
+  it.each([
+    ['fewer than 12 photos', 11, true],
+    ['no WebGPU', 40, false],
+  ])('has no icon with %s', async (_, count, gpu) => {
+    if (gpu) webGpu();
+    album(count);
+    renderAlbum();
+    await screen.findByText('Shared with you');
+    expect(entry()).toBeNull();
   });
 });

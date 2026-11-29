@@ -105,9 +105,30 @@ The galaxy shows how your people connect through shared photos. The browser must
 - The galaxy updates once a day. It shows only what you can see.
 - A link shows who appears together. It does not show why.
 
+## Album slideshow
+
+A moving collage of the photos of one album. The browser must support WebGPU.
+
+1. Open an album with 12 photos or more.
+2. Select the slideshow icon beside the sort icons.
+
+- Select the look icon: Depth drift (photos float in layers), Memory table (prints on a wooden table) or Story river
+  (photos on a ribbon of light, in date order).
+- Select the timer icon for 1, 2 or 3 minutes. Each minute shows about 100 photos from the whole date range. A longer
+  length shows only for a larger album.
+- Your star ratings and the photo score choose the photos. Select the shuffle icon for another mix.
+- Play or pause, and drag the timeline. Swipe, or press left or right, to change the scene. Space plays or pauses.
+- Select a photo to see it. From there, open the photo page. "Back" returns to the same moment.
+- Music, full screen, picture and video work as in the Mosaic.
+- The video is 16:9 with a PixdeX card at each end. The first card shows the album name. A computer makes 4K. A phone
+  makes 4K for 1 minute, and 1080p for 2 or 3 minutes.
+- The slideshow uses small preview pictures only, so a large photo looks a little soft. Your computer can be off.
+- With reduced motion, the show does not play. Use "Previous" and "Next".
+- A saved picture or video holds photos from the album. It stays with you if the album is no longer shared.
+
 ## Leave warning for videos
 
-PixdeX asks before you lose a video of the Mosaic or the People Galaxy. A video is unsaved while PixdeX makes it. It
+PixdeX asks before you lose a video of the Mosaic, the People Galaxy or the album slideshow. A video is unsaved while PixdeX makes it. It
 stays unsaved until you download it or share it. A computer downloads it at once.
 
 - Close, Escape, Back and links ask "Leave and lose the video?". Select "Stay" to continue.
