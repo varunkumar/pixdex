@@ -107,6 +107,9 @@ of the ones before it.
   fullscreen). An iPhone has no element full screen, so the view must also work without it. `boardFor(w, h, true)`
   keeps no room for the controls. `data-quiet` hides them after 3 s. A press that starts while they are hidden picks
   nothing. Escape ends the view first.
+- A finished video stays in the panel. A phone (coarse pointer) must not save it without a tap: an iPhone showed no
+  save choice after the long work (cause not confirmed). "Share or open in" shows only if `navigator.canShare` takes
+  the file. `AbortError` from the sheet is not a failure.
 - The video panel shows the stage, percent, time left (after 1.5 s and 5% of the frames) and "Cancel".
 - Reduced motion: no music button, no time button, no shimmer and a silent video.
 - Reduced motion: no intro and no play. The page shows finished faces and cross-fades a jump. No play button. The

@@ -10,6 +10,8 @@ export interface VideoJob {
   percent: number;
   /** The estimated seconds that are left, or null while it is not known. */
   left: number | null;
+  /** The finished video, while its panel is open. `started` tells that the page saved it already. */
+  file?: { blob: Blob; name: string; started: boolean };
 }
 
 const TITLES: Record<VideoStage, string> = {
@@ -19,13 +21,21 @@ const TITLES: Record<VideoStage, string> = {
   saving: 'Saving the file',
   saved: 'Video saved. Look in your downloads.',
 };
+const READY = 'Your video is ready.';
 
 const timeLeft = (seconds: number) =>
   seconds < 60 ? `About ${seconds} s left` : `About ${Math.floor(seconds / 60)} min ${seconds % 60} s left`;
 
 /** What the video does now, how far it is and how long it still takes. */
-export default function VideoProgress(props: { job: VideoJob; onCancel: () => void; onClose: () => void }): ReactElement {
-  const { stage, percent, left } = props.job;
+export default function VideoProgress(props: {
+  job: VideoJob;
+  onCancel: () => void;
+  onClose: () => void;
+  onDownload: () => void;
+  /** Opens the share sheet of the device. Absent if it cannot share the file. */
+  onShare?: () => void;
+}): ReactElement {
+  const { stage, percent, left, file } = props.job;
   const saved = stage === 'saved';
   // Only the frames have a known share. The other stages show a moving bar.
   const measured = stage === 'frames';
@@ -35,7 +45,7 @@ export default function VideoProgress(props: { job: VideoJob; onCancel: () => vo
         <Group gap={6} wrap="nowrap">
           {saved && <MdCheckCircle size={18} aria-hidden />}
           <Text size="sm" role="status">
-            {TITLES[stage]}
+            {saved && file && !file.started ? READY : TITLES[stage]}
           </Text>
         </Group>
         {saved ? (
@@ -48,6 +58,19 @@ export default function VideoProgress(props: { job: VideoJob; onCancel: () => vo
           </Button>
         )}
       </Group>
+      {saved && (
+        // A tap saves the video: a browser can block a save that starts by itself after long work.
+        <Group gap="xs" grow>
+          {props.onShare && (
+            <Button size="xs" color="gray.0" c="dark.9" onClick={props.onShare}>
+              Share or open in
+            </Button>
+          )}
+          <Button size="xs" variant={props.onShare ? 'default' : 'filled'} onClick={props.onDownload}>
+            Download
+          </Button>
+        </Group>
+      )}
       {!saved && (
         <>
           <Progress.Root size="sm">

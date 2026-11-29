@@ -433,6 +433,68 @@ describe('MosaicPage', () => {
       expect(screen.queryByRole('status')).toBeNull();
     });
 
+    describe('on a phone', () => {
+      const share = vi.fn();
+      beforeEach(() => {
+        share.mockReset().mockResolvedValue(undefined);
+        vi.stubGlobal('matchMedia', (query: string) => ({
+          matches: query === '(pointer: coarse)',
+          addEventListener() {},
+          removeEventListener() {},
+          addListener() {},
+          removeListener() {},
+        }));
+        Object.defineProperty(navigator, 'share', { configurable: true, value: share });
+        Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+      });
+      afterEach(() => {
+        vi.unstubAllGlobals();
+        for (const key of ['share', 'canShare']) delete (navigator as unknown as Record<string, unknown>)[key];
+      });
+      async function made() {
+        await ready_();
+        await download();
+        const blob = new Blob(['x'], { type: 'video/mp4' });
+        await act(async () => finish.ok(blob));
+        return blob;
+      }
+
+      it('waits for a tap to save, because a phone can block a save that follows long work', async () => {
+        const blob = await made();
+        expect(screen.getByRole('status')).toHaveTextContent('Your video is ready.');
+        expect(capture.saveBlob).not.toHaveBeenCalled();
+        click('Download');
+        expect(capture.saveBlob).toHaveBeenCalledExactlyOnceWith(blob, expect.stringMatching(/\.mp4$/));
+        // The viewer can try again.
+        click('Download');
+        expect(capture.saveBlob).toHaveBeenCalledTimes(2);
+      });
+
+      it('opens the share sheet with the file', async () => {
+        await made();
+        await act(async () => click('Share or open in'));
+        const [{ files }] = share.mock.calls[0] as [{ files: File[] }];
+        expect([files[0].name, files[0].type, files[0].size]).toEqual([expect.stringMatching(/^pixdex-mosaic-.+\.mp4$/), 'video/mp4', 1]);
+      });
+
+      it('says nothing when the viewer closes the share sheet, and tells of a failure', async () => {
+        await made();
+        share.mockRejectedValueOnce(new DOMException('closed', 'AbortError'));
+        await act(async () => click('Share or open in'));
+        expect(screen.queryByRole('alert')).toBeNull();
+        share.mockRejectedValueOnce(new Error('no'));
+        await act(async () => click('Share or open in'));
+        expect(screen.getByRole('alert')).toHaveTextContent('Could not share the video. Select Download.');
+      });
+
+      it('has no share button when the browser cannot share the file', async () => {
+        Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => false });
+        await made();
+        expect(screen.queryByRole('button', { name: 'Share or open in' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument();
+      });
+    });
+
     it('tells the time that is left', async () => {
       await ready_();
       await download();
