@@ -11,7 +11,7 @@ import type { Hit } from '../../galaxy/pick';
 import type { Selection } from '../../galaxy/scene';
 import { readGalaxyShow, writeGalaxyShow, type GalaxyShow as Choices } from '../../galaxy/settings';
 import {
-  CARD_MS, galaxySpans, momentOf, playerHolds, showMs, stepYear, videoHolds, videoMs, YEAR_MS,
+  CARD_MS, galaxySpans, momentOf, playerHolds, sameMoment, showMs, stepYear, videoHolds, videoMs, YEAR_MS,
 } from '../../galaxy/timeline';
 import { useHistoryState } from '../../hooks/useHistoryState';
 import { withCards } from '../../mosaic/cards';
@@ -34,6 +34,13 @@ import PersonCard from './PersonCard';
 
 const NOBODY: Selection = { kind: 'none' };
 const NO_CHOICES: Choices = { track: null, yearMs: YEAR_MS };
+const joins = (link: { a: string; b: string }, a: string, b: string) =>
+  (link.a === a && link.b === b) || (link.a === b && link.b === a);
+const present = (data: GalaxyData, selection: Selection) =>
+  selection.kind === 'none' ||
+  (selection.kind === 'person'
+    ? data.people.some((p) => p.id === selection.id)
+    : data.links.some((l) => joins(l, selection.a, selection.b)));
 /** The year in the top left corner of a picture or video. */
 const drawYear = (year: number) => (context: OffscreenCanvasRenderingContext2D, size: number) => {
   context.textAlign = 'left';
@@ -76,10 +83,12 @@ export default function GalaxyShow(props: {
   const { yearMs } = choices;
   const [timeBefore, setTime] = useHistoryState<number | null>('galaxy:time', null);
   const [pausedBefore, setPaused] = useHistoryState('galaxy:paused', initial !== null);
-  const [selection, setSelection] = useHistoryState<Selection>(
+  const [stored, setSelection] = useHistoryState<Selection>(
     'galaxy:selection',
     initial === null ? NOBODY : { kind: 'person', id: initial }
   );
+  // Back can bring a selection of a person or link that the galaxy of today does not have.
+  const selection = present(data, stored) ? stored : NOBODY;
   const [camera, setCamera] = useHistoryState<Camera>('galaxy:camera', initial === null ? HOME : { ...HOME, zoom: 1.8 });
   const [player] = useState(() =>
     createPlayer({
@@ -118,7 +127,12 @@ export default function GalaxyShow(props: {
   const choose = (next: Choices) => {
     // In the tap itself: a browser allows sound only then.
     soundtrack.current!.setTrack(next.track);
-    player.setHolds(playerHolds(years.length, next.yearMs), Date.now());
+    if (next.yearMs !== yearMs) {
+      const t = player.get().t;
+      player.setHolds(playerHolds(years.length, next.yearMs), Date.now());
+      // The same year and the same share of it: only the years change their length.
+      player.seek(sameMoment(t, years.length, yearMs, next.yearMs), Date.now());
+    }
     setChoices(next);
     if (viewer) writeGalaxyShow(viewer, next);
   };
@@ -167,12 +181,7 @@ export default function GalaxyShow(props: {
   }, [paused, setSelection]);
 
   const person = selection.kind === 'person' ? data.people.find((p) => p.id === selection.id) : undefined;
-  const link =
-    selection.kind === 'link'
-      ? data.links.find(
-          (l) => (l.a === selection.a && l.b === selection.b) || (l.a === selection.b && l.b === selection.a)
-        )
-      : undefined;
+  const link = selection.kind === 'link' ? data.links.find((l) => joins(l, selection.a, selection.b)) : undefined;
   const photosOf = (id: string) => data.people.find((p) => p.id === id)?.photos ?? 0;
 
   const open = async (id: string) => {

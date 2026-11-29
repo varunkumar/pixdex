@@ -206,6 +206,16 @@ describe('GalaxyPage', () => {
     expect(props().player.get().t).toBe(2500);
   });
 
+  it.each([
+    ['a person', { kind: 'person', id: 'gone' }],
+    ['a link', { kind: 'link', a: 'a', b: 'gone' }],
+  ] as const)('drops a restored selection of %s that is not in the galaxy', async (_name, hit) => {
+    show();
+    await ready();
+    select(hit);
+    expect(props().selection).toEqual({ kind: 'none' });
+  });
+
   it('brings back the time, pause, selection and camera after Back', async () => {
     const { router } = show();
     await ready();
