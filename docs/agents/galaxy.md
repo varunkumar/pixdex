@@ -55,3 +55,23 @@ Design: [`2026-11-29-people-galaxy-design.md`](../superpowers/specs/2026-11-29-p
 - The link view asks once for each pair in a visit, with the person with fewer photos as `a`.
 - The size of the WGSL `Uniforms` block must equal `UNIFORM_FLOATS`. `shader.test.ts` pins it. No unit test compiles
   the shader: check each shader change in a browser.
+
+## Player, music, picture and video
+
+- `GalaxyBar` uses the styles of the Mosaic bar. Reduced motion hides play, the timeline, music and the year time. It
+  keeps the People list, the picture and a silent video.
+- The year time is 1 to 5 s (default 2). The track and the time are saved for each viewer (`pixdex.galaxy.show`).
+- The music has parts of about 8 s over the show (`galaxySpans`), not one part for each year.
+- Picture and video use `useShowExport` and `withCards`. Both draw the year and no names. A picture keeps the camera
+  angle of the viewer and has no cards. A video turns its own camera (`orbit`) and has a card of 1.5 s at each end.
+  Neither has a selection.
+- The buttons show after each face picture loaded or failed.
+
+## Measured
+
+Chrome, Apple GPU, mock data (28 people, 15 years, 2 s for each year), 393 by 760 at pixel ratio 2:
+
+- Video: 2160 px, 41.5 s, 117 MB, made in 77 s with an AAC track.
+- Picture: 4000 by 4000 px, 3.7 MB.
+- Bundle: the page chunk is about 34 kB (13 kB gzip) before the player bar.
+- Estimate for 37 years at 5 s: about 195 s and 550 MB. Not measured, and probably too large for a phone.

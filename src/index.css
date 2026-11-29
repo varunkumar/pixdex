@@ -815,6 +815,11 @@ body {
   background: rgb(21 24 33 / 0.85);
 }
 @media (max-width: 699px) {
+  /* The people list and four actions fit beside play and the time. */
+  .pdx-mosaic-bar.pdx-galaxy-bar {
+    gap: 4px 0;
+    padding-inline: 8px;
+  }
   .pdx-galaxy-card {
     bottom: calc(max(12px, env(safe-area-inset-bottom)) + 108px);
   }
