@@ -53,6 +53,7 @@ Many photos fly in and form the face of a person.
 1. Open the page of a person who has a cover and 12 photos or more.
 2. Select the magic wand icon ("Mosaic"). The browser must support WebGPU.
 
+- A face that holds shimmers: some tiles twinkle, and a soft light crosses it.
 - Add up to 3 more people. The face then changes from one person to the next, and the tiles stay in place.
 - Point at the mosaic to see the photos near the pointer. On a phone, drag your finger.
 - Select a tile to see its photo. From there, open the photo page. "Back" returns to the same moment.
@@ -65,15 +66,16 @@ Many photos fly in and form the face of a person.
 - Select the timer icon to set the seconds for each person, from 3 to 15. Each person has a slider.
 - The browser keeps the track and the time for each group of people.
 - Select the camera icon to save a picture of the moment that you see.
-- Select the download icon to save a video of the show, with the picked track. Select the icon again to cancel it. The
-  browser must be able to make H.264 video. If it cannot make AAC sound, the video has no sound.
+- Select the download icon to save a video of the show, with the picked track. A panel shows the progress and the time
+  that is left. The mosaic holds still during this work. A phone or tablet works more slowly, to save memory. Select "Cancel" there to stop. The browser must be able to make H.264 video. If it cannot make AAC
+  sound, the video has no sound.
 - The camera and download icons show after all photos are loaded.
 - A saved picture or video holds photos from your mosaic. It stays with you if a shared album is no longer shared.
 - Select "Saved mosaics" to open an earlier mosaic, or to delete it. The list is only in this browser.
 - The browser keeps each mosaic. Select "Regenerate" to make it again with the newest photos. The icon shows 10
   minutes after the last time.
 - Until you regenerate, a mosaic can still show a photo that was removed from a person or from your shared albums.
-- With reduced motion, the show does not play, and there is no music or timer icon. A change of face is a cross-fade.
+- With reduced motion, the show does not play, and there is no shimmer and no music or timer icon. A change of face is a cross-fade.
 
 ## Photo grids
 

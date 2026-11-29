@@ -730,6 +730,24 @@ body {
   position: absolute;
   inset: 0;
 }
+/* Below the toolbar, so it covers neither the player bar nor the buttons. */
+.pdx-mosaic-video {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top)) + 56px);
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  box-sizing: border-box;
+  width: min(360px, calc(100% - 24px));
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 12px;
+  background: #151821;
+  color: #fff;
+  transform: translateX(-50%);
+}
 .pdx-mosaic-warning {
   position: absolute;
   top: 12px;

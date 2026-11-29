@@ -569,6 +569,53 @@ describe('MosaicStage', () => {
     expect(spies.onComplete).not.toHaveBeenCalledWith(true);
   });
 
+  const shimmer = () => renderer.draw.mock.lastCall![1] as { amount: number; clock: number; sweep: number } | undefined;
+
+  it('shimmers a still face, also in pause, and goes on drawing', async () => {
+    await atRest();
+    await wait(1800);
+    expect(shimmer()).toMatchObject({ amount: 1 });
+    expect(shimmer()!.sweep).toBeGreaterThan(0);
+    act(() => player.toggle(Date.now()));
+    await wait(3000);
+    const clock = shimmer()!.clock;
+    await wait(500);
+    expect(shimmer()!.clock).toBeGreaterThan(clock);
+    expect(shimmer()).toMatchObject({ amount: 1, sweep: -1 });
+  });
+
+  it('has no shimmer in a movement', async () => {
+    await atRest({ paused: true });
+    await seek(8500);
+    expect(shimmer()).toBeUndefined();
+  });
+
+  it('stops the shimmer and the drawing while the card is open', async () => {
+    await atRest({ paused: true });
+    act(() => control.setLocked(true));
+    await flush();
+    expect(shimmer()).toBeUndefined();
+    renderer.draw.mockClear();
+    await wait(500);
+    expect(renderer.draw).not.toHaveBeenCalled();
+  });
+
+  it('has no shimmer with reduced motion', async () => {
+    await mount({ reduced: true });
+    await settle(10);
+    await wait(1500);
+    expect(shimmer()).toBeUndefined();
+  });
+
+  it('puts the shimmer into frames only when asked', async () => {
+    await atRest();
+    const snapshot = newSnapshot();
+    renderer.snapshot.mockReturnValue(snapshot);
+    handle.frames(4000)!.draw(holdStart(0) + 2000);
+    handle.frames(2160, true)!.draw(holdStart(0) + 2000);
+    expect(snapshot.draw.mock.calls.map(([, light]) => light?.amount)).toEqual([undefined, 1]);
+  });
+
   it('destroys the renderer on close', async () => {
     const { unmount } = await atRest();
     unmount();
