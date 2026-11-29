@@ -52,6 +52,11 @@ Root, `worker/`, and `agent/` are separate npm packages.
 
 A pre-commit hook runs the suites touched by staged changes; do not bypass it.
 
+## Pull requests
+
+For a big feature (work with a design or a plan), push the branch and open a pull request when the work is complete and
+the checks pass. Do not ask first. Do not merge it and do not push to `main`: the owner merges.
+
 ## Deployment
 
 Pushing to `main` deploys both the frontend (Pages) and the Worker via
