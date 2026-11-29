@@ -307,13 +307,14 @@ function MosaicShow(props: {
 
   return (
     <div className="pdx-mosaic-show">
+      {/* While a video is made, the screen holds still and the music stops, to leave its memory for the video. */}
       <MosaicStage
         ref={stage}
         onComplete={setComplete}
         people={cast.people}
         photos={cast.photos}
         player={player}
-        locked={picked !== null}
+        locked={picked !== null || making}
         label={`Mosaic of ${name}`}
         onPick={setPicked}
         onError={props.onError}

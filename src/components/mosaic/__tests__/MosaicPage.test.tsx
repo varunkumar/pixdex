@@ -389,7 +389,7 @@ describe('MosaicPage', () => {
       expect(screen.queryByRole('button', { name: 'Download video' })).toBeNull();
     });
 
-    it('shows the progress and saves one file, while the show can play', async () => {
+    it('shows the progress and saves one file, while the screen holds still', async () => {
       await ready_();
       await download();
       expect(stage.frames).toHaveBeenCalledExactlyOnceWith(2160, true);
@@ -402,9 +402,12 @@ describe('MosaicPage', () => {
       expect(screen.getByRole('progressbar', { name: 'Video progress' })).toHaveAttribute('aria-valuenow', '42');
       act(() => job.onProgress(1));
       expect(screen.getByRole('status')).toHaveTextContent('Saving the file');
-      expect(props().player.get().paused).toBe(false);
+      // The stage stops its drawing, so the video gets the memory and the graphics power.
+      expect(props().locked).toBe(true);
       const blob = new Blob(['x']);
       await act(async () => finish.ok(blob));
+      expect(props().locked).toBe(false);
+      expect(props().player.get().paused).toBe(false);
       expect(capture.saveBlob).toHaveBeenCalledExactlyOnceWith(blob, expect.stringMatching(/^pixdex-mosaic-.+\.mp4$/));
       expect(screen.getByRole('button', { name: 'Download video' })).toBeInTheDocument();
       expect(screen.getByRole('status')).toHaveTextContent('Video saved. Look in your downloads.');

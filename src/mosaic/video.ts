@@ -5,7 +5,6 @@ import { SAMPLE_RATE } from './music/tracks';
 import type { VideoChoice } from './support';
 import { videoDuration, type Holds } from './timeline';
 
-export const VIDEO_FPS = 60;
 const AUDIO_BITRATE = 160_000;
 
 /** One second of a sound, from `second`. */
@@ -45,7 +44,8 @@ export async function makeVideo(o: {
       fullCodecString: choice.codec,
       quality: new Quality({ bitrate: choice.bitrate }),
     });
-    output.addVideoTrack(track, { frameRate: VIDEO_FPS });
+    const { fps } = choice;
+    output.addVideoTrack(track, { frameRate: fps });
     const encodes =
       o.sound !== undefined &&
       (await canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: SAMPLE_RATE, quality: new Quality({ bitrate: AUDIO_BITRATE }) }));
@@ -54,15 +54,15 @@ export async function makeVideo(o: {
     const audio = sound && new AudioBufferSource({ codec: 'aac', quality: new Quality({ bitrate: AUDIO_BITRATE }) });
     if (audio) output.addAudioTrack(audio);
     await output.start();
-    const frames = Math.round((videoDuration(o.faces, o.holds) * VIDEO_FPS) / 1000);
+    const frames = Math.round((videoDuration(o.faces, o.holds) * fps) / 1000);
     for (let i = 0; i < frames; i++) {
       signal.throwIfAborted();
       // The sound goes in beside the pictures, one second at a time, so that the file can interleave them.
-      if (audio && i % VIDEO_FPS === 0 && (i / VIDEO_FPS) * SAMPLE_RATE < sound.left.length)
-        await audio.add(piece(sound, i / VIDEO_FPS));
-      source.draw((i * 1000) / VIDEO_FPS);
+      if (audio && i % fps === 0 && (i / fps) * SAMPLE_RATE < sound.left.length)
+        await audio.add(piece(sound, i / fps));
+      source.draw((i * 1000) / fps);
       // The frame is taken from the canvas at once. The wait is for the encoder.
-      await track.add(i / VIDEO_FPS, 1 / VIDEO_FPS);
+      await track.add(i / fps, 1 / fps);
       o.onProgress((i + 1) / frames);
     }
     signal.throwIfAborted();
