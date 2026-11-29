@@ -1,6 +1,6 @@
 # People Galaxy: design
 
-Date: 2026-11-29. Status: for the owner's review.
+Date: 2026-11-29. Status: approved and built.
 
 Mockup (throwaway, invented people): <https://claude.ai/artifact/5JfontHrKKL89rvDdD5hZq>
 
@@ -202,7 +202,7 @@ All figures are estimates from recorded measurements of similar queries. Measure
 
 | Request | D1 rows read | Rows written |
 |---|---|---|
-| Galaxy, calculation (about 16,000 photos) | 40,000 to 60,000 | 1 |
+| Galaxy, calculation (about 16,000 photos) | 64,474 measured locally (first estimate: 40,000 to 60,000) | 1 |
 | Galaxy, cache hit | about 50 (visible albums and 1 cache row) | 0 |
 | Selected link | about 9 for each face of the person with fewer photos (measured locally; the first estimate was 4) | 0 |
 | `GET /people` (existing, usually cached in the browser) | no change to the route | 0 |
@@ -231,7 +231,8 @@ A change to a shared part must not change the Mosaic. Its tests must pass.
 
 These choices were not discussed. The owner can change them in this review.
 
-- A small WebGPU renderer without a 3D library: faces, lines, glow, clouds, stars and photo tiles.
+- A small WebGPU renderer without a 3D library: faces, lines, glow, clouds and stars. Names, the year on screen and the
+  link photos are HTML. A 2D canvas draws the cards and the year of a picture or video.
 - Layout and groups are computed in the browser, without random values from the clock: the same data gives the same
   galaxy.
 - The page opens, plays the growth once and stops on the finished galaxy.

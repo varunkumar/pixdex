@@ -27,6 +27,20 @@ Design: [`2026-11-29-people-galaxy-design.md`](../superpowers/specs/2026-11-29-p
   probe read 3, the photo lookup 1, and the two window passes about 5. Grouping in the Worker would save the passes
   but would have no CPU limit.
 
+## Costs
+
+Local D1, 16,000 photos in 40 albums, 15,000 named faces on 7,500 photos, 100 people (2026-11-29):
+
+- Galaxy calculation: 64,474 rows read, 1 row written (the cache), 19 to 27 ms SQL time, 10 kB answer (95 people, 90
+  links). The target was 60,000 rows at most.
+- Where the rows go: the walk of albums, photos and faces 38,600; one group for each photo 15,000; one group for each
+  set of people and year 7,600; people, pairs and limits 3,300. A query grouped in index order or with a subquery for
+  each photo did not read fewer rows.
+- Cache hit: the visible albums and 1 cache row.
+- Link photos: 812 rows for a person with 84 faces.
+- Worker CPU: the answer is one text that the Worker passes on. A calculation also hashes the album names.
+- Not measured: live rows and live CPU. Use `wrangler d1 insights` and `wrangler tail` after the deploy.
+
 ## Binding rules
 
 - The query starts at the visible albums, then photos, then faces by photo. Do not start it at persons or faces: it

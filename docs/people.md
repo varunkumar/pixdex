@@ -6,6 +6,9 @@ The People page (`/people`) shows named people and groups of similar unnamed
 faces. The "People" card on a photo names or corrects its faces. "Show people on
 photo" shows numbered boxes. Lists are in alphabetical order.
 
+The galaxy icon on the People page shows how people connect through shared photos. See
+[browse and review](browsing.md#people-galaxy).
+
 - Name a group, or add it to a person.
 - PixdeX then searches for more faces of that person in the background. Keep the
   tab open until the progress card goes away.
