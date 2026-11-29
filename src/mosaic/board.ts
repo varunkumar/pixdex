@@ -9,9 +9,9 @@ export interface Board {
 export const MOSAIC_PHOTO_TRANSITION = 'pdx-mosaic-photo';
 
 /** Tiles around the pointer that the lens changes. A finer grid has more, so the lens keeps its size on screen. */
-export const lensCells = (side: number) => (side * 5) / 56;
+export const lensCells = (side: number) => (side * 9) / 56;
 /** How much the tile under the pointer grows. */
-export const focusScale = (side: number) => (side * 6) / 56;
+export const focusScale = (side: number) => (side * 10) / 56;
 /** How far above the finger the lens shows. */
 export const TOUCH_LIFT = 90;
 
