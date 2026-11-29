@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SerializedFace } from '../../types/api';
-import { inParallel, loadPortrait, loadTile, PARALLEL, TILE_PX } from '../pictures';
+import { inParallel, loadFaceBitmap, loadPortrait, loadTile, PARALLEL, TILE_PX } from '../pictures';
 
 const never = () => new AbortController().signal;
 const later = () => new Promise((resolve) => setTimeout(resolve, 1));
@@ -116,5 +116,42 @@ describe('picture loading', () => {
     await loadPortrait({ ...cover, cropUrl: null }, 40, never());
     expect(sources).toEqual(['/api/thumbnails/cover']);
     expect(drawn).toEqual([[136, 86, 128, 128, 0, 0, 40, 40]]);
+  });
+});
+
+describe('loadFaceBitmap', () => {
+  const cuts: unknown[][] = [];
+  beforeEach(() => {
+    cuts.length = 0;
+    vi.stubGlobal(
+      'Image',
+      class {
+        naturalWidth = 400;
+        naturalHeight = 300;
+        src = '';
+        decode = async () => {};
+      }
+    );
+    vi.stubGlobal('createImageBitmap', async (_image: unknown, ...rest: unknown[]) => {
+      cuts.push(rest);
+      return { close: vi.fn() };
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const resize = { resizeWidth: TILE_PX, resizeHeight: TILE_PX, resizeQuality: 'high' };
+  const cover = { bbox: { x: 0.4, y: 0.3, w: 0.2, h: 0.2 }, thumbnailUrl: '/thumbnails/h' } as SerializedFace;
+
+  it('takes the centre of the face crop', async () => {
+    await loadFaceBitmap({ ...cover, cropUrl: '/faces/f/crop' }, never());
+    expect(cuts[0]).toEqual([50, 0, 300, 300, resize]);
+  });
+
+  it('cuts the face out of the thumbnail without a crop', async () => {
+    await loadFaceBitmap(cover, never());
+    const [x, y, width, height] = cuts[0] as number[];
+    expect(width).toBe(height);
+    expect(width).toBeLessThan(300);
+    expect(x + width / 2).toBeCloseTo(200, -1);
+    expect(y + height / 2).toBeCloseTo(120, -1);
   });
 });
