@@ -3,8 +3,9 @@
 Agent notes. Read this file before you change this area. Update it with each change.
 The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the repository root.
 Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-living-mosaic-design.md), then
-[`2026-11-29-mosaic-player-design.md`](../superpowers/specs/2026-11-29-mosaic-player-design.md), which replaces parts
-of the first one.
+[`2026-11-29-mosaic-player-design.md`](../superpowers/specs/2026-11-29-mosaic-player-design.md), then
+[`2026-11-29-mosaic-morph-design.md`](../superpowers/specs/2026-11-29-mosaic-morph-design.md). Each one replaces parts
+of the one before it.
 
 ## Parts
 
@@ -30,21 +31,24 @@ of the first one.
 - Route: `/people/:id/mosaic?with=<id>,<id>`. The page keeps at most 3 visible others from `with`.
 - The stage turns the player time into one movement and a progress. It sends a movement to the renderer only when it
   changes. The screen, a picture and a video must use this same path.
-- Times: intro 2.5 s, each face 5 s, movement 1.2 s. With 2 or more people the show loops to the end of the intro.
+- Times: intro 2.5 s, each face 5 s, movement 2 s. With 2 or more people the show loops to the end of the intro.
   With 1 person it stops at the end, and play starts it again.
 - The flight starts after the renderer and the portrait are ready, at 60% of the pictures or after 3 s with 1 picture.
 - The time stops while the lens or the card is active, and starts 1 s after. One frame adds at most 100 ms, so a
   hidden tab does not make the time leap.
 - Lens and card work only while a face holds. A click during the intro shows the finished face.
-- A bridge is a 1.2 s movement on the wall clock, for a change that the timeline does not know: a new photo list or
+- A morph changes each cell in place. A tile never travels between faces. `morphStart` in `frames.ts` gives the face
+  oval the whole movement, and the background the middle 12% (`MORPH_EDGE`). Only the intro moves tiles.
+- The oval expects the face in the centre of the portrait. A cover cut that touches the photo edge can be off centre.
+- A bridge is a 2 s movement on the wall clock, for a change that the timeline does not know: a new photo list or
   people, a finished photo list, or a jump with reduced motion. The show waits during a bridge. A seek ends it.
 - A list that finishes during a movement gets its new layout at the next held face.
 - "Retry" after a picture failure asks the server for a new list. A failed request keeps the saved list.
 - Grid: 100 by 100 tiles. Below 700 px width: 64 by 64. The page reads the width once.
 - The board is the largest square that leaves 176 px for the toolbar and the player bar. Tiles can be part pixels. The
   gap is 6% of a tile, so each output size looks the same.
-- The lens covers `side * 5 / 56` tiles and its focus tile grows `side * 6 / 56` times, so both keep their size on
-  screen for each grid.
+- The lens covers `side * 9 / 56` tiles and its focus tile grows `side * 10 / 56` times, so both keep their size on
+  screen for each grid. Near tiles grow up to 5 times. The focus tile can look soft, because the atlas holds 128 px.
 - The player bar shows from the start of the flight: current person, play, timeline (a native range input), time and
   actions. The person button opens the selected people. They jump to a face or remove an added person.
 - Keys: space plays or pauses, left and right go to the previous or next person, Home and End work on the timeline,
@@ -107,10 +111,11 @@ Local D1, one face on each photo, 40 albums:
 Browser, on mock data (152 photos, 3 people), Chrome, Apple GPU, 1280 by 850 at pixel ratio 2, 10,000 tiles:
 
 - Frame: median 16.7 ms, 95% in 18.1 ms or less, longest 18.7 ms. The same median while a video is made.
+- With the in-place morph and the larger lens (2 people): median 16.7 ms, longest 18.7 ms for each.
 - One layout (Node, 100 by 100): 7 to 10 ms for 12 to 400 photos. With 3 photos: 263 ms, and 42% of tiles have a
   neighbour with the same photo. Only a mosaic with many failed photos can have so few.
 - Picture: 4000 by 4000 px, 14.9 MB, 0.8 s.
-- Video: 2160 px, 19.9 s, 1,194 frames, 74 MB (about 30 Mbit/s for a setting of 24), made in 7.4 s.
+- Video (before the movement changed to 2 s, 3 people now give 21.5 s): 2160 px, 19.9 s, 1,194 frames, 74 MB (about 30 Mbit/s for a setting of 24), made in 7.4 s.
 - Bundle: the video chunk is 204 kB (54 kB gzip) and loads only on download.
 
 Not measured: live D1 rows, live Worker CPU, live originals, real photos (they change the file sizes), a real phone,

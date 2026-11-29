@@ -63,27 +63,26 @@ fn ease(p: f32) -> f32 {
 @vertex
 fn vertex(tile: Tile, @builtin(vertex_index) index: u32) -> Varyings {
   let corner = vec2f(f32(index & 1u), f32(index >> 1u));
-  let progress = clamp((u.time - tile.motion.x * ${SPREAD}) / ${1 - SPREAD}, 0.0, 1.0);
+  // The intro and the fade wait for their delay. A morph tile changes between its start and 1 minus its start.
+  var progress = clamp((u.time - tile.motion.x * ${SPREAD}) / ${1 - SPREAD}, 0.0, 1.0);
+  if (u.kind == ${KIND.morph}.0) {
+    progress = clamp((u.time - tile.motion.x) / (1.0 - 2.0 * tile.motion.x), 0.0, 1.0);
+  }
   let moved = ease(progress);
-  let fading = u.kind == ${KIND.fade}.0;
   let start = tile.path.xy;
   let end = tile.path.zw;
   var cell = end;
   var scale = 1.0;
-  if (!fading) {
+  if (u.kind == ${KIND.intro}.0) {
     let way = end - start;
     cell = mix(start, end, moved) + vec2f(-way.y, way.x) * tile.motion.y * sin(PI * moved);
-    if (u.kind == ${KIND.intro}.0) {
-      scale = 1.0 + (1.0 - moved) * 2.5;
-    } else if (any(way != vec2f(0.0))) {
-      scale = 1.0 + 0.35 * sin(PI * moved);
-    }
+    scale = 1.0 + (1.0 - moved) * 2.5;
   }
 
   let cellPx = u.boardSize / u.side;
   var centre = u.origin + (cell + 0.5) * cellPx;
   var near = u.lensAmount * max(0.0, 1.0 - distance(centre, u.lens) / (u.lensCells * cellPx));
-  scale *= 1.0 + 2.2 * near * near;
+  scale *= 1.0 + 4.0 * near * near;
   // The lens pushes the tiles apart, so the neighbours show around the focus tile.
   centre += (centre - u.lens) * near * 1.1;
   var focused = 0.0;
@@ -103,7 +102,7 @@ fn vertex(tile: Tile, @builtin(vertex_index) index: u32) -> Varyings {
   out.uv = corner;
   out.tint = mix(tile.fromTint, tile.toTint, moved);
   out.photos = tile.photos;
-  out.blend = select(1.0, moved, fading);
+  out.blend = moved;
   out.tintAmount = u.tintAmount * (1.0 - near);
   out.ring = select(0.0, 1.5 / size, focused > 0.5);
   return out;
