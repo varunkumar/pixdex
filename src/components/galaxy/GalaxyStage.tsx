@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, type PointerEvent, type Ref } from 'react';
-import { ease, orbit, type Camera } from '../../galaxy/camera';
+import { ease, moveOnScreen, orbit, project, type Camera } from '../../galaxy/camera';
 import { pickLabels, type Label } from '../../galaxy/labels';
 import type { Point } from '../../galaxy/layout';
 import { pickAt, type Hit } from '../../galaxy/pick';
@@ -34,10 +34,23 @@ const MAX_PITCH = 1.2;
 const EASE_LEFT = 0.02;
 /** The show starts when the face pictures are there, or after this time. */
 const START_WAIT_MS = 1500;
+/** A face cannot go farther from the middle than this, in galaxy radii. */
+const MAX_FAR = 1.6;
 /** The width and height of an exported frame in scene pixels: faces then look as on a phone. */
 const EXPORT_PX = 540;
 /** A face of this radius shows its name. */
 const NAME_PX = 14;
+
+interface Gesture {
+  /** The place of the first press. */
+  x: number;
+  y: number;
+  moved: boolean;
+  quiet: boolean;
+  /** The face under the first press, and where its centre is from that press. */
+  grab: { id: string; dx: number; dy: number } | null;
+  dragging: boolean;
+}
 
 const zoomed = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 
@@ -56,6 +69,8 @@ export default function GalaxyStage({
   selection: Selection;
   /** The camera at the start. */
   camera: Camera;
+  /** The places that the viewer gave to faces. */
+  moved: Record<string, Point>;
   /** Nothing moves: a card is open, or a video is made. */
   locked: boolean;
   full: boolean;
@@ -66,6 +81,8 @@ export default function GalaxyStage({
   onPick: (hit: Hit | null) => void;
   /** The viewer moved the camera. */
   onCamera: (camera: Camera) => void;
+  /** The viewer moved a face. */
+  onMove: (id: string, place: Point) => void;
   /** Every face picture has loaded or failed. */
   onReady: (ready: boolean) => void;
   onError: () => void;
@@ -84,8 +101,12 @@ export default function GalaxyStage({
   const spinning = useRef(true);
   const unfold = useRef(props.selection.kind === 'link' ? 1 : 0);
   const scene = useRef<Scene | null>(null);
+  /** The moved places, with the drag that runs now. */
+  const moved = useRef(props.moved);
   const frame = useRef(0);
   const last = useRef(0);
+  /** One gesture lasts from the first press to the last release. */
+  const gesture = useRef<Gesture>({ x: 0, y: 0, moved: false, quiet: false, grab: null, dragging: false });
   /** Holds the name of each person, marked with the person id. */
   const names = useRef<HTMLDivElement>(null);
   const year = useRef<HTMLDivElement>(null);
@@ -101,7 +122,7 @@ export default function GalaxyStage({
       const { data, layout, groups, years } = latest.current;
       return buildScene({
         data, layout, groups, years, moment, camera: view, width, height, seconds, selection, unfold: open, motion,
-        slots: slots.current,
+        slots: slots.current, moved: moved.current,
       });
     },
     []
@@ -117,6 +138,10 @@ export default function GalaxyStage({
     const at = new Map(next.faceIds.map((id, i) => [id, i]));
     const elements = [...((names.current?.children ?? []) as HTMLCollectionOf<HTMLElement>)];
     const wantedLabels: (Label & { element: HTMLElement })[] = [];
+    const circles = next.faceIds.flatMap((id, i) => {
+      const [x, y, r, alpha] = next.faces.subarray(i * FACE_FLOATS, (i + 1) * FACE_FLOATS);
+      return alpha > 0.5 ? [{ id, x, y, r }] : [];
+    });
     for (const element of elements) {
       const id = element.dataset.person!;
       const i = at.get(id);
@@ -132,11 +157,19 @@ export default function GalaxyStage({
       const width = (element.textContent?.length ?? 0) * 7 + 4;
       // In a tall link view the photos are under the top face, so its name goes above it.
       const above = selection.kind === 'link' && next.height > next.width && y < next.height / 3;
-      wantedLabels.push({ id, element, x, y: above ? y - r - 20 : y + r + 4, width, priority: r + (ring === 1 ? 1000 : 0) });
+      const [under, over] = [y + r + 4, y - r - 20];
+      wantedLabels.push({
+        id, element, x, width,
+        y: above ? over : under,
+        other: above ? undefined : over,
+        priority: r + (ring === 1 ? 1000 : 0),
+        always: ring === 1,
+      });
     }
-    const shown = pickLabels(wantedLabels);
-    for (const { id, element, x, y } of wantedLabels) {
-      if (!shown.has(id)) continue;
+    const shown = pickLabels(wantedLabels, circles);
+    for (const { id, element, x } of wantedLabels) {
+      const y = shown.get(id);
+      if (y === undefined) continue;
       element.hidden = false;
       element.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`;
     }
@@ -154,11 +187,14 @@ export default function GalaxyStage({
       player.tick(Date.now());
       const state = player.get();
       const moment: GalaxyMoment = reduced ? { kind: 'final' } : momentOf(state.t, years.length, yearMs);
-      const person = selection.kind === 'person' ? layout.get(selection.id) : undefined;
+      const person =
+        selection.kind === 'person' ? (moved.current[selection.id] ?? layout.get(selection.id)) : undefined;
       if (spinning.current && !reduced && !locked && selection.kind !== 'link')
         camera.current = { ...camera.current, yaw: camera.current.yaw + dt * (person ? SPIN_NEAR : SPIN) };
       const share = reduced ? 1 : 1 - Math.pow(EASE_LEFT, dt);
-      camera.current = ease(camera.current, { ...camera.current, zoom: zoom.current, target: person ?? [0, 0, 0] }, share);
+      // The camera waits while a face is dragged, or it would follow the finger.
+      const target3d = gesture.current.dragging ? camera.current.target : (person ?? [0, 0, 0]);
+      camera.current = ease(camera.current, { ...camera.current, zoom: zoom.current, target: target3d }, share);
       const goal = selection.kind === 'link' ? 1 : 0;
       unfold.current = reduced ? goal : unfold.current + (goal - unfold.current) * share;
       scene.current = sceneAt(
@@ -194,6 +230,11 @@ export default function GalaxyStage({
     before.current = selected;
     zoom.current = latest.current.selection.kind === 'person' ? PERSON_ZOOM : 1;
   }, [selected]);
+
+  useEffect(() => {
+    moved.current = props.moved;
+    request.current();
+  }, [props.moved]);
 
   useEffect(() => {
     request.current();
@@ -313,25 +354,57 @@ export default function GalaxyStage({
 
   /** The fingers or the mouse button that are down. */
   const pointers = useRef(new Map<number, { x: number; y: number }>());
-  /** One gesture lasts from the first press to the last release. */
-  const gesture = useRef({ x: 0, y: 0, moved: false, quiet: false });
-
   const local = (event: PointerEvent) => {
     const rect = canvas.current!.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
   const report = () => latest.current.onCamera({ ...camera.current, zoom: zoom.current });
 
+  /** The face under a press that a drag can move. The link view has fixed places. */
+  const grabAt = ({ x, y }: { x: number; y: number }): Gesture['grab'] => {
+    const { selection, locked } = latest.current;
+    const now = scene.current;
+    if (!now || locked || selection.kind === 'link') return null;
+    const hit = pickAt(now, x, y, selection);
+    if (hit?.kind !== 'person') return null;
+    const at = now.faceIds.indexOf(hit.id) * FACE_FLOATS;
+    return { id: hit.id, dx: now.faces[at] - x, dy: now.faces[at + 1] - y };
+  };
+
+  const drag = ({ id, dx, dy }: NonNullable<Gesture['grab']>, to: { x: number; y: number }) => {
+    const from = moved.current[id] ?? latest.current.layout.get(id);
+    if (!from) return;
+    const { width, height } = size.current;
+    const shown = project(from, camera.current, width, height);
+    const place = moveOnScreen(from, camera.current, width, height, to.x + dx - shown.x, to.y + dy - shown.y);
+    const far = Math.hypot(...place);
+    const kept = far > MAX_FAR ? (place.map((v) => (v * MAX_FAR) / far) as Point) : place;
+    moved.current = { ...moved.current, [id]: kept };
+    gesture.current.dragging = true;
+  };
+
+  /** Ends a drag of a face and tells the show its place. */
+  const drop = () => {
+    const { grab, dragging } = gesture.current;
+    gesture.current = { ...gesture.current, grab: null, dragging: false };
+    if (grab && dragging) latest.current.onMove(grab.id, moved.current[grab.id]);
+    return dragging;
+  };
+
   const onPointerDown = (event: PointerEvent) => {
     if (event.button !== 0) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
     const at = local(event);
     pointers.current.set(event.pointerId, at);
-    // A second finger makes it a pinch, which never picks.
-    gesture.current =
-      pointers.current.size === 1
-        ? { ...at, moved: false, quiet: latest.current.quiet === true }
-        : { ...gesture.current, moved: true };
+    // A second finger makes it a pinch, which never picks and moves no face.
+    if (pointers.current.size === 1)
+      gesture.current = {
+        ...at, moved: false, quiet: latest.current.quiet === true, grab: grabAt(at), dragging: false,
+      };
+    else {
+      drop();
+      gesture.current = { ...gesture.current, moved: true };
+    }
     spinning.current = false;
   };
 
@@ -349,6 +422,10 @@ export default function GalaxyStage({
     } else if (others.length === 0) {
       if (Math.hypot(to.x - gesture.current.x, to.y - gesture.current.y) > TAP_PX) gesture.current.moved = true;
       if (!gesture.current.moved || latest.current.selection.kind === 'link') return;
+      if (gesture.current.grab) {
+        drag(gesture.current.grab, to);
+        return request.current();
+      }
       const { yaw, pitch } = camera.current;
       camera.current = {
         ...camera.current,
@@ -361,8 +438,9 @@ export default function GalaxyStage({
 
   const onPointerUp = (event: PointerEvent) => {
     if (!pointers.current.delete(event.pointerId) || pointers.current.size > 0) return;
-    const { moved, quiet } = gesture.current;
-    if (moved) return report();
+    const { moved: dragged, quiet } = gesture.current;
+    if (drop()) return;
+    if (dragged) return report();
     if (quiet || latest.current.locked || !scene.current) return;
     const { x, y } = local(event);
     latest.current.onPick(pickAt(scene.current, x, y, latest.current.selection));
@@ -393,6 +471,7 @@ export default function GalaxyStage({
       onPointerUp={onPointerUp}
       onPointerCancel={(event) => {
         pointers.current.delete(event.pointerId);
+        drop();
         gesture.current.moved = true;
       }}
     >

@@ -64,10 +64,12 @@ async function mount(o: Partial<Parameters<typeof GalaxyStage>[0]> = {}) {
   const onPick = vi.fn();
   const onReady = vi.fn();
   const onCamera = vi.fn();
+  const onMove = vi.fn();
   const ref = createRef<GalaxyStageHandle>();
   const props = {
     data, groups, layout, people, years: [2020], yearMs: 2000, player, selection: { kind: 'none' as const },
-    camera: HOME, locked: false, full: false, reduced: false, label: 'People Galaxy', onPick, onReady, onCamera,
+    camera: HOME, moved: {}, locked: false, full: false, reduced: false, label: 'People Galaxy', onPick, onReady,
+    onCamera, onMove,
     onError: vi.fn(), ...o,
   };
   const view = render(<GalaxyStage {...props} ref={ref} />);
@@ -85,7 +87,7 @@ async function mount(o: Partial<Parameters<typeof GalaxyStage>[0]> = {}) {
     pointer('pointerDown', 1, x, y);
     pointer('pointerUp', 1, x, y);
   };
-  return { view, props, ref, stage, at, pointer, tap, onPick, onReady, onCamera };
+  return { view, props, ref, stage, at, pointer, tap, onPick, onReady, onCamera, onMove };
 }
 
 describe('GalaxyStage', () => {
@@ -116,14 +118,52 @@ describe('GalaxyStage', () => {
     expect(onPick).toHaveBeenLastCalledWith(null);
   });
 
-  it('turns on a drag and picks nothing', async () => {
-    const { at, pointer, onPick, onCamera } = await mount();
-    const { clientX, clientY } = at('a');
-    pointer('pointerDown', 1, clientX, clientY);
-    pointer('pointerMove', 1, clientX + 60, clientY);
-    pointer('pointerUp', 1, clientX + 60, clientY);
+  it('turns on a drag of empty space and picks nothing', async () => {
+    const { pointer, onPick, onCamera, onMove } = await mount();
+    pointer('pointerDown', 1, 5, 5);
+    pointer('pointerMove', 1, 65, 5);
+    pointer('pointerUp', 1, 65, 5);
     expect(onPick).not.toHaveBeenCalled();
+    expect(onMove).not.toHaveBeenCalled();
     expect(onCamera.mock.lastCall![0].yaw).toBeLessThan(HOME.yaw);
+  });
+
+  it('moves a dragged face with the finger, without a turn or a pick', async () => {
+    const { at, pointer, onPick, onCamera, onMove } = await mount();
+    const from = at('a');
+    pointer('pointerDown', 1, from.clientX, from.clientY);
+    pointer('pointerMove', 1, from.clientX + 30, from.clientY + 20);
+    pointer('pointerMove', 1, from.clientX + 60, from.clientY + 40);
+    await nextFrame();
+    expect(at('a').clientX).toBeCloseTo(from.clientX + 60, 0);
+    expect(at('a').clientY).toBeCloseTo(from.clientY + 40, 0);
+    pointer('pointerUp', 1, from.clientX + 60, from.clientY + 40);
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(onMove.mock.lastCall![0]).toBe('a');
+    expect(onPick).not.toHaveBeenCalled();
+    expect(onCamera).not.toHaveBeenCalled();
+  });
+
+  it('keeps the camera still while the selected face is dragged', async () => {
+    const { at, pointer } = await mount({ selection: { kind: 'person', id: 'a' }, reduced: true });
+    const from = at('a');
+    const other = at('c');
+    pointer('pointerDown', 1, from.clientX, from.clientY);
+    pointer('pointerMove', 1, from.clientX + 90, from.clientY);
+    await nextFrame();
+    expect(at('a').clientX).toBeCloseTo(from.clientX + 90, 0);
+    expect(Math.abs(at('c').clientX - other.clientX)).toBeLessThan(45);
+  });
+
+  it('draws a face at its saved place in the galaxy and in a picture', async () => {
+    const place: [number, number, number] = [0.5, 0.5, 0];
+    const { at, ref } = await mount({ moved: { a: place } });
+    const wanted = project(place, HOME, SIZE.width, SIZE.height);
+    expect(at('a').clientX).toBeCloseTo(wanted.x, 0);
+    ref.current!.frames(1000, false)!.draw(8000);
+    const picture = renderer.snapshots[renderer.snapshots.length - 1] as Scene;
+    const i = picture.faceIds.indexOf('a');
+    expect(picture.faces[i * 8]).toBeCloseTo(project(place, HOME, picture.width, picture.height).x, 0);
   });
 
   it('zooms with a pinch, and a finger that lifts after a pinch selects nothing', async () => {

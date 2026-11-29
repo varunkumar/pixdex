@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { HOME } from '../camera';
+import { HOME, moveOnScreen, project, type Camera } from '../camera';
 import { findGroups } from '../groups';
 import { layoutGalaxy } from '../layout';
 import { pickAt } from '../pick';
 import { buildScene, FACE_FLOATS, LINK_FLOATS, type Scene, type Selection } from '../scene';
 import type { GalaxyMoment } from '../timeline';
 import { endpoints, tileSlots } from '../unfold';
-import { link, person } from './fixtures';
+import { clique, link, person } from './fixtures';
 
 const data = {
   people: [
@@ -120,6 +120,85 @@ describe('buildScene', () => {
   it('works with no people', () => {
     const scene = build({ data: { people: [], links: [] }, groups: new Map(), layout: new Map(), years: [] });
     expect(scene.faceIds).toEqual([]);
+  });
+});
+
+describe('faces of a large library', () => {
+  const ids = ['hub', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8'];
+  const crowd = {
+    people: ids.map((id, i) => person(id, i === 0 ? 6000 : 2400 - i * 250)),
+    links: clique(ids),
+  };
+  const its = findGroups(crowd);
+  const places = layoutGalaxy(crowd, its);
+  const view = (camera: Camera, selection: Selection = { kind: 'none' }, width = 393, height = 760) =>
+    build({
+      data: crowd, groups: its, layout: places, years: [2020], camera, selection, width, height,
+      slots: new Map(ids.map((id, i) => [id, i])),
+    });
+  /** The nearest two faces, as a share of the sum of their radii. */
+  const nearest = (scene: Scene) => {
+    const all = scene.faceIds.map((id) => face(scene, id)!);
+    return Math.min(
+      ...all.flatMap((a, i) => all.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y) / (a.r + b.r)))
+    );
+  };
+  const turns = Array.from({ length: 32 }, (_, i) => (i / 32) * Math.PI * 2);
+
+  it.each([[393, 760], [1280, 800]])('hides nobody behind another face at %i x %i', (width, height) => {
+    for (const yaw of turns) {
+      expect(nearest(view({ ...HOME, yaw }, undefined, width, height))).toBeGreaterThan(0.75);
+      const hub = places.get('hub')!;
+      const close = view({ ...HOME, yaw, zoom: 1.8, target: hub }, { kind: 'person', id: 'hub' }, width, height);
+      expect(nearest(close)).toBeGreaterThan(0.75);
+    }
+  });
+
+  it('moves each face smoothly while the galaxy turns', () => {
+    let before = view(HOME);
+    for (let yaw = HOME.yaw + 0.004; yaw < HOME.yaw + Math.PI * 2; yaw += 0.004) {
+      const next = view({ ...HOME, yaw });
+      for (const id of ids) {
+        const [a, b] = [face(before, id)!, face(next, id)!];
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(8);
+      }
+      before = next;
+    }
+  });
+
+  it('limits the size of a face, and keeps more photos larger', () => {
+    const sizes = [100, 2000, 20_000].map((photos) => {
+      const own = { people: [person('x', photos), person('top', 20_000)], links: [] };
+      const at = new Map<string, [number, number, number]>([['x', [0, 0, 0]], ['top', [0.8, 0, 0]]]);
+      return face(build({ data: own, layout: at, groups: new Map(), years: [2020] }), 'x')!.r;
+    });
+    expect(sizes[2]).toBeLessThan(27);
+    expect(sizes[1]).toBeGreaterThan(sizes[0] * 1.2);
+    expect(sizes[2]).toBeGreaterThan(sizes[1] * 1.2);
+  });
+
+  it('puts a moved face at its new place, and the other faces give way', () => {
+    // On top of the place of the hub.
+    const target = places.get('hub')!;
+    const scene = build({
+      data: crowd, groups: its, layout: places, years: [2020], slots: new Map(), moved: { f8: target },
+    });
+    const at = project(target, HOME, 393, 760);
+    expect(face(scene, 'f8')!.x).toBeCloseTo(at.x, 3);
+    expect(face(scene, 'f8')!.y).toBeCloseTo(at.y, 3);
+    expect(nearest(scene)).toBeGreaterThan(0.75);
+  });
+});
+
+describe('moveOnScreen', () => {
+  it('moves a point by screen pixels at the same depth', () => {
+    const camera = { yaw: 1.1, pitch: -0.5, zoom: 1.6, target: [0.2, -0.1, 0.3] as [number, number, number] };
+    const from: [number, number, number] = [0.4, 0.2, -0.3];
+    const before = project(from, camera, 393, 760);
+    const after = project(moveOnScreen(from, camera, 393, 760, 40, -25), camera, 393, 760);
+    expect(after.x - before.x).toBeCloseTo(40, 6);
+    expect(after.y - before.y).toBeCloseTo(-25, 6);
+    expect(after.depth).toBeCloseTo(before.depth, 9);
   });
 });
 
