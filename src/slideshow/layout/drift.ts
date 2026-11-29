@@ -14,9 +14,9 @@ interface Slot {
 const WIDE: Slot[] = [
   { x: 0.17, y: 0.27, w: 440, depth: 2 },
   { x: 0.83, y: 0.3, w: 440, depth: 2 },
-  { x: 0.5, y: 0.82, w: 420, depth: 2 },
-  { x: 0.15, y: 0.73, w: 400, depth: 1 },
-  { x: 0.84, y: 0.75, w: 390, depth: 1 },
+  { x: 0.5, y: 0.76, w: 420, depth: 2 },
+  { x: 0.15, y: 0.69, w: 400, depth: 1 },
+  { x: 0.84, y: 0.7, w: 390, depth: 1 },
   { x: 0.37, y: 0.16, w: 340, depth: 1 },
   { x: 0.65, y: 0.17, w: 340, depth: 1 },
   { x: 0.52, y: 0.07, w: 260, depth: 0 },
@@ -25,11 +25,11 @@ const WIDE: Slot[] = [
 ];
 /** Upright: 5 places that two groups of photos use in turn. */
 const TALL: Slot[] = [
-  { x: 0.5, y: 0.46, w: 720, depth: 2 },
-  { x: 0.33, y: 0.19, w: 580, depth: 1 },
-  { x: 0.68, y: 0.72, w: 580, depth: 1 },
-  { x: 0.7, y: 0.29, w: 420, depth: 1 },
-  { x: 0.3, y: 0.85, w: 440, depth: 1 },
+  { x: 0.5, y: 0.43, w: 720, depth: 2 },
+  { x: 0.33, y: 0.17, w: 580, depth: 1 },
+  { x: 0.68, y: 0.66, w: 580, depth: 1 },
+  { x: 0.7, y: 0.26, w: 420, depth: 1 },
+  { x: 0.3, y: 0.76, w: 440, depth: 1 },
 ];
 /** The time of a fade, in scenes. */
 const FADE = 0.14;
@@ -66,8 +66,9 @@ export function drift(m: Moment): Layer[] {
       const hero =
         turn < 0 || !m.motion
           ? 0
-          : smooth((u - (0.04 + turn * 0.31)) / 0.12) *
-            (scene === m.scenes - 1 && turn === 2 ? 1 : 1 - smooth((u - (0.27 + turn * 0.31)) / 0.12));
+          : smooth((u - (0.01 + turn * 0.32)) / 0.12) *
+            // One card goes back while the next one comes, so the middle does not stay empty.
+            (scene === m.scenes - 1 && turn === 2 ? 1 : 1 - smooth((u - (0.32 + turn * 0.32)) / 0.12));
       const float = m.motion ? 1 : 0;
       const parallax = float * (u - 0.5) * (slot.depth + 1) * 26;
       const homeX = slot.x * m.width + (r(1) - 0.5) * 50 + Math.sin(m.seconds * 0.45 + r(2) * 6) * 12 * float - parallax;

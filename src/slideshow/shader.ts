@@ -46,7 +46,7 @@ struct Full {
 
 fn hash(p: vec2f) -> f32 {
   let q = vec2u(vec2i(floor(p)));
-  var h = q.x * 1597334677u ^ q.y * 3812015801u;
+  var h = (q.x * 1597334677u) ^ (q.y * 3812015801u);
   h = h * 2654435769u;
   return f32(h >> 8u) / 16777216.0;
 }
@@ -219,8 +219,8 @@ fn picture(p: vec2f, half: vec2f, layer: i32, aspect: f32, soft: f32) -> vec3f {
   }
   var under = vec4f(0.0);
   if (shadow > 0.0) {
-    let cast = boxAway(in.local - vec2f(0.0, shadow * 0.35), half, radius);
-    under = vec4f(0.0, 0.0, 0.0, 0.55 * (1.0 - smoothstep(-shadow * 0.2, shadow, cast)));
+    let dropped = boxAway(in.local - vec2f(0.0, shadow * 0.35), half, radius);
+    under = vec4f(0.0, 0.0, 0.0, 0.55 * (1.0 - smoothstep(-shadow * 0.2, shadow, dropped)));
   }
   if (glow > 0.0) {
     let far = max(0.0, away) / glow;

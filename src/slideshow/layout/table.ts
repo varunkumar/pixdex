@@ -5,12 +5,12 @@ import { cardSize, mix, near, photosOf, smooth, sprite, type Layer, type Moment 
 /** Places as shares of one screen, and the width in units. Later places lie on top. */
 const WIDE = [
   [0.13, 0.24, 420], [0.38, 0.22, 400], [0.63, 0.24, 400], [0.87, 0.23, 420],
-  [0.14, 0.76, 420], [0.38, 0.79, 400], [0.63, 0.77, 400], [0.86, 0.76, 420],
-  [0.32, 0.49, 560], [0.69, 0.51, 560],
+  [0.14, 0.72, 420], [0.38, 0.74, 400], [0.63, 0.73, 400], [0.86, 0.72, 420],
+  [0.32, 0.47, 560], [0.69, 0.49, 560],
 ];
 /** Upright: 5 places that two groups of photos use in turn. */
 const TALL = [
-  [0.34, 0.17, 560], [0.69, 0.32, 560], [0.32, 0.67, 580], [0.67, 0.83, 560], [0.5, 0.49, 700],
+  [0.34, 0.15, 560], [0.69, 0.29, 560], [0.32, 0.61, 580], [0.67, 0.75, 560], [0.5, 0.45, 700],
 ];
 const PAPER: [number, number, number] = [0.968, 0.949, 0.91];
 /** Half of the time of the glide, in scenes. */
@@ -47,11 +47,12 @@ export function table(m: Moment): { layers: Layer[]; scroll: [number, number] } 
         drop = scene === m.current && shown ? 1 : 0;
         gone = 0;
       }
-      const alpha = drop * (1 - gone);
+      // A print is solid early in its fall.
+      const alpha = Math.min(1, drop * 5) * (1 - gone);
       if (alpha <= 0.001) return;
       const x = fx * m.width + (r(1) - 0.5) * 60 + (m.upright ? 0 : (scene - at) * pitch);
       const y = fy * m.height + (r(2) - 0.5) * 50 + (m.upright ? (scene - at) * pitch : 0);
-      const scale = mix(1.35, 1, drop);
+      const scale = mix(1.22, 1, drop);
       const [w, h] = cardSize(m.aspect(photo), wide * 0.92, m.height * (m.upright ? 0.27 : 0.4));
       const angle = (r(3) - 0.5) * 0.3;
       const pad = w * 0.035;
