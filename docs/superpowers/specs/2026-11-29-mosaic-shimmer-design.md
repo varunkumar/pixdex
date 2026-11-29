@@ -27,8 +27,8 @@ A held face is completely still. The owner wants a little life in it, and a bett
 
 ## Shimmer
 
-- Tiles take turns at their own pace. In each turn, chance picks them again: 12% twinkle, and 3% grow to twice their
-  size and shrink again, with a clearer photo. The pattern is random and does not repeat.
+- Tiles take turns at their own pace. In each turn, chance picks them again: 12% twinkle, and a few grow to three quarters
+  of the lens focus tile and shrink again, with the true photo (about 12 chosen in each round, for any grid). The pattern is random and does not repeat.
 - One sweep crosses each held face. Its start (0.4 to 0.7 s), duration (0.8 to 2.3 s) and direction are random.
 - A new seed for each still face gives the random parts. A video takes one seed and derives one for each face.
 - It shows while a face holds and in pause. It fades in, and fades out before a face change.
@@ -59,6 +59,14 @@ memory. It is not confirmed. The owner wants full quality, also if it takes long
 - A phone or tablet (coarse main pointer) waits 25 ms after each frame.
 - The screen holds still and the music stops while a video is made, on every device.
 - The page removes the stored video at the next visit or the next download.
+
+## Full screen
+
+- A button beside "Close" opens and ends the full screen view.
+- It uses the browser's full screen where there is one. An iPhone has none for a page, so the view then fills the page.
+- The mosaic uses the whole height. The controls hide after 3 s without input, and stay while a panel is open. A
+  movement, tap or key shows them. The tap that shows them does not open a photo.
+- Escape, the button and the browser's own gesture end it.
 
 ## Performance
 

@@ -32,7 +32,7 @@ of the ones before it.
 | `src/mosaic/videoStore.ts` | The video file in browser storage. No library import |
 | `src/mosaic/video.ts` | MP4 with WebCodecs and `mediabunny`, loaded with `import()` on download |
 | `src/mosaic/support.ts` | `hasWebGpu` and `videoChoice`. Keep it apart, so the person page does not load the renderer |
-| `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `PlayerBar`, `ShowControls`, `VideoProgress`, `SavedList`, `TileCard`, `MosaicControls` |
+| `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `PlayerBar`, `ShowControls`, `VideoProgress`, `useFullView`, `SavedList`, `TileCard`, `MosaicControls` |
 
 ## Behaviour
 
@@ -103,6 +103,10 @@ of the ones before it.
   random patterns: do not make them repeat. The draw loop runs while a face shimmers, and stops with the card open.
 - The size of the WGSL `Uniforms` block must equal `UNIFORM_FLOATS`. A wrong size makes the mosaic blank;
   `shader.test.ts` pins it.
+- Full screen (`useFullView`): `requestFullscreen` on `.pdx-mosaic-show`, never on the dialog (a dialog cannot be
+  fullscreen). An iPhone has no element full screen, so the view must also work without it. `boardFor(w, h, true)`
+  keeps no room for the controls. `data-quiet` hides them after 3 s. A press that starts while they are hidden picks
+  nothing. Escape ends the view first.
 - The video panel shows the stage, percent, time left (after 1.5 s and 5% of the frames) and "Cancel".
 - Reduced motion: no music button, no time button, no shimmer and a silent video.
 - Reduced motion: no intro and no play. The page shows finished faces and cross-fades a jump. No play button. The

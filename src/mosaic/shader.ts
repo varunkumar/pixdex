@@ -11,9 +11,12 @@ export const KIND = { intro: 0, morph: 1, fade: 2 } as const;
 const TWINKLE_SHARE = 0.12;
 const TWINKLE = 0.3;
 const SWEEP = 0.22;
-/** The share of tiles that grow in each of their turns, and how much larger they get. */
-const ZOOM_SHARE = 0.03;
-const ZOOM = 1;
+/**
+ * How many tiles grow in each round of turns, for any grid, and their largest size as a share of the focus tile of the
+ * lens. About half of them show at one time.
+ */
+const ZOOM_TILES = 12;
+const ZOOM_OF_FOCUS = 0.75;
 /** The share of a cell that stays empty, so every output size looks the same. */
 const GAP = 0.06;
 
@@ -125,8 +128,8 @@ fn vertex(tile: Tile, @builtin(vertex_index) index: u32) -> Varyings {
   // Some photos of a still face grow and shrink. The lens takes this away.
   let still = u.light * (1.0 - u.lensAmount);
   var zoom = 0.0;
-  if (still > 0.0) { zoom = still * turnOf(end, 20u, ${ZOOM_SHARE}, 2.0); }
-  scale *= 1.0 + ${ZOOM} * zoom;
+  if (still > 0.0) { zoom = still * turnOf(end, 20u, ${ZOOM_TILES}.0 / (u.side * u.side), 2.0); }
+  scale *= 1.0 + (u.focusScale * ${ZOOM_OF_FOCUS} - 1.0) * zoom;
 
   let cellPx = u.boardSize / u.side;
   var centre = u.origin + (cell + 0.5) * cellPx;
@@ -146,14 +149,14 @@ fn vertex(tile: Tile, @builtin(vertex_index) index: u32) -> Varyings {
 
   var out: Varyings;
   // A larger tile is nearer, so it covers its neighbours.
-  let depth = select(0.9 - min(scale, 8.0) / 10.0, 0.01, focused > 0.0);
+  let depth = select(0.9 - min(scale, 24.0) / 30.0, 0.01, focused > 0.0);
   out.position = vec4f(point.x / u.view.x * 2.0 - 1.0, 1.0 - point.y / u.view.y * 2.0, depth, 1.0);
   out.uv = corner;
   out.tint = mix(tile.fromTint, tile.toTint, moved);
   out.photos = tile.photos;
   out.blend = moved;
-  // A grown tile shows its photo more clearly.
-  out.tintAmount = u.tintAmount * (1.0 - near) * (1.0 - 0.5 * zoom);
+  // A grown tile shows its photo, as under the lens.
+  out.tintAmount = u.tintAmount * (1.0 - near) * (1.0 - zoom);
   out.ring = select(0.0, 1.5 / size, focused > 0.5);
   // The lens takes the light away.
   out.glint = glintOf(end) * (1.0 - u.lensAmount);

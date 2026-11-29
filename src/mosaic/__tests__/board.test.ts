@@ -25,4 +25,9 @@ describe('mosaic board', () => {
     expect(lensCells(100) / 100).toBeCloseTo(9 / 56);
     expect(focusScale(100) / 100).toBeCloseTo(10 / 56);
   });
+
+  it('uses the whole height when no room is kept for the controls', () => {
+    expect(boardFor(1000, 800, true)).toEqual({ x: 100, y: 0, size: 800 });
+    expect(boardFor(800, 1000, true)).toEqual({ x: 0, y: 100, size: 800 });
+  });
 });
