@@ -752,5 +752,102 @@ describe('MosaicPage', () => {
     expect(music.setTrack).not.toHaveBeenCalledWith('sunshine');
     vi.unstubAllGlobals();
   });
+
+  describe('full screen', () => {
+    const shown = () => dialog().querySelector('.pdx-mosaic-show')!;
+    const idle = () => act(() => vi.advanceTimersByTimeAsync(3100));
+    /** jsdom has no full screen: this one records the calls. */
+    function fullscreen() {
+      let element: Element | null = null;
+      const request = vi.fn();
+      request.mockImplementation(async () => {
+        element = request.mock.contexts[request.mock.contexts.length - 1] as Element;
+        document.dispatchEvent(new Event('fullscreenchange'));
+      });
+      const exit = vi.fn(async () => {
+        element = null;
+        document.dispatchEvent(new Event('fullscreenchange'));
+      });
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => element });
+      Object.defineProperty(document, 'exitFullscreen', { configurable: true, value: exit });
+      Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', { configurable: true, value: request });
+      return { request, exit };
+    }
+    afterEach(() => {
+      vi.useRealTimers();
+      for (const [target, key] of [
+        [document, 'fullscreenElement'],
+        [document, 'exitFullscreen'],
+        [HTMLElement.prototype, 'requestFullscreen'],
+      ] as const)
+        delete (target as unknown as Record<string, unknown>)[key];
+    });
+    async function open() {
+      show();
+      await ready();
+      await start();
+    }
+
+    it('fills the screen with the show, and leaves again', async () => {
+      const screenApi = fullscreen();
+      await open();
+      await act(async () => click('Full screen'));
+      expect(screenApi.request.mock.contexts[0]).toBe(shown());
+      expect(props().full).toBe(true);
+      await act(async () => click('Exit full screen'));
+      expect(screenApi.exit).toHaveBeenCalled();
+      expect(props().full).toBe(false);
+    });
+
+    it('follows the browser when it leaves the full screen by itself', async () => {
+      fullscreen();
+      await open();
+      await act(async () => click('Full screen'));
+      await act(async () => void (await document.exitFullscreen()));
+      expect(props().full).toBe(false);
+    });
+
+    it('works inside the page where the browser has no full screen', async () => {
+      await open();
+      await act(async () => click('Full screen'));
+      expect(props().full).toBe(true);
+      expect(screen.getByRole('button', { name: 'Exit full screen' })).toBeInTheDocument();
+    });
+
+    it('hides the controls after 3 s without input, and shows them again', async () => {
+      await open();
+      vi.useFakeTimers();
+      await act(async () => click('Full screen'));
+      expect(shown()).not.toHaveAttribute('data-quiet');
+      await idle();
+      expect(shown()).toHaveAttribute('data-quiet');
+      expect(props().quiet).toBe(true);
+      fireEvent.pointerMove(shown());
+      expect(shown()).not.toHaveAttribute('data-quiet');
+      await idle();
+      fireEvent.keyDown(dialog(), { key: 'Tab' });
+      expect(shown()).not.toHaveAttribute('data-quiet');
+    });
+
+    it('keeps the controls while a panel is open, and out of full screen', async () => {
+      await open();
+      vi.useFakeTimers();
+      await idle();
+      expect(shown()).not.toHaveAttribute('data-quiet');
+      await act(async () => click('Full screen'));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: /^Music/ })));
+      await idle();
+      expect(shown()).not.toHaveAttribute('data-quiet');
+    });
+
+    it('leaves the full screen with Escape, and stays on the mosaic', async () => {
+      await open();
+      await act(async () => click('Full screen'));
+      const closes = !fireEvent.keyDown(dialog(), { key: 'Escape' });
+      expect(closes).toBe(true);
+      expect(props().full).toBe(false);
+      expect(screen.getByTestId('stage')).toBeInTheDocument();
+    });
+  });
 });
 
