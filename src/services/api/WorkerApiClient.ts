@@ -21,6 +21,8 @@ import type {
   TimelineResponse,
   TimelineZoom,
   MosaicPhoto,
+  GalaxyData,
+  TogetherData,
 } from '../../types/api';
 import type { Framing } from '../framing';
 
@@ -279,6 +281,16 @@ export class WorkerApiClient {
   async getMosaicPhotos(personIds: string[]): Promise<MosaicPhoto[]> {
     const path = `/people/mosaic?ids=${personIds.map(encodeURIComponent).join(',')}`;
     return (await this.getJson<{ photos: MosaicPhoto[] }>(path)).photos;
+  }
+
+  /** People and links of the galaxy. The server limits how often it calculates them. */
+  async getGalaxy(): Promise<GalaxyData> {
+    return this.getJson<GalaxyData>('/people/galaxy');
+  }
+
+  /** Photos of two people for a link of the galaxy. The faces of `a` drive the query, so give the smaller person. */
+  async getTogether(a: string, b: string): Promise<TogetherData> {
+    return this.getJson<TogetherData>(`/people/together?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`);
   }
 
   async createPerson(name: string, faceIds?: string[]): Promise<{ id: string; name: string }> {

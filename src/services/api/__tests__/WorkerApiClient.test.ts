@@ -370,4 +370,11 @@ describe('WorkerApiClient', () => {
     fetchMock.mockResolvedValue(new Response('{}', { status: 429 }));
     await expect(client.getMosaicPhotos(['a'])).rejects.toMatchObject({ status: 429 });
   });
+
+  it('getGalaxy and getTogether ask their routes', async () => {
+    fetchMock.mockImplementation(async () => new Response('{"people":[],"links":[]}'));
+    await expect(client.getGalaxy()).resolves.toEqual({ people: [], links: [] });
+    await client.getTogether('a', 'b c');
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(['/api/people/galaxy', '/api/people/together?a=a&b=b%20c']);
+  });
 });

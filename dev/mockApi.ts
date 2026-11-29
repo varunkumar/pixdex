@@ -15,6 +15,8 @@ import type {
   Fact,
   KnownPersonSummary,
   MosaicPhoto,
+  GalaxyData,
+  TogetherData,
   PersonSummary,
   SerializedFace,
   SerializedPhoto,
@@ -46,6 +48,13 @@ const OWN: PersonSummary[] = [
   { id: 'own-meera', name: 'Meera Iyer', faceCount: 7, photoCount: 6, canEdit: true, cover: null },
   { id: 'own-unnamed', name: null, faceCount: 5, photoCount: 4, canEdit: true, cover: null },
 ];
+
+/** More invented people, so that the galaxy has groups to show. */
+const CROWD: PersonSummary[] = [
+  'Lila Nair', 'Sanjay Pillai', 'Nila Das', 'Vikram Bose', 'Priya Sen', 'Mohan Lal', 'Kiran Joshi', 'Dev Anand',
+  'Anu Thomas', 'Farah Ali', 'Joel Dsouza', 'Mira Paul', 'Sam Roy', 'Ishaan Gill', 'Zoya Khan', 'Neel Shah',
+  'Rhea Kapur', 'Omar Sheikh', 'Kavya Reddy', 'Uma Rao', 'Bala Krishnan', 'Tia Fernandes', 'Yash Verma',
+].map((name, i) => ({ id: `gal-${i}`, name, faceCount: 8 + ((i * 7) % 30), photoCount: 8 + ((i * 7) % 30), canEdit: true, cover: null }));
 
 const KNOWN: KnownPersonSummary[] = [
   { id: 'Q900001', name: 'Rohan Kapoor', aliases: ['RK', 'Rocky'], photoCount: 14 },
@@ -320,6 +329,7 @@ for (const p of OWN) {
   const newest = p.cover ?? personFacesOf(p.id, LIBRARY.filter((m) => m.people.includes(p.id)).slice(0, 1).map((m) => m.photo.id))[0];
   p.cover = { ...newest, cropUrl: `/faces/cover-${p.id}/crop` };
 }
+for (const p of CROWD) p.cover = { ...OWN[0].cover!, id: `face-${p.id}`, personId: p.id, personName: p.name, cropUrl: `/faces/cover-${p.id}/crop` };
 for (const k of KNOWN) k.photoCount = LIBRARY.filter((m) => m.known.includes(k.id)).length;
 
 function list(v: string | null): string[] {
@@ -371,14 +381,15 @@ const FACE_COLOURS: [string, string, string][] = [
 ];
 
 function faceSvg(id: string): string {
-  const index = Math.max(0, OWN.findIndex((p) => id === `cover-${p.id}`));
+  const index = Math.max(0, [...OWN, ...CROWD].findIndex((p) => id === `cover-${p.id}`));
   const [skin, hair, background] = FACE_COLOURS[index % FACE_COLOURS.length];
   const ellipse = (cx: number, cy: number, rx: number, ry: number, fill: string) =>
     `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${fill}"/>`;
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 100 100">` +
     `<rect width="100" height="100" fill="${background}"/>` +
-    ellipse(50, 108, 40, 28, '#20242e') +
+    // The colours repeat after 5 people, so each later person has an own shirt.
+    ellipse(50, 108, 40, 28, index < FACE_COLOURS.length ? '#20242e' : `hsl(${(index * 47) % 360},40%,45%)`) +
     ellipse(50, 44, 33, 36, hair) +
     ellipse(50, 53, 26, 32, skin) +
     ellipse(50, 27, 27, 13, hair) +
@@ -395,6 +406,52 @@ function mosaicPhotos(ids: string[]): MosaicPhoto[] {
     .sort((a, b) => count(b) - count(a) || (b.photo.dateTime ?? '').localeCompare(a.photo.dateTime ?? ''))
     .slice(0, 400)
     .map((m) => ({ id: m.photo.id, thumbnailUrl: m.photo.thumbnailUrl! }));
+}
+
+/** Invented links between 3 groups, one separate pair and a few people alone, from 2012 to 2026. */
+function galaxy(): GalaxyData {
+  const ids = [...OWN, ...CROWD].map((p) => p.id);
+  const years = (photos: number, seed: number): [number, number][] => {
+    const first = 2012 + (seed % 9);
+    const last = seed % 4 === 0 ? Math.min(2026, first + 4) : 2026;
+    const each = Math.max(1, Math.floor(photos / (last - first + 1)));
+    return Array.from({ length: Math.min(photos, last - first + 1) }, (_, i) => [first + i, each]);
+  };
+  const withTotal = (list: [number, number][]) => ({ photos: list.reduce((sum, [, n]) => sum + n, 0), years: list });
+  const links: GalaxyData['links'] = [];
+  const add = (a: number, b: number, photos: number) =>
+    links.push({ a: ids[a], b: ids[b], ...withTotal(years(photos, a * 3 + b)) });
+  let base = 0;
+  for (const size of [9, 8, 6]) {
+    for (let i = 1; i < size; i++) {
+      add(base, base + i, 20 + ((i * 53) % 180));
+      if (i > 1) add(base + i - 1, base + i, 8 + ((i * 31) % 70));
+      if (i > 3) add(base + i - 3, base + i, 4 + ((i * 17) % 30));
+    }
+    base += size;
+  }
+  add(0, 9, 24);
+  add(2, 18, 8);
+  add(23, 24, 22);
+  const people = ids.map((id, i) => {
+    const own = links.filter((l) => l.a === id || l.b === id);
+    const most = Math.max(6 + (i % 5), ...own.map((l) => l.photos));
+    return { id, ...withTotal(years(most + 10, i)) };
+  });
+  return { people, links };
+}
+
+/** Some library photos for a link of the galaxy. */
+function together(a: string, b: string): TogetherData {
+  const link = galaxy().links.find((l) => (l.a === a && l.b === b) || (l.a === b && l.b === a));
+  if (!link) return { total: 0, photos: [] };
+  const count = Math.min(12, link.photos);
+  const photos = Array.from({ length: count }, (_, i) => {
+    const m = LIBRARY[(i * 7 + a.length + b.charCodeAt(b.length - 1)) % LIBRARY.length];
+    const year = link.years[Math.floor((i * link.years.length) / count)]?.[0] ?? null;
+    return { id: m.photo.id, thumbnailUrl: m.photo.thumbnailUrl!, year };
+  });
+  return { total: link.photos, photos };
 }
 
 /** A themed placeholder in the photo's own shape: album colours, a soft sun, a dark hill and the subject as a label. */
@@ -581,6 +638,9 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
     const requests = REQUESTS.filter((r) => !wanted || r.status === wanted).sort((a, b) => b.id - a.id);
     return sendJson(res, 200, { requests, pendingCount, queueFull: pendingCount >= 3 });
   }
+  if (path === '/people/galaxy') return sendJson(res, 200, galaxy());
+  if (path === '/people/together')
+    return sendJson(res, 200, together(url.searchParams.get('a') ?? '', url.searchParams.get('b') ?? ''));
   if (path === '/people/mosaic') {
     const ids = [...new Set(list(url.searchParams.get('ids')))];
     if (ids.length === 0 || ids.length > 4) return sendJson(res, 400, { error: 'ids must list 1 to 4 ids' });
@@ -599,7 +659,7 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
     const personId = decodeURIComponent(personFaces[1]);
     return sendJson(res, 200, { faces: personFacesOf(personId, list(url.searchParams.get('photos'))) });
   }
-  if (path === '/people') return sendJson(res, 200, { people: OWN });
+  if (path === '/people') return sendJson(res, 200, { people: [...OWN, ...CROWD] });
   if (path === '/people/known') return sendJson(res, 200, { known: KNOWN });
   if (path === '/people/groups') {
     const groups = FACE_GROUPS.map((_, g) => ({ faces: FACES.filter((f) => !f.ignored && f.id.startsWith(`mock-face-${g}-`)) })).filter(
