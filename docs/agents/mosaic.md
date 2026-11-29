@@ -39,8 +39,12 @@ of the ones before it.
 
 ## Behaviour
 
-- Shared with the People Galaxy ([galaxy](galaxy.md)): the player, `music/` (`Span`, `renderSpans`, the `spans` option of
-  the soundtrack), `capture.ts`, `video.ts`, `useShowExport`. Check both pages after a change to one of them.
+- Shared with the People Galaxy ([galaxy](galaxy.md)) and the album slideshow ([slideshow](slideshow.md)): the player,
+  `music/` (`Span`, `renderSpans`, the `spans` option of the soundtrack), `capture.ts`, `cards.ts`, `video.ts`,
+  `useShowExport`, `LeaveDialog`, `TileCard` (not the Galaxy bar). Check all three pages after a change to one of them.
+- `useShowExport` gives `frames` a width and a height. `choices` gives the video sizes (square without it) and `picture`
+  the picture size. A `FrameSource` can have `prepare(t)`: the picture and the video await it before `draw`.
+- `useShowExport` holds a screen wake lock while a video is made (`wakeLock.ts`).
 - The person page shows the "Mosaic" icon only with a cover, 12 photos or more, and `navigator.gpu`.
 - Route: `/people/:id/mosaic?with=<id>,<id>`. The page keeps at most 3 visible others from `with`.
 - The stage turns the player time into one movement and a progress. It sends a movement to the renderer only when it

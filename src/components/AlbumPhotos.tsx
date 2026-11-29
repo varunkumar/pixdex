@@ -1,13 +1,16 @@
 import { usePageTitle } from '../hooks/usePageTitle';
-import { Badge, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
+import { ActionIcon, Badge, Button, Group, Stack, Tabs, Text, Title, Tooltip } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import type { IconType } from 'react-icons';
 import { TbCalendar, TbStar } from 'react-icons/tb';
-import { useParams } from 'react-router-dom';
+import { MdSlideshow } from 'react-icons/md';
+import { Link, useParams } from 'react-router-dom';
 import { useLastAddress } from '../hooks/useLastAddress';
 import { useListParams } from '../hooks/useListParams';
+import { hasWebGpu } from '../mosaic/support';
+import { MIN_SLIDESHOW_PHOTOS } from '../slideshow/timeline';
 import { filterPatch, parseAlbumFilter, type AlbumFilter } from '../services/albumFilter';
 import { workerApiClient, type PhotoSort } from '../services/api/WorkerApiClient';
 import { photoCaption } from '../services/text';
@@ -167,6 +170,20 @@ const AlbumPhotos = () => {
             onChange={(value) => update({ sort: value === 'date' ? null : value }, { resetPage: true })}
           />
           <ColumnsToggle />
+          {hasWebGpu() && (summary?.photoCount ?? 0) >= MIN_SLIDESHOW_PHOTOS && (
+            <Tooltip label="Slideshow">
+              <ActionIcon
+                component={Link}
+                to={`/albums/${encodeURIComponent(name)}/slideshow`}
+                state={{ fromApp: true }}
+                size="lg"
+                variant="light"
+                aria-label="Slideshow"
+              >
+                <MdSlideshow size={20} />
+              </ActionIcon>
+            </Tooltip>
+          )}
         </Group>
       </Group>
       {contentsError && <Text c="dimmed">Could not load people and species.</Text>}

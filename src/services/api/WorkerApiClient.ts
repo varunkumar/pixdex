@@ -21,6 +21,7 @@ import type {
   TimelineResponse,
   TimelineZoom,
   MosaicPhoto,
+  SlideshowPool,
   GalaxyData,
   TogetherData,
 } from '../../types/api';
@@ -281,6 +282,11 @@ export class WorkerApiClient {
   async getMosaicPhotos(personIds: string[]): Promise<MosaicPhoto[]> {
     const path = `/people/mosaic?ids=${personIds.map(encodeURIComponent).join(',')}`;
     return (await this.getJson<{ photos: MosaicPhoto[] }>(path)).photos;
+  }
+
+  /** The candidate photos of an album slideshow. */
+  async getSlideshow(album: string): Promise<SlideshowPool> {
+    return this.getJson<SlideshowPool>(`/albums/slideshow?name=${encodeURIComponent(album)}`);
   }
 
   /** People and links of the galaxy. The server limits how often it calculates them. */

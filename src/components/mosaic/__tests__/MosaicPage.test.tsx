@@ -101,7 +101,7 @@ beforeEach(() => {
   stage.mounts = 0;
   stage.frames = vi.fn(() => ({ destroy: vi.fn() }) as unknown as FrameSource);
   support.hasWebGpu.mockReturnValue(true);
-  support.videoChoice.mockResolvedValue({ size: 2160, bitrate: 1, codec: 'avc1' });
+  support.videoChoice.mockResolvedValue({ width: 2160, height: 2160, bitrate: 1, codec: 'avc1' });
   vi.mocked(workerApiClient.getMe).mockResolvedValue({ email: VIEWER, admin: false });
   vi.mocked(workerApiClient.getPeople).mockResolvedValue(PEOPLE);
   vi.mocked(workerApiClient.getMosaicPhotos).mockResolvedValue(photos);
@@ -417,7 +417,7 @@ describe('MosaicPage', () => {
       await ready_();
       await download();
       expect(stage.frames).toHaveBeenCalledExactlyOnceWith(2160, true);
-      expect(job).toMatchObject({ faces: 2, choice: { size: 2160 } });
+      expect(job).toMatchObject({ faces: 2, choice: { width: 2160 } });
       expect(screen.getByRole('status')).toHaveTextContent('Preparing the video');
       expect(screen.queryByRole('button', { name: 'Download video' })).toBeNull();
       act(() => job.onProgress(0.42));
@@ -662,6 +662,20 @@ describe('MosaicPage', () => {
           await waitFor(() => expect(video.makeVideo).toHaveBeenCalled());
         });
       });
+    });
+
+    it('keeps the screen awake while it makes the video', async () => {
+      const release = vi.fn(async () => {});
+      const request = vi.fn(async () => ({ release }));
+      Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } });
+      await ready_();
+      await download();
+      expect(request).toHaveBeenCalledWith('screen');
+      await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+      expect(request).toHaveBeenCalledTimes(2);
+      await act(async () => finish.ok(new Blob(['x'])));
+      expect(release).toHaveBeenCalled();
+      delete (navigator as unknown as Record<string, unknown>).wakeLock;
     });
 
     it('tells the time that is left', async () => {

@@ -880,3 +880,19 @@ body {
   margin: 0;
   font-size: 1.1rem;
 }
+
+/* The slideshow bar has more icons than the others: they sit closer on a phone. */
+@media (max-width: 575px) {
+  .pdx-mosaic-bar.pdx-slideshow-bar {
+    gap: 4px 0;
+    padding-inline: 8px;
+  }
+  /* Play, the time and six icons stay in one row, so the photos keep the screen. */
+  /* Mantine sets the size in the element, so this rule names the width and height. */
+  .pdx-slideshow-bar .mantine-ActionIcon-root {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
+}

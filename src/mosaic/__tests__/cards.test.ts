@@ -62,6 +62,34 @@ describe('withCards', () => {
   });
 });
 
+describe('a wide video', () => {
+  it('keeps the size of the source and centres the card', () => {
+    const places: number[][] = [];
+    const context = {
+      globalAlpha: 1, fillStyle: '' as unknown, font: '', textAlign: '', textBaseline: '', fillRect: vi.fn(),
+      fillText: (_: string, x: number, y: number) => void places.push([x, y]),
+      createLinearGradient: () => ({ addColorStop() {} }), drawImage: vi.fn(),
+    };
+    const canvas = vi.fn((width: number, height: number) => ({ width, height, getContext: () => context }) as unknown as OffscreenCanvas);
+    const source: FrameSource = { canvas: { width: 3840, height: 2160 } as OffscreenCanvas, draw: vi.fn(), destroy: vi.fn() };
+    withCards(source, { showMs: 1000, introMs: CARD_MS, subtitle: 'Trip', canvas }).draw(0);
+    expect(canvas).toHaveBeenCalledWith(3840, 2160);
+    expect(context.fillRect).toHaveBeenCalledWith(0, 0, 3840, 2160);
+    expect(places[0]).toEqual([1920, 2160 * 0.47]);
+  });
+
+  it('prepares the show frame under each moment', async () => {
+    const prepare = vi.fn(async () => {});
+    const { wrapped } = setup({ introMs: CARD_MS, endMs: CARD_MS });
+    expect(wrapped.prepare).toBeUndefined();
+    const source: FrameSource = { canvas: { width: 10, height: 10 } as OffscreenCanvas, draw: vi.fn(), destroy: vi.fn(), prepare };
+    const canvas = () => ({ width: 10, height: 10, getContext: () => ({}) }) as unknown as OffscreenCanvas;
+    const carded = withCards(source, { showMs: 4000, introMs: CARD_MS, endMs: CARD_MS, canvas });
+    for (const t of [0, CARD_MS + 10, CARD_MS + 4500]) await carded.prepare!(t);
+    expect(prepare.mock.calls).toEqual([[0], [10], [3999]]);
+  });
+});
+
 describe('longerEnd', () => {
   it('adds the card to the time of the last face', () => {
     expect(longerEnd([3000, 5000], CARD_MS)).toEqual([3000, 6500]);

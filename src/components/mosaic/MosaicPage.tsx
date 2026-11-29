@@ -180,7 +180,7 @@ function MosaicShow(props: {
   const timesKey = holdsFor(people, settings).join();
   const changes = useMemo(() => ({ peopleKey, photos: mosaic.photos, track, timesKey }), [peopleKey, mosaic.photos, track, timesKey]);
   const exports = useShowExport({
-    frames: (size, forVideo) => {
+    frames: ({ width: size }, forVideo) => {
       // A picture asks for the still mosaic.
       if (!forVideo) return stage.current?.frames(size) ?? null;
       // Only a video moves its light, and not with reduced motion. It ends with the PixdeX card.
