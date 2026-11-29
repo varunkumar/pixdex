@@ -80,6 +80,7 @@ export async function makeVideo(o: {
       // The sound goes in beside the pictures, one second at a time, so that the file can interleave them.
       if (audio && i % VIDEO_FPS === 0 && (i / VIDEO_FPS) * SAMPLE_RATE < sound.left.length)
         await audio.add(piece(sound, i / VIDEO_FPS));
+      if (source.prepare) await source.prepare((i * 1000) / VIDEO_FPS);
       source.draw((i * 1000) / VIDEO_FPS);
       // The frame is taken from the canvas at once. The wait is for the encoder.
       await track.add(i / VIDEO_FPS, 1 / VIDEO_FPS);

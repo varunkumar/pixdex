@@ -2,27 +2,37 @@
 export const hasWebGpu = (): boolean => 'gpu' in navigator;
 
 export interface VideoChoice {
-  /** The side of the square video, in pixels. */
-  size: number;
+  /** The size of the video, in pixels. */
+  width: number;
+  height: number;
   /** Bits each second. */
   bitrate: number;
   /** H.264 High profile, at the level that this size needs at 60 frames each second. */
   codec: string;
 }
 
+const choice = (width: number, height: number, bitrate: number, codec: string): VideoChoice => ({ width, height, bitrate, codec });
+
+/** The square video of the Mosaic and the People Galaxy. */
 export const VIDEO_CHOICES: VideoChoice[] = [
-  { size: 2160, bitrate: 24_000_000, codec: 'avc1.640034' },
-  { size: 1080, bitrate: 10_000_000, codec: 'avc1.64002a' },
+  choice(2160, 2160, 24_000_000, 'avc1.640034'),
+  choice(1080, 1080, 10_000_000, 'avc1.64002a'),
 ];
 
-/** The largest video that this browser can encode, or null. Asks the browser only, so no library loads. */
-export async function videoChoice(): Promise<VideoChoice | null> {
+/** The 16:9 video of the album slideshow. */
+export const WIDE_CHOICES: VideoChoice[] = [
+  choice(3840, 2160, 24_000_000, 'avc1.640034'),
+  choice(1920, 1080, 10_000_000, 'avc1.64002a'),
+];
+
+/** The largest of the choices that this browser can encode, or null. Asks the browser only, so no library loads. */
+export async function videoChoice(choices: readonly VideoChoice[] = VIDEO_CHOICES): Promise<VideoChoice | null> {
   if (typeof VideoEncoder === 'undefined') return null;
-  for (const choice of VIDEO_CHOICES) {
-    const { codec, size, bitrate } = choice;
+  for (const found of choices) {
+    const { codec, width, height, bitrate } = found;
     try {
-      const { supported } = await VideoEncoder.isConfigSupported({ codec, width: size, height: size, bitrate, framerate: 60 });
-      if (supported) return choice;
+      const { supported } = await VideoEncoder.isConfigSupported({ codec, width, height, bitrate, framerate: 60 });
+      if (supported) return found;
     } catch {
       // A browser that does not know the setting cannot use it.
     }
