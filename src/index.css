@@ -610,7 +610,8 @@ body {
   border-radius: 8px;
 }
 .pdx-mosaic-row:hover,
-.pdx-mosaic-row[aria-current] {
+.pdx-mosaic-row[aria-current],
+.pdx-mosaic-row[aria-pressed='true'] {
   background: rgb(255 255 255 / 0.08);
 }
 /* Dark in both colour schemes, as the page is. */
@@ -620,6 +621,20 @@ body {
   border-color: rgb(255 255 255 / 0.12);
   background: #151821;
   color: #fff;
+}
+.pdx-mosaic-actions {
+  display: flex;
+  margin-left: auto;
+}
+.pdx-mosaic-hold {
+  display: flex;
+  width: min(240px, 70vw);
+  flex-direction: column;
+  gap: 8px;
+}
+.pdx-mosaic-hold input {
+  width: 100%;
+  accent-color: #fff;
 }
 .pdx-mosaic-ring {
   display: block;

@@ -165,4 +165,41 @@ describe('mosaic player', () => {
     p.toggle(500);
     expect(listener).toHaveBeenCalledTimes(1);
   });
+
+  it('changes the time for each person and keeps the place', () => {
+    const p = make({ t: holdStart(1) + 2500 });
+    p.setHold(10000, 0);
+    expect(p.get()).toMatchObject({ hold: 10000, t: holdStart(1, 10000) + 5000 });
+    p.seek(holdStart(2, 10000) + 11000, 0);
+    p.setHold(3000, 0);
+    expect(p.get().t).toBe(holdStart(2, 3000) + 4000);
+    p.seek(1000, 0);
+    p.setHold(8000, 0);
+    expect(p.get().t).toBe(1000);
+  });
+
+  it('stays on a finished face when the time changes with reduced motion', () => {
+    const p = make({ reduced: true, t: holdStart(2) });
+    p.setHold(9000, 0);
+    expect(p.get().t).toBe(holdStart(2, 9000));
+  });
+
+  it('uses the time for each person from the start', () => {
+    const p = make({ hold: 4000, t: 999999 });
+    expect(p.get().t).toBe(duration(3, 4000) - 1);
+    p.goTo(1, 0);
+    expect(p.get().t).toBe(holdStart(1, 4000));
+  });
+
+  it('tells if the time moves now', () => {
+    const p = make({ faces: 1 });
+    expect(p.playing(0)).toBe(false);
+    p.start(0);
+    expect(p.playing(0)).toBe(true);
+    p.hold(500, 0);
+    expect(p.playing(100)).toBe(false);
+    expect(p.playing(600)).toBe(true);
+    p.toggle(600);
+    expect(p.playing(700)).toBe(false);
+  });
 });

@@ -1,0 +1,37 @@
+import type { Part } from './score';
+import type { Sound } from './synth';
+import type { TrackId } from './tracks';
+
+export type Job = { kind: 'part'; id: TrackId; part: Part } | { kind: 'show'; id: TrackId; faces: number; hold: number };
+
+/** Composes sound off the main thread. */
+export interface Composer {
+  part(id: TrackId, part: Part): Promise<Sound>;
+  show(id: TrackId, faces: number, hold: number): Promise<Sound>;
+  /** Ends the worker. Open requests never settle. */
+  close(): void;
+}
+
+export function createComposer(): Composer {
+  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  const open = new Map<number, { done: (sound: Sound) => void; fail: (error: Error) => void }>();
+  let last = 0;
+  worker.onmessage = (event: MessageEvent<{ id: number; sound: Sound }>) => {
+    open.get(event.data.id)?.done(event.data.sound);
+    open.delete(event.data.id);
+  };
+  worker.onerror = () => {
+    for (const request of open.values()) request.fail(new Error('The music did not load.'));
+    open.clear();
+  };
+  const ask = (job: Job) =>
+    new Promise<Sound>((done, fail) => {
+      open.set(++last, { done, fail });
+      worker.postMessage({ id: last, job });
+    });
+  return {
+    part: (id, part) => ask({ kind: 'part', id, part }),
+    show: (id, faces, hold) => ask({ kind: 'show', id, faces, hold }),
+    close: () => worker.terminate(),
+  };
+}
