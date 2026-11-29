@@ -2,7 +2,9 @@
 
 Agent notes. Read this file before you change this area. Update it with each change.
 The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the repository root.
-Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-living-mosaic-design.md).
+Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-living-mosaic-design.md), then
+[`2026-11-29-mosaic-player-design.md`](../superpowers/specs/2026-11-29-mosaic-player-design.md), which replaces parts
+of the first one.
 
 ## Parts
 
@@ -10,28 +12,62 @@ Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-l
 |---|---|
 | `worker/src/routes/mosaic.ts` | `GET /people/mosaic?ids=`: 1 to 4 people, at most 400 photos, ids and thumbnail addresses only |
 | `src/mosaic/layout.ts` | Grid, colour match, tile order, portrait cut. No random values |
-| `src/mosaic/show.ts` | Phases and times as a reducer |
+| `src/mosaic/timeline.ts` | The show as a function of one time: intro, holds and movements. No state |
+| `src/mosaic/player.ts` | The time, play, pause, seek and waits, in a store outside React |
+| `src/mosaic/frames.ts` | The tile buffer of one movement. No random values and no window size |
 | `src/mosaic/board.ts` | Board rectangle, pointer to cell, shared constants |
 | `src/mosaic/saved.ts` | Saved photo lists in `localStorage` (`pixdex.mosaic`) |
 | `src/mosaic/pictures.ts` | Thumbnail and portrait loading, 12 at a time |
-| `src/mosaic/renderer.ts`, `shader.ts` | WebGPU drawing: one instanced quad per tile, 20 by 20 picture atlas with 4 mip levels |
-| `src/mosaic/support.ts` | `hasWebGpu`. Keep it apart, so the person page does not load the renderer |
-| `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `TileCard`, `MosaicControls` |
+| `src/mosaic/renderer.ts`, `shader.ts` | WebGPU drawing: one instanced quad per tile, 20 by 20 picture atlas with 4 mip levels. `snapshot` draws outside the page |
+| `src/mosaic/capture.ts` | Frame source, file names, file save and the PNG picture (4000 px) |
+| `src/mosaic/video.ts` | MP4 with WebCodecs and `mediabunny`, loaded with `import()` on download |
+| `src/mosaic/support.ts` | `hasWebGpu` and `videoChoice`. Keep it apart, so the person page does not load the renderer |
+| `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `PlayerBar`, `SavedList`, `TileCard`, `MosaicControls` |
 
 ## Behaviour
 
 - The person page shows the "Mosaic" icon only with a cover, 12 photos or more, and `navigator.gpu`.
 - Route: `/people/:id/mosaic?with=<id>,<id>`. The page keeps at most 3 visible others from `with`.
-- The flight starts only after the renderer and the portrait are ready (`ready` event). This keeps the show times and
-  the renderer times together.
-- Photos that load after the intro fade in. A new layout at rest counts as a face change (`move` event): no lens and
-  no picks. An intro that ends on its own sends no new layout.
+- The stage turns the player time into one movement and a progress. It sends a movement to the renderer only when it
+  changes. The screen, a picture and a video must use this same path.
+- Times: intro 2.5 s, each face 5 s, movement 1.2 s. With 2 or more people the show loops to the end of the intro.
+  With 1 person it stops at the end, and play starts it again.
+- The flight starts after the renderer and the portrait are ready, at 60% of the pictures or after 3 s with 1 picture.
+- The time stops while the lens or the card is active, and starts 1 s after. One frame adds at most 100 ms, so a
+  hidden tab does not make the time leap.
+- Lens and card work only while a face holds. A click during the intro shows the finished face.
+- A bridge is a 1.2 s movement on the wall clock, for a change that the timeline does not know: a new photo list or
+  people, a finished photo list, or a jump with reduced motion. The show waits during a bridge. A seek ends it.
+- A list that finishes during a movement gets its new layout at the next held face.
 - "Retry" after a picture failure asks the server for a new list. A failed request keeps the saved list.
-- Times: the flight starts at 60% of the pictures or after 3 s. Intro 3.5 s. Next face after 8 s. A face change
-  takes 1.8 s. The show waits while the lens or card is active, and 3 s more.
-- Grid: 56 by 56 tiles. Below 700 px width: 40 by 40. The page reads the width once.
-- Reduced motion: no intro, no automatic change, a cross-fade between faces, no pause or replay icon.
-- Back state (`useHistoryState`): `mosaic-face` (person id), `mosaic-paused`, `mosaic-seen`.
+- Grid: 100 by 100 tiles. Below 700 px width: 64 by 64. The page reads the width once.
+- The board is the largest square that leaves 176 px for the toolbar and the player bar. Tiles can be part pixels. The
+  gap is 6% of a tile, so each output size looks the same.
+- The lens covers `side * 5 / 56` tiles and its focus tile grows `side * 6 / 56` times, so both keep their size on
+  screen for each grid.
+- The player bar shows from the start of the flight: current person, play, timeline (a native range input), time and
+  actions. The person button opens the selected people. They jump to a face or remove an added person.
+- Keys: space plays or pauses, left and right go to the previous or next person, Home and End work on the timeline,
+  Escape closes. The lists keep their own keys, and Escape closes only the list.
+- The preview card shows the thumbnail at once, then the original (`/api/originals/:id`) when it is decoded. A
+  failure keeps the thumbnail with no message. Close stops the load. Do not load an original before a card opens.
+- The camera saves the moment at the playhead as a PNG of 4000 by 4000 px. It shows only after every photo and
+  portrait is ready. It has no lens, bridge, controls or names, and a solid dark background. It sends no request.
+- Download makes an MP4 (H.264, no sound) of 2160 px at 60 fps, else 1080 px. The button is hidden if the browser
+  cannot encode either. It holds the intro and each face once, and ends on the last face. Full motion, also with
+  reduced motion.
+- The video loop waits only for the encoder. Do not add a wait for a timer or an animation frame: it must run in a
+  hidden tab. Close, a change of people or photos, "Regenerate" and a second click cancel it.
+- Privacy: each viewer who can see a mosaic can save its picture and video, also a viewer of a shared album. The
+  files stay after a share ends.
+- A picture and a video use `StageHandle.frames`: the same layouts and `buildMove` as the screen, on the timeline only.
+- Reduced motion: no intro and no play. The page shows finished faces and cross-fades a jump. No play button. The
+  player turns each time in the intro or a movement into the hold of the face that it names.
+- Back state (`useHistoryState`): `mosaic-time:<page person>` (saved on pause and before the photo page opens) and
+  `mosaic-paused:<page person>`.
+- "Saved mosaics" lists the saved groups of this viewer whose people are all visible, without the open group. A row
+  opens the group with `replace`, with its page person first. It sends no request. A cross deletes the saved list.
+- Never draw inside a player listener. React can still hold the old people at that moment.
 
 ## Binding rules
 
@@ -63,10 +99,20 @@ Local D1, one face on each photo, 40 albums:
 - About 7 rows for each face. For the limit of 4 people with 3,000 faces each: about 84,000 rows (calculated).
 - 1 statement, 0 writes. The owner set the limit of 4 people after this measurement (it was 6).
 - Worker CPU: at most 400 rows mapped. No embeddings or blobs.
+- Preview card: each opened card sends 1 originals request. It costs 1 Pages Function request, 1 D1 access query and no
+  writes. The tunnel sends the original, often some MB.
 - Pictures: the first show requests up to 400 thumbnails and 4 covers. Each thumbnail is one proxy request, one D1
   query and one R2 read. The browser keeps thumbnails for one year.
-- Chrome, Apple GPU, 1280 by 850 at pixel ratio 2, 3,136 tiles: median frame 16.7 ms in the intro and in a face
-  change. 95% of frames took 18 ms or less. The longest frame took 18.7 ms.
 
-Not measured: live D1 rows, live Worker CPU, a real phone, and thumbnail reuse from the browser cache (the mock sends
-`no-store`). Check the live route with `wrangler tail` and `wrangler d1 insights`.
+Browser, on mock data (152 photos, 3 people), Chrome, Apple GPU, 1280 by 850 at pixel ratio 2, 10,000 tiles:
+
+- Frame: median 16.7 ms, 95% in 18.1 ms or less, longest 18.7 ms. The same median while a video is made.
+- One layout (Node, 100 by 100): 7 to 10 ms for 12 to 400 photos. With 3 photos: 263 ms, and 42% of tiles have a
+  neighbour with the same photo. Only a mosaic with many failed photos can have so few.
+- Picture: 4000 by 4000 px, 14.9 MB, 0.8 s.
+- Video: 2160 px, 19.9 s, 1,194 frames, 74 MB (about 30 Mbit/s for a setting of 24), made in 7.4 s.
+- Bundle: the video chunk is 204 kB (54 kB gzip) and loads only on download.
+
+Not measured: live D1 rows, live Worker CPU, live originals, real photos (they change the file sizes), a real phone,
+a video in a real hidden tab (checked only with animation frames off and timers at 1 s), and thumbnail reuse from the
+browser cache (the mock sends `no-store`). Check the live route with `wrangler tail` and `wrangler d1 insights`.

@@ -1,22 +1,41 @@
-import { Button, Group, Loader, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { Button, Group, Loader, RingProgress, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import { MdClose } from 'react-icons/md';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
+import { MdClose, MdDownload, MdPhotoCamera } from 'react-icons/md';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useHistoryState } from '../../hooks/useHistoryState';
 import { useMe } from '../../hooks/useMe';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { boardFor } from '../../mosaic/board';
-import { gridFor } from '../../mosaic/layout';
-import { readSaved, REGENERATE_AFTER_MS, writeSaved, type SavedMosaic } from '../../mosaic/saved';
-import { showReducer, startShow } from '../../mosaic/show';
-import { hasWebGpu } from '../../mosaic/support';
+import { fileName, PICTURE_PX, saveBlob, takePicture } from '../../mosaic/capture';
+import { createPlayer, type PlayerState } from '../../mosaic/player';
+import {
+  deleteSaved,
+  listSaved,
+  readSaved,
+  REGENERATE_AFTER_MS,
+  writeSaved,
+  type SavedMosaic,
+} from '../../mosaic/saved';
+import { hasWebGpu, videoChoice, type VideoChoice } from '../../mosaic/support';
+import { faceOf, momentAt } from '../../mosaic/timeline';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { personOptions } from '../../services/peopleKeys';
 import type { PersonSummary } from '../../types/api';
 import FaceTile from '../FaceTile';
-import { Control, MosaicFaces, MosaicToolbar } from './MosaicControls';
-import MosaicStage, { type Picked } from './MosaicStage';
+import { Control, MosaicToolbar } from './MosaicControls';
+import MosaicStage, { type Picked, type StageHandle } from './MosaicStage';
+import PlayerBar from './PlayerBar';
+import SavedList from './SavedList';
 import TileCard from './TileCard';
 
 /** The person of the page and the people they can add. */
@@ -53,12 +72,14 @@ const Notice = ({ children, onRetry, retrying }: { children: ReactNode; onRetry?
   </Stack>
 );
 
+const selectFace = (s: PlayerState) => faceOf(momentAt(s.t, s.faces));
+
 /** The running show: it exists from the first photo list until the page closes or fails. */
 function MosaicShow(props: {
   mosaic: Mosaic;
   people: PersonSummary[];
   nameOf: (id: string) => string;
-  toolbar: Omit<Parameters<typeof MosaicToolbar>[0], 'paused' | 'onPause' | 'onReplay'>;
+  toolbar: Parameters<typeof MosaicToolbar>[0];
   fixed: string;
   onRemove: (id: string) => void;
   onError: (kind: Failure) => void;
@@ -66,48 +87,120 @@ function MosaicShow(props: {
   const { mosaic, people, nameOf, fixed } = props;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [facePerson, setFacePerson] = useHistoryState('mosaic-face', fixed);
-  const [pausedBefore, setPaused] = useHistoryState('mosaic-paused', false);
-  const [seen, setSeen] = useHistoryState('mosaic-seen', false);
+  // Named by the page person: another saved group starts from the beginning.
+  const [timeBefore, setTime] = useHistoryState(`mosaic-time:${fixed}`, 0);
+  const [pausedBefore, setPaused] = useHistoryState(`mosaic-paused:${fixed}`, false);
   const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   // The people and photos change together, one step after the face has its new place in the list.
   const [cast, setCast] = useState({ people, photos: mosaic.photos });
   const indexOf = (list: PersonSummary[], id: string) => Math.max(0, list.findIndex((p) => p.id === id));
-  const [show, dispatch] = useReducer(showReducer, null, () =>
-    startShow({ faces: people.length, face: indexOf(people, facePerson), paused: pausedBefore, reduced, skipIntro: seen, now: Date.now() })
-  );
+  const [player] = useState(() => createPlayer({ faces: people.length, t: timeBefore, paused: pausedBefore, reduced }));
+  // Only the parts that change the controls: the time changes in each frame.
+  const face = useSyncExternalStore(player.subscribe, () => selectFace(player.get()));
+  const paused = useSyncExternalStore(player.subscribe, () => player.get().paused);
+  const started = useSyncExternalStore(player.subscribe, () => player.get().started);
   const [picked, setPicked] = useState<Picked | null>(null);
+  const stage = useRef<StageHandle>(null);
+  /** Every photo and portrait is on screen, so the mosaic can be saved. */
+  const [complete, setComplete] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failedExport, setFailedExport] = useState<string | null>(null);
   const [cover] = useState(() => {
-    if (seen) return null;
-    const person = people[indexOf(people, facePerson)];
-    const size = boardFor(window.innerWidth, window.innerHeight, gridFor(window.innerWidth)).size;
-    return { face: { ...person.cover!, personName: null }, size };
+    if (timeBefore > 0) return null;
+    const size = boardFor(window.innerWidth, window.innerHeight).size;
+    return { face: { ...people[0].cover!, personName: null }, size };
   });
 
-  const current = cast.people[show.face] ?? cast.people[0];
+  const current = cast.people[face] ?? cast.people[0];
 
   useLayoutEffect(() => {
     if (cast.people === people && cast.photos === mosaic.photos) return;
-    dispatch({ type: 'faces', faces: people.length, face: indexOf(people, current.id), now: Date.now() });
-    // After the dispatch, so the stage never sees the new list with the old face number.
+    player.setFaces(people.length, indexOf(people, current.id), Date.now());
+    // The stage draws in the next frame, after React has the new list.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCast({ people, photos: mosaic.photos });
-  }, [people, mosaic.photos, cast, current.id]);
+  }, [people, mosaic.photos, cast, current.id, player]);
 
-  useEffect(() => setFacePerson(current.id), [current.id, setFacePerson]);
-  useEffect(() => setPaused(show.paused), [show.paused, setPaused]);
+  // Back restores the time and the pause.
   useEffect(() => {
-    if (show.phase === 'rest') setSeen(true);
-  }, [show.phase, setSeen]);
+    setPaused(paused);
+    setTime(player.get().t);
+  }, [paused, player, setPaused, setTime]);
+
+  const savePicture = async () => {
+    const t = player.get().t;
+    setFailedExport(null);
+    setSaving(true);
+    try {
+      const source = stage.current?.frames(PICTURE_PX);
+      if (source) saveBlob(await takePicture(source, t), fileName('png', new Date()));
+    } catch {
+      setFailedExport('Could not save the picture.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const [choice, setChoice] = useState<VideoChoice | null>(null);
+  useEffect(() => {
+    let closed = false;
+    void videoChoice().then((found) => {
+      if (!closed) setChoice(found);
+    });
+    return () => {
+      closed = true;
+    };
+  }, []);
+  /** The percent of the video that is made, or null. */
+  const [progress, setProgress] = useState<number | null>(null);
+  const job = useRef<AbortController | null>(null);
+  const cancelVideo = useCallback(() => {
+    job.current?.abort();
+    job.current = null;
+    setProgress(null);
+  }, []);
+  // A video belongs to the people and photos that it started with. Close ends it too.
+  const peopleKey = people.map((p) => p.id).join(',');
+  useEffect(() => cancelVideo, [peopleKey, mosaic.photos, cancelVideo]);
+
+  const downloadVideo = async (chosen: VideoChoice) => {
+    const abort = new AbortController();
+    job.current = abort;
+    setFailedExport(null);
+    setProgress(0);
+    try {
+      // The video library loads only now.
+      const { makeVideo } = await import('../../mosaic/video');
+      abort.signal.throwIfAborted();
+      const source = stage.current?.frames(chosen.size);
+      if (!source) return;
+      const blob = await makeVideo({
+        source,
+        faces: cast.people.length,
+        choice: chosen,
+        signal: abort.signal,
+        onProgress: (share) => {
+          if (!abort.signal.aborted) setProgress(Math.floor(share * 100));
+        },
+      });
+      if (!abort.signal.aborted) saveBlob(blob, fileName('mp4', new Date()));
+    } catch {
+      if (!abort.signal.aborted) setFailedExport('Could not make the video.');
+    } finally {
+      if (job.current === abort) {
+        job.current = null;
+        setProgress(null);
+      }
+    }
+  };
 
   const open = async (id: string) => {
+    setTime(player.get().t);
     // With the photo data ready, the card picture can grow into the photo page.
     await queryClient.prefetchQuery({ queryKey: ['photo', id], queryFn: () => workerApiClient.getPhoto(id) });
     navigate(`/photos/${id}`, { state: { mosaic: true }, viewTransition: true });
   };
 
-  const still = show.reduced || cast.people.length < 2;
-  const pause = still ? undefined : () => dispatch({ type: 'pause', now: Date.now() });
   const name = nameOf(current.id);
 
   // On the window: the focus can be on the dialog, outside this component.
@@ -115,15 +208,16 @@ function MosaicShow(props: {
     const onKeyDown = (event: KeyboardEvent) => {
       if (picked || event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target as Element;
-      if (target.closest('[role="menu"], input')) return;
+      // A list has its own keys. The timeline passes its keys on.
+      if (target.closest('[role="menu"], .pdx-mosaic-list, input:not([type="range"])')) return;
       // Space on a button presses that button.
       if (event.key === ' ' && !target.closest('button')) {
         event.preventDefault();
-        pause?.();
+        player.toggle(Date.now());
       }
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
-        dispatch({ type: 'step', by: event.key === 'ArrowLeft' ? -1 : 1, now: Date.now() });
+        player.step(event.key === 'ArrowLeft' ? -1 : 1, Date.now());
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -133,17 +227,18 @@ function MosaicShow(props: {
   return (
     <div className="pdx-mosaic-show">
       <MosaicStage
+        ref={stage}
+        onComplete={setComplete}
         people={cast.people}
         photos={cast.photos}
-        show={show}
-        dispatch={dispatch}
+        player={player}
         locked={picked !== null}
         label={`Mosaic of ${name}`}
         onPick={setPicked}
         onError={props.onError}
       />
       {cover && (
-        <div className="pdx-mosaic-cover" data-gone={show.phase !== 'loading' || undefined} aria-hidden>
+        <div className="pdx-mosaic-cover" data-gone={started || undefined} aria-hidden>
           <span style={{ viewTransitionName: 'pdx-mosaic-cover' }}>
             <FaceTile face={cover.face} size={cover.size} />
           </span>
@@ -151,19 +246,52 @@ function MosaicShow(props: {
       )}
       <MosaicToolbar
         {...props.toolbar}
-        paused={show.paused}
-        onPause={pause}
-        onReplay={show.reduced ? undefined : () => dispatch({ type: 'replay', now: Date.now() })}
+        onRegenerate={
+          props.toolbar.onRegenerate &&
+          (() => {
+            cancelVideo();
+            props.toolbar.onRegenerate!();
+          })
+        }
       />
-      <MosaicFaces
+      <PlayerBar
+        player={player}
         people={cast.people}
-        current={current.id}
         nameOf={nameOf}
         fixed={fixed}
-        onShow={(id) => dispatch({ type: 'go', face: cast.people.findIndex((p) => p.id === id), now: Date.now() })}
         onRemove={props.onRemove}
-        caption={`${name} · ${cast.photos.length} ${cast.photos.length === 1 ? 'photo' : 'photos'}`}
+        actions={
+          complete && (
+            <>
+              <Control label="Save picture" onClick={() => void savePicture()} loading={saving}>
+                <MdPhotoCamera size={22} />
+              </Control>
+              {choice &&
+                (progress === null ? (
+                  <Control label="Download video" onClick={() => void downloadVideo(choice)}>
+                    <MdDownload size={24} />
+                  </Control>
+                ) : (
+                  <Control label={`Cancel video (${progress}%)`} onClick={cancelVideo}>
+                    <RingProgress
+                      size={40}
+                      thickness={4}
+                      sections={[{ value: progress, color: 'gray.0' }]}
+                      label={<MdClose size={14} className="pdx-mosaic-ring" />}
+                    />
+                  </Control>
+                ))}
+            </>
+          )
+        }
       />
+      {failedExport && (
+        <Group className="pdx-mosaic-warning">
+          <Text role="alert" size="sm">
+            {failedExport}
+          </Text>
+        </Group>
+      )}
       <TileCard picked={picked} onClose={() => setPicked(null)} onOpen={(id) => void open(id)} />
     </div>
   );
@@ -213,7 +341,8 @@ export default function MosaicPage() {
     retry: false,
     placeholderData: keepPreviousData,
   });
-  const mosaic = query.data;
+  // A cached list can have the order of an earlier address.
+  const mosaic = query.data && !query.isPlaceholderData ? { ...query.data, ids } : query.data;
   const regenerate = useMutation({
     mutationFn: (request: { key: unknown[]; viewer: string | null; ids: string[] }) => makeMosaic(request.viewer, request.ids),
     onSuccess: (made, request) => queryClient.setQueryData(request.key, made),
@@ -251,6 +380,29 @@ export default function MosaicPage() {
     if (next.length > 0) params.set('with', next.join(','));
     else params.delete('with');
     setSearchParams(params, { replace: true, state: location.state });
+  };
+
+  // The saved groups change when a list is made or deleted.
+  const [deleted, setDeleted] = useState(0);
+  const savedAt = query.data?.savedAt;
+  const open = [...ids].sort().join(',');
+  const groups = useMemo(
+    () =>
+      (me.email ? listSaved(me.email) : []).flatMap((group) => {
+        const members = group.ids.flatMap((member) => usable.filter((p) => p.id === member));
+        const other = [...group.ids].sort().join(',') !== open;
+        return other && members.length === group.ids.length ? [{ ...group, people: members }] : [];
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- storage is read again after each save and delete
+    [me.email, usable, open, savedAt, deleted]
+  );
+  const openSaved = ([page, ...others]: string[]) => {
+    regenerate.reset();
+    navigate(
+      { pathname: `/people/${page}/mosaic`, search: others.length > 0 ? `?with=${others.join(',')}` : '' },
+      // Another person: "Close" goes to that person page, not back.
+      { replace: true, state: page === id ? location.state : null }
+    );
   };
 
   const closeOnly = (
@@ -314,11 +466,11 @@ export default function MosaicPage() {
         </>
       ) : person && mosaic && cast.length > 0 ? (
         <MosaicShow
-          key={attempt}
+          key={`${attempt}:${mosaic.ids[0]}`}
           mosaic={mosaic}
           people={cast}
           nameOf={nameOf}
-          fixed={id}
+          fixed={mosaic.ids[0]}
           onRemove={(other) => select(added.filter((a) => a !== other))}
           onError={setFailure}
           toolbar={{
@@ -328,6 +480,17 @@ export default function MosaicPage() {
             onRegenerate: fresh ? undefined : () => regenerate.mutate({ key: queryKey, viewer: me.email, ids }),
             regenerating: regenerate.isPending,
             onClose: close,
+            saved: (
+              <SavedList
+                groups={groups}
+                nameOf={nameOf}
+                onOpen={openSaved}
+                onDelete={(members) => {
+                  deleteSaved(me.email!, members);
+                  setDeleted((n) => n + 1);
+                }}
+              />
+            ),
           }}
         />
       ) : (

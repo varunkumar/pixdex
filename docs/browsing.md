@@ -55,12 +55,20 @@ Many photos fly in and form the face of a person.
 
 - Add up to 3 more people. The same tiles then move from face to face.
 - Point at the mosaic to see the photos near the pointer. On a phone, drag your finger.
-- Select a tile to see its photo. From there, open the photo page. "Back" returns to the same face.
-- Select a face circle to show that face. Keys: left and right change the face, space pauses, Escape closes.
+- Select a tile to see its photo. From there, open the photo page. "Back" returns to the same moment.
+- The bar at the bottom works like a video player. Play or pause the show, and drag the timeline to any moment.
+- Select the face in the bar to see the selected people. Select a person to show that face, or remove an added person.
+- Keys: left and right change the person, space plays or pauses, Escape closes.
+- Select the camera icon to save a picture of the moment that you see.
+- Select the download icon to save a video of the show, without sound. Select the icon again to cancel it. The browser
+  must be able to make H.264 video.
+- The camera and download icons show after all photos are loaded.
+- A saved picture or video holds photos from your mosaic. It stays with you if a shared album is no longer shared.
+- Select "Saved mosaics" to open an earlier mosaic, or to delete it. The list is only in this browser.
 - The browser keeps each mosaic. Select "Regenerate" to make it again with the newest photos. The icon shows 10
   minutes after the last time.
 - Until you regenerate, a mosaic can still show a photo that was removed from a person or from your shared albums.
-- With reduced motion, the faces cross-fade and do not change on their own.
+- With reduced motion, the show does not play. A change of face is a cross-fade.
 
 ## Photo grids
 

@@ -32,6 +32,15 @@ only the suites touched by staged changes:
 
 Do not bypass with `--no-verify`.
 
+## Pull requests
+
+A big feature (work with a design or a plan) goes to `main` through a pull request.
+
+1. Build it on a feature branch.
+2. Run the checks.
+3. Push the branch and open a pull request against `main`. Agents do this without a question.
+4. The owner reviews and merges the pull request. The merge deploys to production.
+
 ## Deploys
 
 No GitHub Actions. Both the frontend and the Worker deploy from `main` via

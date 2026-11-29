@@ -1,9 +1,22 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactElement } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactElement,
+  type Ref,
+} from 'react';
 import { boardFor, cellAt, TOUCH_LIFT, type Board } from '../../mosaic/board';
+import type { FrameSource } from '../../mosaic/capture';
+import { buildMove, shotOf, type MoveKind } from '../../mosaic/frames';
 import { arrange, gridFor, type Rgb, type TileInstance } from '../../mosaic/layout';
 import { inParallel, loadPortrait, loadTile, PARALLEL } from '../../mosaic/pictures';
-import { createRenderer, type MosaicRenderer, type Transition } from '../../mosaic/renderer';
-import { FLIGHT_SHARE, INTRO_MS, MORPH_MS, type Show, type ShowEvent } from '../../mosaic/show';
+import type { Player } from '../../mosaic/player';
+import { createRenderer, type MosaicRenderer } from '../../mosaic/renderer';
+import { faceOf, MOVE_MS, momentAt } from '../../mosaic/timeline';
 import type { MosaicPhoto, PersonSummary } from '../../types/api';
 
 export interface Picked {
@@ -26,19 +39,41 @@ interface Pictures {
   waiting: Map<number, ImageBitmap>;
 }
 
-interface Applied {
-  person: string;
-  pictures: Pictures;
-  phase: Show['phase'];
-  /** The layout on screen uses every photo that loaded. */
-  complete: boolean;
-  /** When the last flight started. */
-  flewAt: number;
+export interface StageHandle {
+  /** The shown mosaic at any time, at a square size. Null until every photo and portrait is ready. */
+  frames(size: number): FrameSource | null;
 }
 
-const TICK_MS = 250;
-/** An intro that ends earlier than this before its time was skipped. */
-const SKIP_MARGIN_MS = 200;
+/** The layouts of one list of photos: one for each person. */
+interface Layouts {
+  pictures: Pictures;
+  /** True if they use the colours of the finished list. */
+  complete: boolean;
+  byPerson: Map<string, TileInstance[]>;
+}
+
+/** What is on screen. */
+interface Drawn {
+  key: string;
+  layouts: Layouts;
+  /** The selected people, as one text. */
+  cast: string;
+  person: string;
+  tiles: TileInstance[];
+}
+
+/** A short movement on the wall clock, for a change that the timeline does not know. */
+interface Bridge {
+  data: Float32Array<ArrayBuffer>;
+  kind: MoveKind;
+  start: number;
+  /** The show time under the bridge. A seek ends the bridge. */
+  t: number;
+}
+
+/** The flight starts at this share of the pictures, or after the wait with 1 picture or more. */
+const FLIGHT_SHARE = 0.6;
+const FLIGHT_WAIT_MS = 3000;
 /** A finger that moves less than this taps. */
 const TAP_PX = 10;
 
@@ -49,18 +84,20 @@ const drop = (p: Pictures) => {
 };
 
 export default function MosaicStage(props: {
-  /** The selected people, each with a cover. `show.face` is a place in this list. */
+  ref?: Ref<StageHandle>;
+  /** Tells when every photo and portrait of the shown mosaic is ready, and when that ends. */
+  onComplete?: (complete: boolean) => void;
+  /** The selected people, each with a cover. A face of the show is a place in this list. */
   people: PersonSummary[];
   photos: MosaicPhoto[];
-  show: Show;
-  dispatch: (e: ShowEvent) => void;
+  player: Player;
   /** True while the card is open: no lens and no picks. */
   locked: boolean;
   label: string;
   onPick: (picked: Picked) => void;
   onError: (kind: 'pictures' | 'device') => void;
 }): ReactElement {
-  const { people, photos, show, locked, label } = props;
+  const { people, photos, player, locked, label, ref } = props;
   const [side] = useState(() => gridFor(window.innerWidth));
   const surface = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
@@ -71,9 +108,14 @@ export default function MosaicStage(props: {
   /** The list on screen, and a newer list that still loads. */
   const live = useRef<Pictures | null>(null);
   const next = useRef<Pictures | null>(null);
-  const applied = useRef<Applied | null>(null);
-  const tiles = useRef<TileInstance[]>([]);
+  const layouts = useRef<Layouts | null>(null);
+  const drawn = useRef<Drawn | null>(null);
+  const bridge = useRef<Bridge | null>(null);
+  /** When the first layout was drawn, and the timer for a slow flight. */
+  const waiting = useRef<{ since: number; timer: number } | null>(null);
+  const frame = useRef(0);
   const lensOpen = useRef(false);
+  const reported = useRef(false);
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const failed = useRef(false);
   useLayoutEffect(() => {
@@ -86,50 +128,190 @@ export default function MosaicStage(props: {
     latest.current.onError(kind);
   }, []);
 
-  /** Sends the renderer the layout that the show asks for, if it changed. */
-  const sync = useCallback(() => {
-    const { show: now, people: selected } = latest.current;
+  /** The lens and picks need a finished face that stays. */
+  const stillFace = useCallback(() => {
+    const now = latest.current.player.get();
+    return now.started && !bridge.current && momentAt(now.t, now.faces).kind === 'hold';
+  }, []);
+
+  const closeLens = useCallback(() => {
+    if (!lensOpen.current) return;
+    lensOpen.current = false;
+    renderer.current?.setLens(null, null);
+    if (!latest.current.locked) latest.current.player.setBusy(false, Date.now());
+  }, []);
+
+  /** The layout of one person, from the cache. Null until the portrait is ready. */
+  const tilesOf = useCallback(
+    (current: Layouts, person: string) => {
+      const known = current.byPerson.get(person);
+      if (known) return known;
+      const portrait = portraits.current.get(person);
+      if (!portrait) return null;
+      const { pictures, complete } = current;
+      // While the pictures load, each photo has its place. A finished list leaves out the failed ones.
+      const usable = pictures.photos.map((_, i) => i).filter((i) => !complete || !pictures.failed.has(i));
+      const tiles = arrange(usable, pictures.colors, portrait, side);
+      current.byPerson.set(person, tiles);
+      return tiles;
+    },
+    [side]
+  );
+
+  /** True if nothing of the asked mosaic still loads. */
+  const isReady = useCallback(() => {
+    const { people: selected, photos: asked } = latest.current;
     const pictures = live.current;
-    const person = selected[now.face]?.id;
-    const target = person === undefined ? undefined : portraits.current.get(person);
-    if (!renderer.current || !pictures || !target) return;
+    return (
+      renderer.current !== null &&
+      pictures !== null &&
+      pictures.photos === asked &&
+      isComplete(pictures) &&
+      pictures.loaded.size > 0 &&
+      selected.every((p) => portraits.current.has(p.id))
+    );
+  }, []);
 
-    const was = applied.current;
-    const complete = isComplete(pictures);
-    const change: Transition = { kind: now.reduced ? 'fade' : 'morph', ms: MORPH_MS };
-    const jump: Transition = { kind: 'none', ms: 0 };
-    const skipped = was?.phase === 'intro' && now.phase === 'rest' && Date.now() - was.flewAt < INTRO_MS - SKIP_MARGIN_MS;
-    let transition: Transition | null = null;
-    if (now.phase === 'intro' && was?.phase !== 'intro') transition = { kind: 'intro', ms: INTRO_MS };
-    else if (!was) transition = jump;
-    else if (was.person !== person || was.pictures !== pictures) transition = now.phase === 'loading' ? jump : change;
-    else if (skipped || (was.phase === 'loading' && now.phase === 'rest')) transition = jump;
-    // Late photos join a flight that still runs. At rest they fade in, so the mosaic does not change at once.
-    else if (complete && !was.complete)
-      transition = now.phase === 'intro' ? { kind: 'keep', ms: 0 } : now.phase === 'loading' ? jump : { kind: 'fade', ms: MORPH_MS };
+  useImperativeHandle(
+    ref,
+    () => ({
+      frames(size) {
+        if (!isReady()) return null;
+        const selected = latest.current.people;
+        const own: Layouts = { pictures: live.current!, complete: true, byPerson: new Map() };
+        const layoutsOfAll = selected.map((p) => tilesOf(own, p.id)!);
+        const snapshot = renderer.current!.snapshot(size);
+        let drawnKey = '';
+        return {
+          canvas: snapshot.canvas,
+          // The timeline only: no bridge, no lens and full motion, also with reduced motion.
+          draw(t) {
+            const shot = shotOf(momentAt(t, selected.length));
+            const key = `${shot.from}|${shot.to}`;
+            if (key !== drawnKey) {
+              const from = shot.from === null ? null : layoutsOfAll[shot.from];
+              snapshot.setMove(buildMove(from, layoutsOfAll[shot.to], shot.kind, side), shot.kind);
+              drawnKey = key;
+            }
+            snapshot.draw(shot.progress);
+          },
+          destroy: () => snapshot.destroy(),
+        };
+      },
+    }),
+    [side, isReady, tilesOf]
+  );
 
-    applied.current = {
-      person,
-      pictures,
-      phase: now.phase,
-      complete: transition ? complete : (was?.complete ?? complete),
-      flewAt: transition?.kind === 'intro' ? Date.now() : (was?.flewAt ?? 0),
+  /** Draws the moment of the player. Returns without a drawing while something still loads. */
+  const draw = useCallback(
+    (time: number) => {
+      const { player: show, people: selected } = latest.current;
+      const ready = isReady();
+      if (ready !== reported.current) {
+        reported.current = ready;
+        latest.current.onComplete?.(ready);
+      }
+      const pictures = live.current;
+      const target = renderer.current;
+      if (!target || !pictures || selected.length === 0) return;
+      let state = show.get();
+      let moment = momentAt(state.t, state.faces);
+      const inRange = (face: number) => Math.min(face, selected.length - 1);
+
+      // A finished list gets new layouts, but never in the middle of a movement.
+      const complete = isComplete(pictures);
+      let current = layouts.current;
+      if (!current || current.pictures !== pictures || (current.complete !== complete && !(state.started && moment.kind === 'move')))
+        current = { pictures, complete, byPerson: new Map() };
+      layouts.current = current;
+
+      const tilesFor = (face: number) => tilesOf(current, selected[inRange(face)].id);
+
+      const was = drawn.current;
+      const cast = selected.map((p) => p.id).join(',');
+      const person = selected[inRange(faceOf(moment))].id;
+      const replaced = was !== null && (was.layouts.pictures !== pictures || was.cast !== cast);
+      const finished = was !== null && !replaced && was.layouts !== current;
+      const jumped = was !== null && state.reduced && was.person !== person;
+      const bridged = state.started && moment.kind !== 'intro' && (replaced || finished || jumped);
+      if (bridged) {
+        const face = inRange(faceOf(moment));
+        const to = tilesFor(face);
+        if (!to) return;
+        // A new list or new people: stay on the finished current face.
+        if (replaced) {
+          show.goTo(face, time);
+          state = show.get();
+          moment = momentAt(state.t, state.faces);
+        }
+        const kind: MoveKind = state.reduced || !replaced ? 'fade' : 'morph';
+        bridge.current = { data: buildMove(was!.tiles, to, kind, side), kind, start: time, t: state.t };
+        show.hold(MOVE_MS, time);
+        closeLens();
+        target.setMove(bridge.current.data, kind);
+        drawn.current = { key: 'bridge', layouts: current, cast, person, tiles: to };
+      }
+
+      const running = bridge.current;
+      if (running) {
+        const progress = (time - running.start) / MOVE_MS;
+        if (progress < 1 && running.t === state.t) return target.draw(Math.max(0, progress));
+        bridge.current = null;
+      }
+
+      // Before the flight, the finished face shows.
+      const face = inRange(faceOf(moment));
+      const shot = state.started ? shotOf(moment) : shotOf({ kind: 'hold', face });
+      const to = tilesFor(shot.to);
+      const from = shot.from === null ? null : tilesFor(shot.from);
+      if (!to || (shot.from !== null && !from)) return;
+      const key = `${cast}|${shot.from === null ? '' : inRange(shot.from)}|${inRange(shot.to)}|${shot.kind}`;
+      if (drawn.current?.key !== key || drawn.current.layouts !== current)
+        target.setMove(buildMove(from, to, shot.kind, side), shot.kind);
+      // The tiles of the face that the show names, for picks and for the next bridge.
+      const tiles = shot.from !== null && inRange(shot.from) === face ? from! : to;
+      drawn.current = { key, layouts: current, cast, person, tiles };
+      target.draw(shot.progress);
+      if (moment.kind !== 'hold') closeLens();
+
+      if (state.started) return;
+      waiting.current ??= {
+        since: time,
+        timer: window.setTimeout(() => request.current(), FLIGHT_WAIT_MS),
+      };
+      const share = pictures.loaded.size / pictures.photos.length;
+      const late = time - waiting.current.since >= FLIGHT_WAIT_MS || complete;
+      if (state.reduced || share >= FLIGHT_SHARE || (late && pictures.loaded.size > 0)) show.start(time);
+    },
+    [side, closeLens, isReady, tilesOf]
+  );
+
+  /** Asks for one frame. The loop goes on while the show or a bridge moves. */
+  const request = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    const loop = () => {
+      frame.current = 0;
+      const time = Date.now();
+      const show = latest.current.player;
+      show.tick(time);
+      draw(time);
+      if (show.running(time) || bridge.current) request.current();
     };
-    if (!transition) return;
-    // While the pictures load, each tile has a place for its photo. After that, only loaded photos fly.
-    const all = pictures.photos.map((_, i) => i).filter((i) => !pictures.failed.has(i));
-    const usable = now.phase === 'loading' || pictures.loaded.size === 0 ? all : all.filter((i) => pictures.loaded.has(i));
-    tiles.current = arrange(usable, pictures.colors, target, side);
-    renderer.current.setLayout(tiles.current, transition);
-    if (!was) {
-      // The first layout is on screen, so the flight may start.
-      latest.current.dispatch({ type: 'ready' });
-      latest.current.dispatch({ type: 'progress', share: pictures.loaded.size / pictures.photos.length, now: Date.now() });
-    } else if (now.phase === 'rest' && transition.ms > 0) {
-      // No lens and no picks while the tiles move.
-      latest.current.dispatch({ type: 'move', now: Date.now() });
-    }
-  }, [side]);
+    request.current = () => {
+      frame.current ||= requestAnimationFrame(loop);
+    };
+    request.current();
+    return () => {
+      cancelAnimationFrame(frame.current);
+      frame.current = 0;
+      window.clearTimeout(waiting.current?.timer);
+      waiting.current = null;
+      request.current = () => {};
+    };
+  }, [draw]);
+
+  // Never draw inside the listener: React can still hold the old people.
+  useEffect(() => player.subscribe(() => request.current()), [player]);
 
   const upload = useCallback(() => {
     const pictures = live.current;
@@ -139,13 +321,6 @@ export default function MosaicStage(props: {
       bitmap.close();
     }
     pictures.waiting.clear();
-  }, []);
-
-  const closeLens = useCallback(() => {
-    if (!lensOpen.current) return;
-    lensOpen.current = false;
-    renderer.current?.setLens(null, null);
-    if (!latest.current.locked) latest.current.dispatch({ type: 'busy', busy: false, now: Date.now() });
   }, []);
 
   // The canvas is new for each renderer, so a late renderer cannot touch the canvas of the next one.
@@ -159,7 +334,7 @@ export default function MosaicStage(props: {
 
     const measure = () => {
       const { width, height } = element.getBoundingClientRect();
-      board.current = boardFor(width, height, side);
+      board.current = boardFor(width, height);
       renderer.current?.resize(width, height, Math.min(window.devicePixelRatio || 1, 2), board.current);
     };
     measure();
@@ -172,10 +347,10 @@ export default function MosaicStage(props: {
       (created) => {
         if (closed) return created.destroy();
         renderer.current = created;
-        applied.current = null;
+        drawn.current = null;
         measure();
         upload();
-        sync();
+        request.current();
       },
       () => {
         if (!closed) fail('device');
@@ -189,7 +364,12 @@ export default function MosaicStage(props: {
       renderer.current = null;
       element.remove();
     };
-  }, [side, fail, upload, sync]);
+  }, [side, fail, upload]);
+
+  // A new list or new people can end the ready state without any other event.
+  useEffect(() => {
+    request.current();
+  }, [people, photos]);
 
   useEffect(() => {
     canvas.current?.setAttribute('aria-label', label);
@@ -203,7 +383,7 @@ export default function MosaicStage(props: {
         (colors) => {
           if (abort.signal.aborted) return;
           portraits.current.set(person.id, colors);
-          sync();
+          request.current();
         },
         () => {
           if (!abort.signal.aborted) fail('pictures');
@@ -211,9 +391,9 @@ export default function MosaicStage(props: {
       );
     }
     // The same face number can now mean another person.
-    sync();
+    request.current();
     return () => abort.abort();
-  }, [people, side, sync, fail]);
+  }, [people, side, fail]);
 
   useEffect(() => {
     const pictures: Pictures = {
@@ -234,15 +414,14 @@ export default function MosaicStage(props: {
     if (!live.current || live.current.loaded.size === 0) show();
     else next.current = pictures;
     if (photos.length === 0) fail('pictures');
-    sync();
+    request.current();
 
     const settled = () => {
       const ready = pictures.loaded.size / photos.length >= FLIGHT_SHARE || (isComplete(pictures) && pictures.loaded.size > 0);
       if (next.current === pictures && ready) show();
       if (live.current === pictures) {
         upload();
-        latest.current.dispatch({ type: 'progress', share: pictures.loaded.size / photos.length, now: Date.now() });
-        sync();
+        request.current();
       }
       if (isComplete(pictures) && pictures.loaded.size === 0) fail('pictures');
     };
@@ -266,27 +445,14 @@ export default function MosaicStage(props: {
       // The list on screen stays until a newer list replaces it. Its waiting pictures are not needed after close.
       drop(pictures);
     };
-  }, [photos, sync, upload, fail]);
-
-  // A new phase or face can ask for a new layout.
-  useEffect(() => {
-    sync();
-    if (show.phase !== 'rest') closeLens();
-  }, [show.phase, show.face, sync, closeLens]);
+  }, [photos, upload, fail]);
 
   useEffect(() => {
     if (!locked) return;
     closeLens();
-    latest.current.dispatch({ type: 'busy', busy: true, now: Date.now() });
-    return () => latest.current.dispatch({ type: 'busy', busy: false, now: Date.now() });
-  }, [locked, closeLens]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (!document.hidden) latest.current.dispatch({ type: 'tick', now: Date.now() });
-    }, TICK_MS);
-    return () => window.clearInterval(timer);
-  }, []);
+    player.setBusy(true, Date.now());
+    return () => player.setBusy(false, Date.now());
+  }, [locked, player, closeLens]);
 
   const place = (event: PointerEvent) => {
     const rect = canvas.current!.getBoundingClientRect();
@@ -301,11 +467,11 @@ export default function MosaicStage(props: {
     const { x, y: under } = place(event);
     const y = touch ? under - TOUCH_LIFT : under;
     const cell = cellAt(board.current, side, x, y);
-    if (show.phase !== 'rest' || locked || cell === null) return closeLens();
+    if (!stillFace() || locked || cell === null) return closeLens();
     renderer.current?.setLens({ x, y }, cell);
     if (lensOpen.current) return;
     lensOpen.current = true;
-    latest.current.dispatch({ type: 'busy', busy: true, now: Date.now() });
+    player.setBusy(true, Date.now());
   };
 
   const onPointerUp = (event: PointerEvent) => {
@@ -313,11 +479,13 @@ export default function MosaicStage(props: {
     press.current = null;
     if (event.pointerType === 'touch') closeLens();
     if (!down || down.moved || locked) return;
-    if (show.phase === 'intro') return latest.current.dispatch({ type: 'skip', now: Date.now() });
-    if (show.phase !== 'rest') return;
+    const now = player.get();
+    // A click during the intro shows the finished face.
+    if (now.started && momentAt(now.t, now.faces).kind === 'intro') return player.goTo(0, Date.now());
+    if (!stillFace()) return;
     const { x, y, rect } = place(event);
     const cell = cellAt(board.current, side, x, y);
-    const tile = tiles.current.find((t) => t.cell === cell);
+    const tile = drawn.current?.tiles.find((t) => t.cell === cell);
     const pictures = live.current;
     if (cell === null || !tile || !pictures?.loaded.has(tile.photo)) return;
     const size = board.current.size / side;

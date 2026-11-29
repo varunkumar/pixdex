@@ -17,7 +17,7 @@ const MAX_SWAP_REACH = 600;
 const PASSES = 2;
 
 export function gridFor(viewportWidth: number): number {
-  return viewportWidth < 700 ? 40 : 56;
+  return viewportWidth < 700 ? 64 : 100;
 }
 
 export function colorsFromPixels(rgba: Uint8ClampedArray): Rgb[] {
