@@ -10,7 +10,7 @@ The owner wants music on the mosaic, and wants to set how long each person shows
 
 ## Goals
 
-- A viewer picks one of three tracks, or none.
+- A viewer picks one of five tracks, or none.
 - A track covers a show with any number of people.
 - A slider sets the time for each person.
 - The downloaded video has the picked track.
@@ -29,7 +29,8 @@ The owner wants music on the mosaic, and wants to set how long each person shows
 | Free recorded tracks (CC0) | Richer. Licence checks, fixed beat. | Rejected |
 | Files from the owner | Exact taste. The owner must supply rights and files. | Rejected |
 
-The owner heard three samples and approved the sound.
+The owner heard three samples and approved the sound. The owner then asked for the two Indian tracks. The names are
+the builder's call.
 
 ## Tracks
 
@@ -38,6 +39,8 @@ The owner heard three samples and approved the sound.
 | Sunshine | Happy moments | Mallets, soft keys, easy beat |
 | Forever | People who passed away | Slow piano waltz, soft strings and bells, no drums |
 | Celebration | Parties | Fast beat, claps, bright melody |
+| Serenity | Calm, devotional or family moments | Bamboo flute over a drone (raga Bhupali) |
+| Festival | Indian festivals and weddings | Dhol and tabla groove with a plucked tune |
 
 - The intro has a short opening. Each face starts a new phrase. Four phrases repeat.
 - A phrase has a whole number of bars. The bar length changes a little to fit the time.
@@ -45,7 +48,7 @@ The owner heard three samples and approved the sound.
 
 ## Controls
 
-- A music button in the player bar: Off, Sunshine, Forever, Celebration. The first visit is Off.
+- A music button in the player bar: Off and the five tracks. The first visit is Off.
 - A time button: a slider "Seconds for each person", 3 to 15, default 5, step 1. One value for all people (builder's
   call). The 2 s movement and the 2.5 s intro do not change. A change keeps the current person.
 - The browser saves both values for each viewer and set of people (20 at most). A new set of people without saved

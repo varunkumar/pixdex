@@ -48,4 +48,18 @@ describe('mosaic score', () => {
     const drums = [0, 1, 2, 3].flatMap((i) => partNotes('forever', phrase(i, 7000))).filter((n) => ['kick', 'clap', 'hat'].includes(n.voice));
     expect(drums).toEqual([]);
   });
+
+  it('has a flute track and a track of Indian drums', () => {
+    expect(TRACKS.map((t) => t.name)).toEqual(['Sunshine', 'Forever', 'Celebration', 'Serenity', 'Festival']);
+    const voices = (id: 'serenity' | 'festival') =>
+      new Set([0, 1, 2, 3].flatMap((i) => partNotes(id, phrase(i, 7000))).map((n) => n.voice));
+    expect([...voices('serenity')].sort()).toEqual(['flute', 'manjira', 'pad', 'tanpura']);
+    for (const voice of ['dhol', 'tak', 'tabla', 'bayan'] as const) expect(voices('festival')).toContain(voice);
+  });
+
+  it('slides the flute into a near note', () => {
+    const flute = partNotes('serenity', phrase(0, 7000)).filter((n) => n.voice === 'flute');
+    expect(flute[0].from).toBeUndefined();
+    expect(flute[1].from).toBe(flute[0].midi);
+  });
 });

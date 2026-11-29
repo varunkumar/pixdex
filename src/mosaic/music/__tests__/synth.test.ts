@@ -13,7 +13,7 @@ describe('mosaic synth', () => {
       expect(loudest(sound.left)).toBeGreaterThan(0.2);
       expect(loudest(sound.left)).toBeLessThanOrEqual(1);
     }
-  });
+  }, 60_000);
 
   it('gives the same sound each time', () => {
     const part = { kind: 'intro' as const };

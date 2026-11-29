@@ -59,8 +59,9 @@ Many photos fly in and form the face of a person.
 - The bar at the bottom works like a video player. Play or pause the show, and drag the timeline to any moment.
 - Select the face in the bar to see the selected people. Select a person to show that face, or remove an added person.
 - Keys: left and right change the person, space plays or pauses, Escape closes.
-- Select the music icon to pick a track: Sunshine (happy), Forever (for people who passed away) or Celebration. Select
-  "Off" to stop it. The music follows play, pause and the timeline. After a reload, your first tap starts it.
+- Select the music icon to pick a track: Sunshine (happy), Forever (for people who passed away), Celebration,
+  Serenity (Indian flute) or Festival (Indian drums). Select "Off" to stop it. The music follows play, pause and the
+  timeline. After a reload, your first tap starts it.
 - Select the timer icon to set the seconds for each person, from 3 to 15. The value applies to every person.
 - The browser keeps the track and the time for each group of people.
 - Select the camera icon to save a picture of the moment that you see.
