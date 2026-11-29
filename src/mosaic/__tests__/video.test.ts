@@ -49,7 +49,7 @@ const source: FrameSource = {
   destroy: () => void destroyed++,
 };
 const make = (o: Partial<Parameters<typeof makeVideo>[0]> = {}) =>
-  makeVideo({ source, faces: 3, hold: 5000, choice, signal: new AbortController().signal, onProgress: () => {}, ...o });
+  makeVideo({ source, faces: 3, holds: 5000, choice, signal: new AbortController().signal, onProgress: () => {}, ...o });
 
 beforeEach(() => {
   library.log = [];
@@ -126,13 +126,13 @@ describe('mosaic video', () => {
   });
 
   it('takes the time for each person', async () => {
-    await make({ faces: 1, hold: 3000 });
+    await make({ faces: 1, holds: 3000 });
     expect(drawn).toHaveLength(330);
   });
 
   it('adds the whole sound in pieces of one second', async () => {
     const sound = async () => ({ left: new Float32Array(2.5 * 44100), right: new Float32Array(2.5 * 44100) });
-    const result = await make({ faces: 1, hold: 3000, sound });
+    const result = await make({ faces: 1, holds: 3000, sound });
     expect(result.silent).toBe(false);
     expect(library.log).toEqual(['track 60', 'audio track', 'start', 'finalize']);
     expect(library.audio).toEqual([44100, 44100, 22050]);
@@ -141,9 +141,14 @@ describe('mosaic video', () => {
   it('makes a silent video if the browser cannot encode AAC', async () => {
     library.canAudio.mockResolvedValue(false);
     const sound = vi.fn();
-    const result = await make({ faces: 1, hold: 3000, sound });
+    const result = await make({ faces: 1, holds: 3000, sound });
     expect(result.silent).toBe(true);
     expect(sound).not.toHaveBeenCalled();
     expect(library.log).not.toContain('audio track');
+  });
+
+  it('takes a different time for each person', async () => {
+    await make({ faces: 2, holds: [3000, 4000] });
+    expect(drawn).toHaveLength(690);
   });
 });

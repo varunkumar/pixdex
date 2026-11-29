@@ -1,6 +1,6 @@
 /** Plays the music of a show. The player owns the time: the audio follows it. */
 import type { Player } from '../player';
-import { duration, INTRO_MS, momentAt, slotMs } from '../timeline';
+import { duration, holdStart, INTRO_MS, momentAt, slotMs } from '../timeline';
 import { createComposer, type Composer } from './composer';
 import type { Part } from './score';
 import { PHRASES, SAMPLE_RATE, type TrackId } from './tracks';
@@ -8,8 +8,10 @@ import { PHRASES, SAMPLE_RATE, type TrackId } from './tracks';
 export const SYNC_MS = 50;
 /** The audio starts again if it is this far from the show. */
 const DRIFT_S = 0.2;
-/** A change of the time for each person must rest before new music is composed. */
+/** A change of a time must rest before new music is composed. */
 const SETTLE_MS = 300;
+/** The most parts that stay in memory: the intro, four phrases and one more. */
+const KEPT = 6;
 
 export interface Soundtrack {
   /** Call from a tap, so that the browser allows sound. */
@@ -38,7 +40,7 @@ export function createSoundtrack(
   let next: Playing | null = null;
   /** The part that played last, so that a pause does not start the phrases again. */
   let heard: { face: number; count: number } | null = null;
-  let hold = player.get().hold;
+  let holds = player.get().holds.join();
   let holdChanged = -Infinity;
   let faces = player.get().faces;
   const buffers = new Map<string, AudioBuffer | 'composing'>();
@@ -57,6 +59,11 @@ export function createSoundtrack(
     const key = `${id}|${JSON.stringify(part)}`;
     const known = buffers.get(key);
     if (known) return known === 'composing' ? null : known;
+    // Different times make many parts: the oldest ones go. A part that plays keeps its sound.
+    for (const old of buffers.keys()) {
+      if (buffers.size < KEPT) break;
+      buffers.delete(old);
+    }
     buffers.set(key, 'composing');
     composer ??= (o.composer ?? createComposer)();
     composer.part(id, part).then(
@@ -77,7 +84,7 @@ export function createSoundtrack(
   const partFor = (face: number, count: number): Part => {
     if (face < 0) return { kind: 'intro' };
     const state = player.get();
-    return { kind: 'phrase', index: count % PHRASES, ms: slotMs(state.faces, state.hold), last: state.faces === 1 };
+    return { kind: 'phrase', index: count % PHRASES, ms: slotMs(state.faces, state.holds, face), last: state.faces === 1 };
   };
 
   const begin = (face: number, count: number, start: number): Playing | null => {
@@ -95,20 +102,21 @@ export function createSoundtrack(
     if (!track || !context) return;
     const now = Date.now();
     const state = player.get();
-    if (state.hold !== hold || state.faces !== faces) {
-      if (state.hold !== hold) holdChanged = now;
-      hold = state.hold;
+    const times = state.holds.join();
+    if (times !== holds || state.faces !== faces) {
+      if (times !== holds) holdChanged = now;
+      holds = times;
       faces = state.faces;
       silence();
       buffers.clear();
     }
     // The end of a show with one face: the final chord rings out.
-    if (state.faces === 1 && state.t >= duration(1, state.hold)) return;
+    if (state.faces === 1 && state.t >= duration(1, state.holds)) return;
     if (!player.playing(now) || document.hidden || context.state !== 'running' || now - holdChanged < SETTLE_MS) return silence();
 
-    const moment = momentAt(state.t, state.faces, state.hold);
+    const moment = momentAt(state.t, state.faces, state.holds);
     const face = moment.kind === 'intro' ? -1 : moment.kind === 'hold' ? moment.face : moment.from;
-    const partStart = face < 0 ? 0 : INTRO_MS + face * slotMs(state.faces, state.hold);
+    const partStart = face < 0 ? 0 : holdStart(face, state.holds);
     const into = (state.t - partStart) / 1000;
     const fits = (p: Playing | null) => p !== null && p.face === face && Math.abs(context!.currentTime - p.start - into) < DRIFT_S;
 
@@ -126,7 +134,7 @@ export function createSoundtrack(
     if (!current) return;
     heard = { face: current.face, count: current.count };
     if (next || (state.faces === 1 && face >= 0)) return;
-    const length = (face < 0 ? INTRO_MS : slotMs(state.faces, state.hold)) / 1000;
+    const length = (face < 0 ? INTRO_MS : slotMs(state.faces, state.holds, face)) / 1000;
     const after = face < 0 ? 0 : (face + 1) % state.faces;
     next = begin(after, face < 0 ? 0 : current.count + 1, current.start + length);
   }
@@ -139,7 +147,7 @@ export function createSoundtrack(
   document.addEventListener('visibilitychange', sync);
   const unsubscribe = player.subscribe(() => {
     // Stop at once. A start waits for the timer, because React can still hold old values here.
-    if (current && !player.playing(Date.now()) && player.get().t < duration(player.get().faces, player.get().hold)) silence();
+    if (current && !player.playing(Date.now()) && player.get().t < duration(player.get().faces, player.get().holds)) silence();
   });
 
   return {

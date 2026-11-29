@@ -28,6 +28,10 @@ describe('mosaic synth', () => {
     expect(loudest(sound.left.subarray(8 * SAMPLE_RATE, 9 * SAMPLE_RATE))).toBeGreaterThan(0.05);
   });
 
+  it('fits the sound of a video to each time', () => {
+    expect(renderShow('sunshine', 2, [4000, 3000]).left).toHaveLength(11.5 * SAMPLE_RATE);
+  });
+
   it('never clips, also with the final chord', () => {
     for (const { id } of TRACKS)
       for (const hold of [3000, 7000]) {

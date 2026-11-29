@@ -1,13 +1,14 @@
+import type { Holds } from '../timeline';
 import type { Part } from './score';
 import type { Sound } from './synth';
 import type { TrackId } from './tracks';
 
-export type Job = { kind: 'part'; id: TrackId; part: Part } | { kind: 'show'; id: TrackId; faces: number; hold: number };
+export type Job = { kind: 'part'; id: TrackId; part: Part } | { kind: 'show'; id: TrackId; faces: number; holds: Holds };
 
 /** Composes sound off the main thread. */
 export interface Composer {
   part(id: TrackId, part: Part): Promise<Sound>;
-  show(id: TrackId, faces: number, hold: number): Promise<Sound>;
+  show(id: TrackId, faces: number, holds: Holds): Promise<Sound>;
   /** Ends the worker. Open requests never settle. */
   close(): void;
 }
@@ -31,7 +32,7 @@ export function createComposer(): Composer {
     });
   return {
     part: (id, part) => ask({ kind: 'part', id, part }),
-    show: (id, faces, hold) => ask({ kind: 'show', id, faces, hold }),
+    show: (id, faces, holds) => ask({ kind: 'show', id, faces, holds }),
     close: () => worker.terminate(),
   };
 }

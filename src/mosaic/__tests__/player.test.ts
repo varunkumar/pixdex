@@ -168,24 +168,24 @@ describe('mosaic player', () => {
 
   it('changes the time for each person and keeps the place', () => {
     const p = make({ t: holdStart(1) + 2500 });
-    p.setHold(10000, 0);
-    expect(p.get()).toMatchObject({ hold: 10000, t: holdStart(1, 10000) + 5000 });
+    p.setHolds([10000, 10000, 10000], 0);
+    expect(p.get()).toMatchObject({ holds: [10000, 10000, 10000], t: holdStart(1, 10000) + 5000 });
     p.seek(holdStart(2, 10000) + 11000, 0);
-    p.setHold(3000, 0);
+    p.setHolds([3000, 3000, 3000], 0);
     expect(p.get().t).toBe(holdStart(2, 3000) + 4000);
     p.seek(1000, 0);
-    p.setHold(8000, 0);
+    p.setHolds([8000, 8000, 8000], 0);
     expect(p.get().t).toBe(1000);
   });
 
   it('stays on a finished face when the time changes with reduced motion', () => {
     const p = make({ reduced: true, t: holdStart(2) });
-    p.setHold(9000, 0);
+    p.setHolds([9000, 9000, 9000], 0);
     expect(p.get().t).toBe(holdStart(2, 9000));
   });
 
   it('uses the time for each person from the start', () => {
-    const p = make({ hold: 4000, t: 999999 });
+    const p = make({ holds: 4000, t: 999999 });
     expect(p.get().t).toBe(duration(3, 4000) - 1);
     p.goTo(1, 0);
     expect(p.get().t).toBe(holdStart(1, 4000));
@@ -201,5 +201,19 @@ describe('mosaic player', () => {
     expect(p.playing(600)).toBe(true);
     p.toggle(600);
     expect(p.playing(700)).toBe(false);
+  });
+
+  it('keeps the place when only the time of an earlier person changes', () => {
+    const p = make({ t: holdStart(2) + 1000 });
+    p.setHolds([12000, 5000, 5000], 0);
+    expect(p.get().t).toBe(holdStart(2, [12000, 5000, 5000]) + 1000);
+  });
+
+  it('takes the times of the new people with a change of people', () => {
+    const p = make({ faces: 2, holds: [3000, 9000], t: holdStart(1, [3000, 9000]) + 100 });
+    p.setFaces(3, 1, 0, [3000, 9000, 4000]);
+    expect(p.get()).toMatchObject({ faces: 3, holds: [3000, 9000, 4000], t: 7600 });
+    p.setFaces(2, 0, 0, [9000, 4000]);
+    expect(p.get()).toMatchObject({ faces: 2, t: holdStart(0) });
   });
 });
