@@ -31,6 +31,9 @@ if (typeof window !== 'undefined') {
   // Mantine's Select scrolls the active option into view; jsdom has no scrollIntoView.
   Element.prototype.scrollIntoView = vi.fn();
 
+  // jsdom decodes no pictures: a load never ends unless a test says so.
+  HTMLImageElement.prototype.decode = () => new Promise<void>(() => {});
+
   // jsdom has no modal dialogs: keep the `open` attribute and the `close` event.
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '');

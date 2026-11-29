@@ -1,6 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { useLayoutEffect, useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../../test/renderWithProviders';
 import TileCard from '../TileCard';
 import type { Picked } from '../MosaicStage';
@@ -14,6 +14,36 @@ const show = (value: Picked | null = picked) => {
   return { ...view, onClose, onOpen };
 };
 const picture = () => document.querySelector('dialog img')!;
+
+/** The pictures that the card loads on its own. The test says when each one is decoded. */
+let loads: { current: () => string; url: string; ok: () => Promise<void>; fail: () => Promise<void> }[] = [];
+beforeEach(() => {
+  loads = [];
+  vi.stubGlobal(
+    'Image',
+    class {
+      private address = '';
+      private settle!: { ok: () => void; fail: () => void };
+      get src() {
+        return this.address;
+      }
+      set src(value: string) {
+        this.address = value;
+      }
+      decode() {
+        const done = new Promise<void>((ok, fail) => (this.settle = { ok, fail: () => fail(new Error('broken')) }));
+        loads.push({
+          url: this.address,
+          current: () => this.address,
+          ok: () => act(async () => this.settle.ok()),
+          fail: () => act(async () => this.settle.fail()),
+        });
+        return done;
+      }
+    }
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
 
 describe('TileCard', () => {
   it('shows nothing without a picked tile', () => {
@@ -61,6 +91,51 @@ describe('TileCard', () => {
     const dialog = document.querySelector('dialog')!;
     expect(dialog).not.toHaveAttribute('open');
     expect(dialog.querySelector('img')).toHaveAttribute('src', '/api/thumbnails/h1');
+  });
+
+  it('shows the thumbnail first, then the decoded original', async () => {
+    show();
+    expect(picture()).toHaveAttribute('src', '/api/thumbnails/h1');
+    expect(loads.map((l) => l.url)).toEqual(['/api/originals/p1']);
+    await loads[0].ok();
+    expect(picture()).toHaveAttribute('src', '/api/originals/p1');
+  });
+
+  it('loads no original without a picked tile', () => {
+    show(null);
+    expect(loads).toEqual([]);
+  });
+
+  it('keeps the thumbnail when the original fails, with no message', async () => {
+    show();
+    await loads[0].fail();
+    expect(picture()).toHaveAttribute('src', '/api/thumbnails/h1');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('stops the load on close', async () => {
+    const { rerender } = renderCard(picked);
+    rerender(null);
+    expect(loads[0].current()).toBe('');
+    await loads[0].ok();
+    expect(picture()).toHaveAttribute('src', '/api/thumbnails/h1');
+  });
+
+  it('never shows the original of an earlier card', async () => {
+    const { rerender } = renderCard(picked);
+    rerender(null);
+    rerender({ ...picked, photo: { id: 'p2', thumbnailUrl: '/thumbnails/h2' } });
+    await loads[0].ok();
+    expect(picture()).toHaveAttribute('src', '/api/thumbnails/h2');
+    await loads[1].ok();
+    expect(picture()).toHaveAttribute('src', '/api/originals/p2');
+  });
+
+  it('keeps the sharp picture on the way back to the tile', async () => {
+    const { rerender } = renderCard(picked);
+    await loads[0].ok();
+    rerender(null);
+    expect(picture()).toHaveAttribute('src', '/api/originals/p1');
   });
 });
 

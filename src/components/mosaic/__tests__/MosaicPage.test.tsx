@@ -3,9 +3,11 @@ import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { workerApiClient } from '../../../services/api/WorkerApiClient';
 import { readSaved, writeSaved } from '../../../mosaic/saved';
+import { faceOf, holdStart, momentAt } from '../../../mosaic/timeline';
 import { leaveAndGoBack, renderWithRouter } from '../../../test/renderWithProviders';
 import type { PersonSummary, SerializedFace } from '../../../types/api';
 import MosaicPage from '../MosaicPage';
+import type { FrameSource } from '../../../mosaic/capture';
 import type MosaicStage from '../MosaicStage';
 
 vi.mock('../../../services/api/WorkerApiClient', () => ({
@@ -17,14 +19,22 @@ vi.mock('../../../services/api/WorkerApiClient', () => ({
     thumbnailUrl: vi.fn((f: { thumbnailUrl: string }) => `/api${f.thumbnailUrl}`),
   },
 }));
-const support = vi.hoisted(() => ({ hasWebGpu: vi.fn() }));
+const support = vi.hoisted(() => ({ hasWebGpu: vi.fn(), videoChoice: vi.fn() }));
+const video = vi.hoisted(() => ({ makeVideo: vi.fn() }));
+vi.mock('../../../mosaic/video', () => video);
 vi.mock('../../../mosaic/support', () => support);
 
 type StageProps = Parameters<typeof MosaicStage>[0];
-const stage = vi.hoisted(() => ({ props: null as unknown, mounts: 0 }));
+const stage = vi.hoisted(() => ({ props: null as unknown, mounts: 0, frames: null as unknown }));
+const capture = vi.hoisted(() => ({ saveBlob: vi.fn(), takePicture: vi.fn() }));
+vi.mock('../../../mosaic/capture', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../mosaic/capture')>()),
+  ...capture,
+}));
 vi.mock('../MosaicStage', () => {
-  function FakeStage(props: unknown) {
+  function FakeStage(props: { ref?: { current: unknown } }) {
     stage.props = props;
+    if (props.ref) props.ref.current = { frames: stage.frames };
     useEffect(() => void stage.mounts++, []);
     return <div data-testid="stage" />;
   }
@@ -55,22 +65,31 @@ const routes = [
 ];
 const show = (address = '/people/a/mosaic') => renderWithRouter(routes, [address]);
 const ready = () => screen.findByTestId('stage');
-const rest = () =>
-  act(() => {
-    props().dispatch({ type: 'ready' });
-    props().dispatch({ type: 'progress', share: 1, now: Date.now() });
-  });
-const finishIntro = () => act(() => props().dispatch({ type: 'skip', now: Date.now() }));
+const start = () => act(() => props().player.start(Date.now()));
+const time = () => props().player.get().t;
+const face = () => faceOf(momentAt(time(), props().player.get().faces));
 const dialog = () => screen.getByRole('dialog', { name: 'Mosaic' });
 const key = (name: string) => act(() => void fireEvent.keyDown(dialog(), { key: name }));
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+/** Opens the people list of the player bar. The bar shows from the start of the flight. */
+async function people() {
+  if (!screen.queryByRole('slider')) await start();
+  fireEvent.click(screen.getByRole('button', { name: /^People: / }));
+  await screen.findByRole('button', { name: /^Show / }).catch(() => {});
+}
+async function jumpTo(name: string) {
+  await people();
+  fireEvent.click(await screen.findByRole('button', { name: `Show ${name}` }));
+}
 const pick = () => act(() => props().onPick({ photo: photos[0], x: 1, y: 2, size: 3 }));
 
 beforeEach(() => {
   vi.clearAllMocks();
   stage.props = null;
   stage.mounts = 0;
+  stage.frames = vi.fn(() => ({ destroy: vi.fn() }) as unknown as FrameSource);
   support.hasWebGpu.mockReturnValue(true);
+  support.videoChoice.mockResolvedValue({ size: 2160, bitrate: 1, codec: 'avc1' });
   vi.mocked(workerApiClient.getMe).mockResolvedValue({ email: VIEWER, admin: false });
   vi.mocked(workerApiClient.getPeople).mockResolvedValue(PEOPLE);
   vi.mocked(workerApiClient.getMosaicPhotos).mockResolvedValue(photos);
@@ -86,8 +105,10 @@ describe('MosaicPage', () => {
     expect(document.title).toContain('Mosaic of Asha');
     expect(props().label).toBe('Mosaic of Asha');
     expect(props().photos).toEqual(photos);
-    expect(screen.getByText('Asha · 2 photos')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+    await start();
+    expect(screen.getByRole('button', { name: 'People: Asha' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Replay' })).toBeNull();
   });
 
   it('cleans a hand-written list of people', async () => {
@@ -125,12 +146,13 @@ describe('MosaicPage', () => {
     click('Add person');
     const items = await screen.findAllByRole('menuitem');
     expect(items.map((i) => i.textContent)).toEqual(['Bina', 'Unnamed person', 'D', 'E']);
-    expect(screen.queryByRole('button', { name: 'Remove Asha' })).toBeNull();
     fireEvent.click(items[0]);
     await waitFor(() => expect(props().people.map((p) => p.id)).toEqual(['a', 'b']));
     expect(router.state.location.search).toBe('?with=b');
     expect(router.state.historyAction).toBe('REPLACE');
     expect(workerApiClient.getMosaicPhotos).toHaveBeenLastCalledWith(['a', 'b']);
+    await people();
+    expect(screen.queryByRole('button', { name: 'Remove Asha' })).toBeNull();
     click('Remove Bina');
     await waitFor(() => expect(props().people.map((p) => p.id)).toEqual(['a']));
     expect(router.state.location.search).toBe('');
@@ -139,8 +161,8 @@ describe('MosaicPage', () => {
   it('keeps the old picture while the new photos load, and keeps the current face', async () => {
     show('/people/a/mosaic?with=b');
     await ready();
-    click('Show Bina');
-    expect(props().show.face).toBe(1);
+    await jumpTo('Bina');
+    expect(face()).toBe(1);
     vi.mocked(workerApiClient.getMosaicPhotos).mockReturnValue(new Promise(() => {}));
     click('Add person');
     fireEvent.click((await screen.findAllByRole('menuitem'))[0]);
@@ -153,43 +175,44 @@ describe('MosaicPage', () => {
   it('goes to the first face when the current person is removed', async () => {
     show('/people/a/mosaic?with=b,d');
     await ready();
-    click('Show D');
+    await jumpTo('D');
+    await people();
     click('Remove D');
     await waitFor(() => expect(props().people).toHaveLength(2));
-    expect(props().show.face).toBe(0);
+    expect(face()).toBe(0);
   });
 
   it('keeps the same face when an earlier person is removed', async () => {
     show('/people/a/mosaic?with=b,d');
     await ready();
-    click('Show D');
+    await jumpTo('D');
+    await people();
     click('Remove Bina');
     await waitFor(() => expect(props().people).toHaveLength(2));
-    expect(props().people[props().show.face].id).toBe('d');
+    expect(props().people[face()].id).toBe('d');
   });
 
-  it('changes the face with the circles and the keys, and pauses', async () => {
+  it('changes the face with the list and the keys, and pauses', async () => {
     show('/people/a/mosaic?with=b');
     await ready();
-    click('Show Bina');
-    expect(screen.getByText('Bina · 2 photos')).toBeInTheDocument();
+    await jumpTo('Bina');
+    expect(screen.getByRole('button', { name: 'People: Bina' })).toBeInTheDocument();
     await key('ArrowRight');
-    expect(props().show.face).toBe(0);
+    expect(face()).toBe(0);
     await key('ArrowLeft');
-    expect(props().show.face).toBe(1);
+    expect(face()).toBe(1);
     await key(' ');
-    expect(props().show.paused).toBe(true);
+    expect(props().player.get().paused).toBe(true);
     click('Play');
-    expect(props().show.paused).toBe(false);
+    expect(props().player.get().paused).toBe(false);
   });
 
-  it('replays the intro', async () => {
-    show();
+  it('steps between people with the arrows on the timeline', async () => {
+    show('/people/a/mosaic?with=b');
     await ready();
-    await rest();
-    await finishIntro();
-    click('Replay');
-    expect(props().show.phase).toBe('intro');
+    await start();
+    await act(() => void fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' }));
+    expect(face()).toBe(1);
   });
 
   it('ignores the keys while the card is open, and Escape closes only the card', async () => {
@@ -199,7 +222,7 @@ describe('MosaicPage', () => {
     expect(props().locked).toBe(true);
     await key('ArrowRight');
     await key(' ');
-    expect(props().show).toMatchObject({ face: 0, paused: false });
+    expect([face(), props().player.get().paused]).toEqual([0, false]);
     fireEvent(screen.getByRole('dialog', { name: 'Photo preview' }), new Event('cancel', { cancelable: true }));
     expect(props().locked).toBe(false);
     expect(router.state.location.pathname).toBe('/people/a/mosaic');
@@ -218,13 +241,12 @@ describe('MosaicPage', () => {
     expect(await screen.findByText('person page')).toBeInTheDocument();
   });
 
-  it('opens a photo with its data ready, and comes back to the same face without intro or card', async () => {
+  it('opens a photo with its data ready, and comes back to the same time without card', async () => {
     vi.mocked(workerApiClient.getPhoto).mockResolvedValue({ id: 'p1' } as never);
     const { router } = show('/people/a/mosaic?with=b');
     await ready();
-    await rest();
-    await finishIntro();
-    click('Show Bina');
+    await start();
+    act(() => props().player.seek(holdStart(1) + 700, Date.now()));
     await pick();
     fireEvent.click(screen.getByRole('button', { name: 'Open photo' }));
     expect(await screen.findByText('photo page')).toBeInTheDocument();
@@ -232,18 +254,20 @@ describe('MosaicPage', () => {
     expect(router.state.location.state).toEqual({ mosaic: true });
     await act(() => router.navigate(-1));
     await ready();
-    expect(props().show).toMatchObject({ face: 1, skipIntro: true });
+    expect(time()).toBe(holdStart(1) + 700);
     expect(props().locked).toBe(false);
     expect(workerApiClient.getMosaicPhotos).toHaveBeenCalledTimes(1);
   });
 
-  it('remembers the pause', async () => {
+  it('restores the time and the pause after Back', async () => {
     const { router } = show('/people/a/mosaic?with=b');
     await ready();
+    await start();
+    act(() => props().player.seek(4000, Date.now()));
     click('Pause');
     await leaveAndGoBack(router);
     await ready();
-    expect(props().show.paused).toBe(true);
+    expect(props().player.get()).toMatchObject({ t: 4000, paused: true });
   });
 
   it('has no pause button with reduced motion', async () => {
@@ -251,7 +275,8 @@ describe('MosaicPage', () => {
     vi.mocked(window.matchMedia).mockImplementation((query) => ({ ...match(query), matches: query.includes('reduced-motion') }));
     show('/people/a/mosaic?with=b');
     await ready();
-    expect(props().show.reduced).toBe(true);
+    expect(props().player.get()).toMatchObject({ reduced: true, paused: true, t: holdStart(0) });
+    await start();
     expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Replay' })).toBeNull();
     vi.mocked(window.matchMedia).mockImplementation(match);
@@ -287,6 +312,202 @@ describe('MosaicPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
     expect(props().photos).toEqual([photos[1]]);
     expect(readSaved(VIEWER, ['a'])?.photos).toEqual([photos[1]]);
+  });
+
+  describe('picture', () => {
+    const complete = (value = true) => act(() => props().onComplete!(value));
+
+    it('shows the camera only when the photos are complete', async () => {
+      show();
+      await ready();
+      await start();
+      expect(screen.queryByRole('button', { name: 'Save picture' })).toBeNull();
+      await complete();
+      expect(screen.getByRole('button', { name: 'Save picture' })).toBeInTheDocument();
+      await complete(false);
+      expect(screen.queryByRole('button', { name: 'Save picture' })).toBeNull();
+    });
+
+    it('saves one picture of the moment at the playhead', async () => {
+      const blob = new Blob(['x']);
+      capture.takePicture.mockResolvedValue(blob);
+      show();
+      await ready();
+      await start();
+      await complete();
+      act(() => props().player.seek(4000, Date.now()));
+      await act(async () => click('Save picture'));
+      expect(stage.frames).toHaveBeenCalledExactlyOnceWith(4000);
+      expect(capture.takePicture).toHaveBeenCalledExactlyOnceWith(expect.anything(), 4000);
+      expect(capture.saveBlob).toHaveBeenCalledExactlyOnceWith(blob, expect.stringMatching(/^pixdex-mosaic-.+\.png$/));
+    });
+
+    it('says when the picture fails', async () => {
+      capture.takePicture.mockRejectedValue(new Error('no memory'));
+      show();
+      await ready();
+      await start();
+      await complete();
+      await act(async () => click('Save picture'));
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not save the picture.');
+      expect(capture.saveBlob).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('video', () => {
+    type Job = Parameters<typeof import('../../../mosaic/video').makeVideo>[0];
+    let job: Job;
+    let finish: { ok: (blob: Blob) => void; fail: (error: Error) => void };
+    beforeEach(() => {
+      video.makeVideo.mockImplementation((asked: Job) => {
+        job = asked;
+        return new Promise<Blob>((ok, fail) => (finish = { ok, fail }));
+      });
+    });
+    async function ready_(address = '/people/a/mosaic?with=b') {
+      const view = show(address);
+      await ready();
+      await start();
+      await act(async () => props().onComplete!(true));
+      return view;
+    }
+    async function download() {
+      fireEvent.click(await screen.findByRole('button', { name: 'Download video' }));
+      await waitFor(() => expect(video.makeVideo).toHaveBeenCalled());
+    }
+
+    it('has no button when the browser cannot encode the video', async () => {
+      support.videoChoice.mockResolvedValue(null);
+      await ready_();
+      expect(screen.getByRole('button', { name: 'Save picture' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Download video' })).toBeNull();
+    });
+
+    it('shows the progress and saves one file, while the show can play', async () => {
+      await ready_();
+      await download();
+      expect(stage.frames).toHaveBeenCalledExactlyOnceWith(2160);
+      expect(job).toMatchObject({ faces: 2, choice: { size: 2160 } });
+      act(() => job.onProgress(0.42));
+      expect(screen.getByRole('button', { name: 'Cancel video (42%)' })).toBeInTheDocument();
+      expect(props().player.get().paused).toBe(false);
+      const blob = new Blob(['x']);
+      await act(async () => finish.ok(blob));
+      expect(capture.saveBlob).toHaveBeenCalledExactlyOnceWith(blob, expect.stringMatching(/^pixdex-mosaic-.+\.mp4$/));
+      expect(screen.getByRole('button', { name: 'Download video' })).toBeInTheDocument();
+    });
+
+    it('cancels on a second click, with no file and no message', async () => {
+      await ready_();
+      await download();
+      click('Cancel video (0%)');
+      expect(job.signal.aborted).toBe(true);
+      expect(screen.getByRole('button', { name: 'Download video' })).toBeInTheDocument();
+      await act(async () => finish.ok(new Blob(['late'])));
+      expect(capture.saveBlob).not.toHaveBeenCalled();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('cancels when a person is removed', async () => {
+      await ready_();
+      await download();
+      await people();
+      click('Remove Bina');
+      await waitFor(() => expect(job.signal.aborted).toBe(true));
+      await act(async () => finish.fail(new DOMException('stop', 'AbortError')));
+      expect(capture.saveBlob).not.toHaveBeenCalled();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('cancels on Regenerate, also when that fails', async () => {
+      writeSaved(VIEWER, ['a'], [photos[1]], 0);
+      vi.mocked(workerApiClient.getMosaicPhotos).mockRejectedValue(new Error('down'));
+      await ready_('/people/a/mosaic');
+      await download();
+      click('Regenerate');
+      expect(job.signal.aborted).toBe(true);
+    });
+
+    it('cancels when the page closes', async () => {
+      await ready_();
+      await download();
+      click('Close mosaic');
+      await screen.findByText('person page');
+      expect(job.signal.aborted).toBe(true);
+    });
+
+    it('says when the video fails, and the show goes on', async () => {
+      await ready_();
+      await download();
+      await act(async () => finish.fail(new Error('encoder')));
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not make the video.');
+      expect(screen.getByRole('button', { name: 'Download video' })).toBeInTheDocument();
+      expect(screen.getByTestId('stage')).toBeInTheDocument();
+    });
+  });
+
+  describe('saved mosaics', () => {
+    const list = async () => {
+      click('Saved mosaics');
+      await screen.findAllByRole('button', { name: /^Open mosaic of / });
+    };
+
+    it('has no button without another group that the viewer can see', async () => {
+      writeSaved(VIEWER, ['a', 'ghost'], photos, 1);
+      writeSaved(VIEWER, ['a', 'x'], photos, 2);
+      writeSaved('other@example.com', ['b'], photos, 3);
+      show();
+      await ready();
+      expect(screen.queryByRole('button', { name: 'Saved mosaics' })).toBeNull();
+    });
+
+    it('opens a saved group with no request, from the start', async () => {
+      writeSaved(VIEWER, ['b', 'd'], [photos[1]], 1);
+      writeSaved(VIEWER, ['a'], [photos[0]], 2);
+      const { router } = show();
+      await ready();
+      await start();
+      act(() => props().player.seek(4000, Date.now()));
+      click('Pause');
+      await list();
+      expect(screen.queryByRole('button', { name: 'Open mosaic of Asha' })).toBeNull();
+      click('Open mosaic of Bina, D');
+      await waitFor(() => expect(props().people.map((p) => p.id)).toEqual(['b', 'd']));
+      expect(router.state.location.pathname).toBe('/people/b/mosaic');
+      expect(router.state.location.search).toBe('?with=d');
+      expect(router.state.historyAction).toBe('REPLACE');
+      expect(router.state.location.state).toBeNull();
+      expect(props().photos).toEqual([photos[1]]);
+      expect(time()).toBe(0);
+      expect(workerApiClient.getMosaicPhotos).not.toHaveBeenCalled();
+    });
+
+    it('puts the page person first when the same people open under another person', async () => {
+      writeSaved(VIEWER, ['b', 'a'], photos, 1);
+      writeSaved(VIEWER, ['d'], photos, 2);
+      show('/people/a/mosaic?with=b');
+      await ready();
+      await list();
+      click('Open mosaic of D');
+      await waitFor(() => expect(props().people.map((p) => p.id)).toEqual(['d']));
+      await list();
+      // The browser cache holds this set from the page of Asha. The saved group has Bina first.
+      click('Open mosaic of Bina, Asha');
+      await waitFor(() => expect(props().people.map((p) => p.id)).toEqual(['b', 'a']));
+    });
+
+    it('deletes a saved group', async () => {
+      writeSaved(VIEWER, ['b'], photos, 1);
+      writeSaved(VIEWER, ['d'], photos, 2);
+      show();
+      await ready();
+      await list();
+      click('Delete mosaic of Bina');
+      expect(screen.queryByRole('button', { name: 'Open mosaic of Bina' })).toBeNull();
+      expect(readSaved(VIEWER, ['b'])).toBeNull();
+      click('Delete mosaic of D');
+      expect(screen.queryByRole('button', { name: 'Saved mosaics' })).toBeNull();
+    });
   });
 
   it('says when the browser has no WebGPU', async () => {

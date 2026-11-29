@@ -1,5 +1,3 @@
-import { LENS_CELLS } from './board';
-
 /** Pictures on each side of the square atlas. */
 export const ATLAS_SIDE = 20;
 /** Floats for each tile: from and to cell (4), from tint (3), to tint (3), from and to photo (2), delay and curve (2). */
@@ -7,8 +5,10 @@ export const TILE_FLOATS = 14;
 /** Floats of the uniform block, in the order of `Uniforms`. */
 export const UNIFORM_FLOATS = 16;
 /** The share of a transition that the delays use. */
-export const SPREAD = 0.5;
+export const SPREAD = 0.35;
 export const KIND = { intro: 0, morph: 1, fade: 2 } as const;
+/** The share of a cell that stays empty, so every output size looks the same. */
+const GAP = 0.06;
 
 /**
  * One quad for each tile. The vertex stage computes the motion from the time, so the CPU does no work in a frame.
@@ -26,9 +26,9 @@ struct Uniforms {
   lensAmount: f32,
   focus: f32,
   tintAmount: f32,
+  lensCells: f32,
+  focusScale: f32,
   pad0: f32,
-  pad1: f32,
-  pad2: f32,
 }
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -55,10 +55,9 @@ struct Varyings {
 
 const PI = 3.14159265;
 
+// No jerk at the start or the end.
 fn ease(p: f32) -> f32 {
-  if (p < 0.5) { return 4.0 * p * p * p; }
-  let q = 2.0 - 2.0 * p;
-  return 1.0 - q * q * q / 2.0;
+  return p * p * p * (p * (p * 6.0 - 15.0) + 10.0);
 }
 
 @vertex
@@ -77,24 +76,24 @@ fn vertex(tile: Tile, @builtin(vertex_index) index: u32) -> Varyings {
     if (u.kind == ${KIND.intro}.0) {
       scale = 1.0 + (1.0 - moved) * 2.5;
     } else if (any(way != vec2f(0.0))) {
-      scale = 1.0 + 0.6 * sin(PI * moved);
+      scale = 1.0 + 0.35 * sin(PI * moved);
     }
   }
 
   let cellPx = u.boardSize / u.side;
   var centre = u.origin + (cell + 0.5) * cellPx;
-  var near = u.lensAmount * max(0.0, 1.0 - distance(centre, u.lens) / (${LENS_CELLS}.0 * cellPx));
+  var near = u.lensAmount * max(0.0, 1.0 - distance(centre, u.lens) / (u.lensCells * cellPx));
   scale *= 1.0 + 2.2 * near * near;
   // The lens pushes the tiles apart, so the neighbours show around the focus tile.
   centre += (centre - u.lens) * near * 1.1;
   var focused = 0.0;
   if (u.lensAmount > 0.0 && end.y * u.side + end.x == u.focus) {
     focused = u.lensAmount;
-    scale = mix(scale, 6.0, u.lensAmount);
+    scale = mix(scale, u.focusScale, u.lensAmount);
     centre = u.origin + (cell + 0.5) * cellPx;
     near = max(near, u.lensAmount);
   }
-  let size = max(cellPx * scale - 0.6, 0.5);
+  let size = max(cellPx * scale * ${1 - GAP}, 0.5);
   let point = centre + (corner - 0.5) * size;
 
   var out: Varyings;
