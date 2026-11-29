@@ -11,4 +11,5 @@ export interface Env {
   MOSAIC_LIMITER?: RateLimit;
   GALAXY_LIMITER?: RateLimit;
   TOGETHER_LIMITER?: RateLimit;
+  SLIDESHOW_LIMITER?: RateLimit;
 }
