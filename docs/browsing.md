@@ -104,6 +104,23 @@ The galaxy shows how your people connect through shared photos. The browser must
 - A link becomes dimmer after 3 years with no shared photo. A person with no shared photos floats alone.
 - The galaxy updates once a day. It shows only what you can see.
 - A link shows who appears together. It does not show why.
+
+## Leave warning for videos
+
+PixdeX asks before you lose a video of the Mosaic or the People Galaxy. A video is unsaved while PixdeX makes it. It
+stays unsaved until you download it or share it. A computer downloads it at once.
+
+- Close, Escape, Back and links ask "Leave and lose the video?". Select "Stay" to continue.
+- "Close message" and a second video also ask, if the first video is unsaved.
+- Reload and tab close show the warning of the browser, on a computer.
+- A change of people, photos, music or time stops a video with no question.
+
+An iPhone cannot warn you in these cases:
+
+- You close the tab or the app, reload, or pull to refresh.
+- You switch to another app or lock the screen. The iPhone can pause or end the page.
+- You go back to a page outside PixdeX.
+
 ## Photo grids
 
 - Each photo keeps its shape. Columns have different widths, so that they end on
