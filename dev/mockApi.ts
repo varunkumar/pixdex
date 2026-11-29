@@ -8,7 +8,9 @@
  * D1 or R2. All names are fictional dummies and thumbnails are generated SVG landscapes (no real photos or people).
  * This file lives outside `src/` and is never imported by app code, so `npm run build` never contains it.
  */
+import { readdirSync, readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { join } from 'node:path';
 import type { Plugin } from 'vite';
 import type {
   AccessRequest,
@@ -637,6 +639,23 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
     const pendingCount = REQUESTS.filter((r) => r.status === 'pending').length;
     const requests = REQUESTS.filter((r) => !wanted || r.status === wanted).sort((a, b) => b.id - a.id);
     return sendJson(res, 200, { requests, pendingCount, queueFull: pendingCount >= 3 });
+  }
+  // A large album for the slideshow, also for a small mock album: 3,000 photos, with the pool that the Worker gives.
+  if (path === '/albums/slideshow')
+    return sendJson(res, 200, {
+      total: 3000,
+      photos: Array.from({ length: 891 }, (_, i) => ({
+        id: `slide-${i}`, hash: `slide-${i}`, bucket: Math.floor(i / 9), rank: ((i * 5) % 9) + 1,
+      })),
+    });
+  // `PIXDEX_MOCK_THUMBS=<folder of .jpg files>` gives the slideshow pictures of a real size and format.
+  const folder = process.env.PIXDEX_MOCK_THUMBS;
+  const slide = folder ? /^\/thumbnails\/slide-(\d+)$/.exec(path) : null;
+  if (slide) {
+    const files = readdirSync(folder!).filter((f) => f.endsWith('.jpg')).sort();
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.end(readFileSync(join(folder!, files[Number(slide[1]) % files.length])));
+    return true;
   }
   if (path === '/people/galaxy') return sendJson(res, 200, galaxy());
   if (path === '/people/together')

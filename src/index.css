@@ -880,3 +880,11 @@ body {
   margin: 0;
   font-size: 1.1rem;
 }
+
+/* The slideshow bar has more icons than the others: they sit closer on a phone. */
+@media (max-width: 575px) {
+  .pdx-mosaic-bar.pdx-slideshow-bar {
+    gap: 4px 0;
+    padding-inline: 8px;
+  }
+}

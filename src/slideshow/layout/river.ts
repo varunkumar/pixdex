@@ -15,7 +15,9 @@ export function river(m: Moment): { layers: Layer[]; scroll: [number, number] } 
   const along = m.upright ? m.height : m.width;
   const across = m.upright ? m.width : m.height;
   // One screen of the ribbon for each scene. The camera rests where the last photos are still near the middle.
-  const s = m.motion ? Math.min(m.s, m.scenes - 0.26) : Math.floor(m.s) + (m.s % 1 >= 0.5 ? 0.75 : 0.25);
+  // Without motion it shows one screen of a scene, or one half of it on an upright screen.
+  const rest = m.upright ? (m.s % 1 >= 0.5 ? 0.75 : 0.25) : 0.5;
+  const s = m.motion ? Math.min(m.s, m.scenes - 0.26) : Math.floor(m.s) + rest;
   const camera = (s - 0.5) * along;
   const point = (a: number, c: number) => (m.upright ? { x: c, y: a } : { x: a, y: c });
 
