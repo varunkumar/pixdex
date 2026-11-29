@@ -50,7 +50,7 @@ the years.
 | Reduced motion | A still galaxy, without play |
 | Controls | Icons, not text buttons |
 | Colours | The existing colour patterns of PixdeX |
-| Cards | The galaxy video starts and ends with a PixdeX card of 1.5 s |
+| Cards | The galaxy video starts and ends with a PixdeX card of 1.5 s. The Mosaic video gets the end card. No card on screen. |
 
 ## Approaches (data)
 
