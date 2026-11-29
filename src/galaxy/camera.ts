@@ -23,7 +23,7 @@ export function project(point: Point, camera: Camera, width: number, height: num
   const away = -x * sy + z * cy;
   const down = y * cp - away * sp;
   const depth = y * sp + away * cp;
-  const unit = Math.min(width * 0.47, height * 0.36) * camera.zoom;
+  const unit = Math.min(width * 0.495, height * 0.37) * camera.zoom;
   const scale = (EYE / Math.max(0.6, EYE + depth)) * unit;
   return { x: width / 2 + across * scale, y: height * MIDDLE_Y + down * scale, scale, depth };
 }
