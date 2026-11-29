@@ -3,6 +3,7 @@
 Agent notes. Read this file before you change this area. Update it with each change.
 The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the repository root.
 
+- The slideshow icon of the album header row opens the album slideshow: read [slideshow](slideshow.md).
 - Album hero cover (`src/components/AlbumHero.tsx`, `HeroFraming.tsx`, `src/services/heroImage.ts`, `heroStore.ts`, `framing.ts`,
   styles `pdx-hero*` in `src/index.css`): when the album summary has a `coverThumbnailUrl`, the album page shows a banner under
   "All albums" on every tab (340px tall, 220px below 576px, radius 8px, cover cropped, name in the heading font and the album's

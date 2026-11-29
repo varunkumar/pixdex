@@ -4,6 +4,7 @@ import { createComposer, type SpanComposer } from '../../mosaic/music/composer';
 import type { Sound } from '../../mosaic/music/synth';
 import { videoChoice, type VideoChoice } from '../../mosaic/support';
 import { removeVideoFiles } from '../../mosaic/videoStore';
+import { keepAwake } from '../../mosaic/wakeLock';
 import { useLeaveGuard } from './useLeaveGuard';
 import type { VideoJob } from './VideoProgress';
 
@@ -22,8 +23,12 @@ const videoFile = (file: { blob: Blob; name: string }) => new File([file.blob], 
  * lost, with `guard`: the show must render a `LeaveDialog`. The Mosaic and the People Galaxy use it.
  */
 export function useShowExport(o: {
-  /** The show at any time, drawn at a square size. Null while it is not ready. */
-  frames: (size: number, forVideo: boolean) => FrameSource | null;
+  /** The show at any time, drawn at a size. Null while it is not ready. */
+  frames: (size: { width: number; height: number }, forVideo: boolean) => FrameSource | null;
+  /** The video sizes of this show, largest first. Give the same list on each render. Square without it. */
+  choices?: readonly VideoChoice[];
+  /** The size of a saved picture. Square without it. */
+  picture?: { width: number; height: number };
   /** The time of the show now, for a picture. */
   time: () => number;
   /** The faces and times of the video, as the timeline counts them. */
@@ -43,7 +48,7 @@ export function useShowExport(o: {
     setFailed(null);
     setSaving(true);
     try {
-      const source = o.frames(PICTURE_PX, false);
+      const source = o.frames(o.picture ?? { width: PICTURE_PX, height: PICTURE_PX }, false);
       if (source) saveBlob(await takePicture(source, t), fileName('png', new Date(), o.prefix));
     } catch {
       setFailed('Could not save the picture.');
@@ -55,15 +60,16 @@ export function useShowExport(o: {
   // A saved video of an earlier visit can still be in browser storage.
   useEffect(() => void removeVideoFiles(), []);
   const [choice, setChoice] = useState<VideoChoice | null>(null);
+  const { choices } = o;
   useEffect(() => {
     let closed = false;
-    void videoChoice().then((found) => {
+    void videoChoice(choices).then((found) => {
       if (!closed) setChoice(found);
     });
     return () => {
       closed = true;
     };
-  }, []);
+  }, [choices]);
   /** The video that is made now, or the one that was just saved. */
   const [video, setVideo] = useState<VideoJob | null>(null);
   const making = video !== null && video.stage !== 'saved';
@@ -98,11 +104,12 @@ export function useShowExport(o: {
     /** When the first frame was ready, and its share. */
     let first: { at: number; share: number } | null = null;
     let made: VideoJob['file'];
+    const release = keepAwake();
     try {
       // The video library loads only now.
       const { makeVideo } = await import('../../mosaic/video');
       abort.signal.throwIfAborted();
-      const source = o.frames(chosen.size, true);
+      const source = o.frames({ width: chosen.width, height: chosen.height }, true);
       if (!source) return;
       const { faces, holds } = o.video();
       const { sound } = o;
@@ -142,6 +149,7 @@ export function useShowExport(o: {
     } catch {
       if (!abort.signal.aborted) setFailed('Could not make the video.');
     } finally {
+      release();
       if (job.current === abort) {
         job.current = null;
         setVideo(made ? { stage: 'saved', percent: 100, left: null, file: made } : null);

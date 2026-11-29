@@ -52,7 +52,7 @@ vi.mock('mediabunny', () => ({
 
 vi.mock('../videoStore', () => ({ openVideoStore: library.openStore }));
 
-const choice = { size: 2160, bitrate: 24_000_000, codec: 'avc1.640034' };
+const choice = { width: 2160, height: 2160, bitrate: 24_000_000, codec: 'avc1.640034' };
 let drawn: number[];
 let destroyed: number;
 const source: FrameSource = {
@@ -111,6 +111,21 @@ describe('mosaic video', () => {
     expect(drawn[1289]).toBeLessThan(21500);
     expect(library.add.mock.calls[600]).toEqual([10, 1 / 60]);
     expect(shares[shares.length - 1]).toBe(1);
+  });
+
+  it('prepares each frame before it draws it', async () => {
+    const log: string[] = [];
+    await make({
+      source: {
+        canvas: {} as OffscreenCanvas,
+        prepare: async (t) => void log.push(`p${Math.round(t)}`),
+        draw: (t) => void log.push(`d${Math.round(t)}`),
+        destroy: () => {},
+      },
+      faces: 1,
+      holds: 0,
+    });
+    expect(log.slice(0, 4)).toEqual(['p0', 'd0', 'p17', 'd17']);
   });
 
   it('waits for the encoder before the next frame', async () => {

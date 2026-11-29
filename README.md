@@ -27,6 +27,7 @@ files stay on your disk or in Google Drive.
 - **Review:** Give 1 to 5 stars. Correct the title, species and tags.
 - **People:** Name face groups. PixdeX then finds more photos of each person.
 - **Mosaic:** Watch photos form the face of a person, and move from face to face.
+- **Slideshow:** Watch an album as a moving collage, with music, and save it as a video.
 - **Sharing:** Give other people read access to an album.
 - **Details:** See camera data and GPS, and open the original file.
 

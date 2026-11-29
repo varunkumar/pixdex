@@ -42,6 +42,11 @@ const router = createBrowserRouter([
       { path: '/', element: <Dashboard /> },
       { path: '/albums', element: <Albums /> },
       { path: '/albums/:name', element: <AlbumPhotos /> },
+      // Its own chunk: only a viewer who opens a slideshow loads its renderer.
+      {
+        path: '/albums/:name/slideshow',
+        lazy: async () => ({ Component: (await import('./components/slideshow/SlideshowPage')).default }),
+      },
       { path: '/timeline', element: <Timeline /> },
       { path: '/search', element: <Search /> },
       { path: '/photos/:id', element: <PhotoDetail /> },
