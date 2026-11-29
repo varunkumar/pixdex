@@ -40,3 +40,10 @@ simple = { limit = 5, period = 60 }
 name = "TOGETHER_LIMITER"
 namespace_id = "7410064"
 simple = { limit = 30, period = 60 }
+
+# Album slideshow pool: 20 requests per 60 s per viewer (key = viewer email). It reads every photo of one album.
+# namespace_id: change it only if the account already has a rate limiter with that id.
+[[ratelimits]]
+name = "SLIDESHOW_LIMITER"
+namespace_id = "7410065"
+simple = { limit = 20, period = 60 }
