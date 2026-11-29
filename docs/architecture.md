@@ -434,7 +434,8 @@ rejection. Both are for the person's owner. No migration and no new index (see `
 `GET /people/mosaic?ids=` returns up to 400 photos (id and thumbnail address) of 1 to 4 people, from visible albums
 and faces that are not ignored. One read-only statement. `MOSAIC_LIMITER` limits each viewer to 5 requests in 60 s.
 The browser saves the answer until the viewer regenerates it, and draws the show with WebGPU. It also makes the
-picture and the video (WebCodecs and `mediabunny`): nothing is uploaded. An opened preview card loads one original
+picture and the video (WebCodecs and `mediabunny`): nothing is uploaded. A Web Worker composes the music tracks in
+the browser, so there are no audio files. An opened preview card loads one original
 through `originals/:id`. Details and costs: [mosaic notes](agents/mosaic.md).
 
 ### Ignored faces

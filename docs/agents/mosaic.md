@@ -4,8 +4,9 @@ Agent notes. Read this file before you change this area. Update it with each cha
 The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the repository root.
 Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-living-mosaic-design.md), then
 [`2026-11-29-mosaic-player-design.md`](../superpowers/specs/2026-11-29-mosaic-player-design.md), then
-[`2026-11-29-mosaic-morph-design.md`](../superpowers/specs/2026-11-29-mosaic-morph-design.md). Each one replaces parts
-of the one before it.
+[`2026-11-29-mosaic-morph-design.md`](../superpowers/specs/2026-11-29-mosaic-morph-design.md), then
+[`2026-11-29-mosaic-music-design.md`](../superpowers/specs/2026-11-29-mosaic-music-design.md). Each one replaces parts
+of the ones before it.
 
 ## Parts
 
@@ -18,12 +19,17 @@ of the one before it.
 | `src/mosaic/frames.ts` | The tile buffer of one movement. No random values and no window size |
 | `src/mosaic/board.ts` | Board rectangle, pointer to cell, shared constants |
 | `src/mosaic/saved.ts` | Saved photo lists in `localStorage` (`pixdex.mosaic`) |
+| `src/mosaic/settings.ts` | Track and time for each person in `localStorage` (`pixdex.mosaic.show`), 20 sets |
+| `src/mosaic/music/tracks.ts` | Track ids and names. The only music file that the page needs before a pick |
+| `src/mosaic/music/score.ts`, `synth.ts` | Notes of each part, and samples from notes. Pure. `synth.ts` runs only in the worker |
+| `src/mosaic/music/composer.ts`, `worker.ts` | The Web Worker that composes the sound |
+| `src/mosaic/music/soundtrack.ts` | Playback with Web Audio. The player owns the time |
 | `src/mosaic/pictures.ts` | Thumbnail and portrait loading, 12 at a time |
 | `src/mosaic/renderer.ts`, `shader.ts` | WebGPU drawing: one instanced quad per tile, 20 by 20 picture atlas with 4 mip levels. `snapshot` draws outside the page |
 | `src/mosaic/capture.ts` | Frame source, file names, file save and the PNG picture (4000 px) |
 | `src/mosaic/video.ts` | MP4 with WebCodecs and `mediabunny`, loaded with `import()` on download |
 | `src/mosaic/support.ts` | `hasWebGpu` and `videoChoice`. Keep it apart, so the person page does not load the renderer |
-| `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `PlayerBar`, `SavedList`, `TileCard`, `MosaicControls` |
+| `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `PlayerBar`, `ShowControls`, `SavedList`, `TileCard`, `MosaicControls` |
 
 ## Behaviour
 
@@ -31,8 +37,22 @@ of the one before it.
 - Route: `/people/:id/mosaic?with=<id>,<id>`. The page keeps at most 3 visible others from `with`.
 - The stage turns the player time into one movement and a progress. It sends a movement to the renderer only when it
   changes. The screen, a picture and a video must use this same path.
-- Times: intro 2.5 s, each face 5 s, movement 2 s. With 2 or more people the show loops to the end of the intro.
-  With 1 person it stops at the end, and play starts it again.
+- Times: intro 2.5 s, movement 2 s, and each face 3 to 15 s (default 5). The times are `holds` in the player state,
+  one for each face. Give them to each `timeline.ts` function: without them it uses 5 s. With 2 or more people the show loops to the end
+  of the intro. With 1 person it stops at the end, and play starts it again.
+- Time sliders: one for each selected person. The settings keep them by person id, and `holdsFor` in `MosaicPage`
+  puts them in face order. `player.setHolds` keeps the face and its share. Give new people and their times to the
+  player in one call (`setFaces`).
+- Music: Off (first visit), Sunshine, Forever (for people who passed away), Celebration, Serenity (Indian flute),
+  Festival (Indian drums). The owner approved the first three by ear. Ask the owner to listen before you change a
+  sound. The Indian tracks have one chord (D), so their harmony does not change.
+- A part is the intro or one face with its movement. Four phrases repeat, and the count goes on when the show loops.
+  A part has a whole number of bars. With 1 person, and at the end of a video, the last bar is a final chord.
+- The soundtrack follows `player.playing`. It is silent in pause, lens, card, drag, bridge wait and a hidden tab. It
+  starts a part again if audio and show differ by 0.2 s. It schedules the next part ahead, so parts join exactly.
+- Create the `AudioContext` and call `setTrack` in the tap. A saved track after a reload starts at the first tap or key.
+- The choices are saved for each viewer and set of people. A new set keeps the current choices.
+- The soundtrack keeps 6 composed parts at most.
 - The flight starts after the renderer and the portrait are ready, at 60% of the pictures or after 3 s with 1 picture.
 - The time stops while the lens or the card is active, and starts 1 s after. One frame adds at most 100 ms, so a
   hidden tab does not make the time leap.
@@ -57,14 +77,17 @@ of the one before it.
   failure keeps the thumbnail with no message. Close stops the load. Do not load an original before a card opens.
 - The camera saves the moment at the playhead as a PNG of 4000 by 4000 px. It shows only after every photo and
   portrait is ready. It has no lens, bridge, controls or names, and a solid dark background. It sends no request.
-- Download makes an MP4 (H.264, no sound) of 2160 px at 60 fps, else 1080 px. The button is hidden if the browser
+- Download makes an MP4 (H.264, with the picked track as AAC) of 2160 px at 60 fps, else 1080 px. The button is hidden if the browser
   cannot encode either. It holds the intro and each face once, and ends on the last face. Full motion, also with
   reduced motion.
 - The video loop waits only for the encoder. Do not add a wait for a timer or an animation frame: it must run in a
-  hidden tab. Close, a change of people or photos, "Regenerate" and a second click cancel it.
+  hidden tab. Close, a change of people, photos, track or time, "Regenerate" and a second click cancel it.
+- If the browser cannot encode AAC, the video has no sound and the page says so. Do not use another audio codec
+  without a check on phones.
 - Privacy: each viewer who can see a mosaic can save its picture and video, also a viewer of a shared album. The
   files stay after a share ends.
 - A picture and a video use `StageHandle.frames`: the same layouts and `buildMove` as the screen, on the timeline only.
+- Reduced motion: no music button, no time button and a silent video.
 - Reduced motion: no intro and no play. The page shows finished faces and cross-fades a jump. No play button. The
   player turns each time in the intro or a movement into the hold of the face that it names.
 - Back state (`useHistoryState`): `mosaic-time:<page person>` (saved on pause and before the photo page opens) and
@@ -118,6 +141,14 @@ Browser, on mock data (152 photos, 3 people), Chrome, Apple GPU, 1280 by 850 at 
 - Video (before the movement changed to 2 s, 3 people now give 21.5 s): 2160 px, 19.9 s, 1,194 frames, 74 MB (about 30 Mbit/s for a setting of 24), made in 7.4 s.
 - Bundle: the video chunk is 204 kB (54 kB gzip) and loads only on download.
 
-Not measured: live D1 rows, live Worker CPU, live originals, real photos (they change the file sizes), a real phone,
+Music (2026-11-29, no change to Worker, D1 or requests; no audio files):
+
+- Composing in Node on an Apple computer: a 3 s part in 0.1 to 0.4 s, a 17 s part in 0.5 to 1.5 s.
+- A part buffer is 3 to 7 MB (calculated). The cache holds 6 parts at most.
+- Video in Chrome (2 people, 3 s, 2160 px): 10.5 s, 37 MB, made in 4.9 s, with an AAC track.
+- Estimate for 4 people at 15 s: about 69 s and 250 MB. Not measured.
+- Bundle: the worker is 7 kB.
+
+Not measured: music on a real phone, live D1 rows, live Worker CPU, live originals, real photos (they change the file sizes), a real phone,
 a video in a real hidden tab (checked only with animation frames off and timers at 1 s), and thumbnail reuse from the
 browser cache (the mock sends `no-store`). Check the live route with `wrangler tail` and `wrangler d1 insights`.
