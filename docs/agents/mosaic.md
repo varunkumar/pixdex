@@ -72,8 +72,11 @@ of the ones before it.
 - A list that finishes during a movement gets its new layout at the next held face.
 - "Retry" after a picture failure asks the server for a new list. A failed request keeps the saved list.
 - Grid: 100 by 100 tiles. Below 700 px width: 64 by 64. The page reads the width once.
-- The board is the largest square that leaves 176 px for the toolbar and the player bar. Tiles can be part pixels. The
+- The board is the largest square that leaves 176 px for the toolbar and the player bar. The
   gap is 6% of a tile, so each output size looks the same.
+- The shader puts tile edges and the gap on whole pixels (6% of a tile, rounded,
+  so a tile under 9 screen px has none). The uniform `ratio` gives screen pixels for each CSS pixel. A
+  gap of a part of a pixel left some rows and columns without one: light lines on a desktop window.
 - The lens covers `side * 9 / 56` tiles and its focus tile grows `side * 10 / 56` times, so both keep their size on
   screen for each grid. Near tiles grow up to 5 times. The focus tile can look soft, because the atlas holds 128 px.
 - The player bar shows from the start of the flight: current person, play, timeline (a native range input), time and
