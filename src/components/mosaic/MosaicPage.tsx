@@ -31,6 +31,7 @@ import {
 import { readShow, writeShow, type ShowSettings } from '../../mosaic/settings';
 import { hasWebGpu, videoChoice, type VideoChoice } from '../../mosaic/support';
 import { faceOf, HOLD_MS, momentAt } from '../../mosaic/timeline';
+import { removeVideoFiles } from '../../mosaic/videoStore';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { personOptions } from '../../services/peopleKeys';
 import type { PersonSummary } from '../../types/api';
@@ -50,6 +51,9 @@ const CLOCK_MS = 30_000;
 /** The time left shows after this much time and share of the frames: before that, the estimate jumps. */
 const ESTIMATE_AFTER_MS = 1500;
 const ESTIMATE_AFTER_SHARE = 0.05;
+/** The wait after each video frame on a phone or tablet. It makes the work slower, and gentler on memory. */
+const PHONE_PAUSE_MS = 25;
+const pauseForPhone = () => new Promise<void>((done) => window.setTimeout(done, PHONE_PAUSE_MS));
 
 type Mosaic = SavedMosaic & { ids: string[] };
 type Failure = 'pictures' | 'device';
@@ -191,6 +195,8 @@ function MosaicShow(props: {
     }
   };
 
+  // A saved video of an earlier visit can still be in browser storage.
+  useEffect(() => void removeVideoFiles(), []);
   const [choice, setChoice] = useState<VideoChoice | null>(null);
   useEffect(() => {
     let closed = false;
@@ -252,6 +258,8 @@ function MosaicShow(props: {
               },
         choice: chosen,
         signal: abort.signal,
+        // A touch screen as the main pointer: a phone or a tablet.
+        pause: window.matchMedia('(pointer: coarse)').matches ? pauseForPhone : undefined,
         onProgress: (share) => {
           if (share >= 1) return show({ stage: 'saving', percent: 100, left: null });
           const at = performance.now();

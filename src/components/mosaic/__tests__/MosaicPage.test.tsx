@@ -382,6 +382,24 @@ describe('MosaicPage', () => {
       await waitFor(() => expect(video.makeVideo).toHaveBeenCalled());
     }
 
+    it('makes the video at a slow pace on a phone only', async () => {
+      await ready_();
+      await download();
+      expect(job.pause).toBeUndefined();
+      click('Cancel video');
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === '(pointer: coarse)',
+        addEventListener() {},
+        removeEventListener() {},
+        addListener() {},
+        removeListener() {},
+      }));
+      video.makeVideo.mockClear();
+      await download();
+      expect(job.pause).toBeTypeOf('function');
+      vi.unstubAllGlobals();
+    });
+
     it('has no button when the browser cannot encode the video', async () => {
       support.videoChoice.mockResolvedValue(null);
       await ready_();

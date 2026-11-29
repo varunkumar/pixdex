@@ -43,12 +43,19 @@ A held face is completely still. The owner wants a little life in it, and a bett
 ## Video on a phone
 
 The page crashed on an iPhone 16 Pro Max while it encoded a video of about 26 s (3 people). The likely cause is
-memory. It is not confirmed.
+memory. It is not confirmed. The owner wants full quality, also if it takes longer.
 
-- A device with a coarse main pointer (phone or tablet) makes 1080 px, 30 frames each second, 8 Mbit/s. Others keep
-  2160 px at 60.
+| Approach | Trade-off | Result |
+|---|---|---|
+| Smaller video on phones | Least memory, less quality | Rejected by the owner |
+| Full quality, written to storage, at a slow pace | Slower. Needs a browser that can write to storage | **Selected** |
+
+- Every device makes 2160 px at 60 frames each second, if it can encode it.
+- The file goes to the private storage of the site (OPFS) in pieces of 4 MB. Its index is at the end (no fast start).
+  A browser that cannot write there keeps it in memory, as before. iOS needs version 26.
+- A phone or tablet (coarse main pointer) waits 25 ms after each frame.
 - The screen holds still and the music stops while a video is made, on every device.
-- Held back: a fragmented MP4 that is written in pieces. Add it if a phone still crashes.
+- The page removes the stored video at the next visit or the next download.
 
 ## Performance
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FrameSource } from '../capture';
-import { makeVideo } from '../video';
+import { makeVideo, VIDEO_FPS } from '../video';
 
 const library = vi.hoisted(() => ({
   log: [] as string[],
@@ -8,6 +8,8 @@ const library = vi.hoisted(() => ({
   tracks: [] as unknown[][],
   audio: [] as number[],
   canAudio: vi.fn(),
+  format: [] as unknown[],
+  openStore: vi.fn(),
   buffer: new ArrayBuffer(8) as ArrayBuffer,
 }));
 vi.mock('mediabunny', () => ({
@@ -15,7 +17,15 @@ vi.mock('mediabunny', () => ({
     constructor(public options: unknown) {}
   },
   Mp4OutputFormat: class {
-    constructor(public options: unknown) {}
+    constructor(options: unknown) {
+      library.format.push(options);
+    }
+  },
+  StreamTarget: class {
+    constructor(
+      public writable: unknown,
+      public options: unknown
+    ) {}
   },
   BufferTarget: class {
     buffer = library.buffer;
@@ -40,7 +50,9 @@ vi.mock('mediabunny', () => ({
   },
 }));
 
-const choice = { size: 2160, fps: 60, bitrate: 24_000_000, codec: 'avc1.640034' };
+vi.mock('../videoStore', () => ({ openVideoStore: library.openStore }));
+
+const choice = { size: 2160, bitrate: 24_000_000, codec: 'avc1.640034' };
 let drawn: number[];
 let destroyed: number;
 const source: FrameSource = {
@@ -56,6 +68,8 @@ beforeEach(() => {
   library.tracks = [];
   library.add.mockReset().mockResolvedValue(undefined);
   library.audio = [];
+  library.format = [];
+  library.openStore.mockReset().mockResolvedValue(null);
   library.canAudio.mockReset().mockResolvedValue(true);
   vi.stubGlobal(
     'AudioBuffer',
@@ -75,6 +89,7 @@ describe('mosaic video', () => {
   it('encodes H.264 at 60 frames each second', async () => {
     const { blob, silent } = await make();
     expect(silent).toBe(false);
+    expect(VIDEO_FPS).toBe(60);
     expect(blob.type).toBe('video/mp4');
     expect(blob.size).toBe(8);
     expect(library.tracks[0][0]).toBe(source.canvas);
@@ -151,13 +166,35 @@ describe('mosaic video', () => {
     expect(drawn).toHaveLength(690);
   });
 
-  it('draws and sends the frame rate of the choice', async () => {
-    const sound = async () => ({ left: new Float32Array(2.5 * 44100), right: new Float32Array(2.5 * 44100) });
-    await make({ faces: 1, holds: 3000, sound, choice: { ...choice, size: 1080, fps: 30 } });
-    expect(drawn).toHaveLength(165);
-    expect(drawn[30]).toBe(1000);
-    expect(library.add.mock.calls[30]).toEqual([1, 1 / 30]);
-    expect(library.log[0]).toBe('track 30');
-    expect(library.audio).toEqual([44100, 44100, 22050]);
+  const newStore = () => ({ writable: {}, read: vi.fn(async () => new Blob(['file'])), remove: vi.fn(async () => {}) });
+
+  it('writes the file to storage as it goes, and not to memory', async () => {
+    const store = newStore();
+    library.openStore.mockResolvedValue(store);
+    const { blob } = await make({ faces: 1, holds: 3000 });
+    expect(library.format).toEqual([{ fastStart: false }]);
+    expect(blob.size).toBe(4);
+    expect(store.remove).not.toHaveBeenCalled();
+  });
+
+  it('keeps the file in memory without storage', async () => {
+    await make({ faces: 1, holds: 3000 });
+    expect(library.format).toEqual([{ fastStart: 'in-memory' }]);
+  });
+
+  it('removes the stored file after a cancel or a fault', async () => {
+    const store = newStore();
+    library.openStore.mockResolvedValue(store);
+    library.add.mockRejectedValue(new Error('encoder'));
+    await expect(make()).rejects.toThrow('encoder');
+    expect(store.remove).toHaveBeenCalled();
+  });
+
+  it('waits after each frame when a pause is given', async () => {
+    const pause = vi.fn(() => new Promise<void>(() => {}));
+    void make({ pause });
+    await new Promise((done) => setTimeout(done, 10));
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(drawn).toEqual([0]);
   });
 });

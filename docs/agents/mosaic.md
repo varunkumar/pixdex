@@ -29,6 +29,7 @@ of the ones before it.
 | `src/mosaic/pictures.ts` | Thumbnail and portrait loading, 12 at a time |
 | `src/mosaic/renderer.ts`, `shader.ts` | WebGPU drawing: one instanced quad per tile, 20 by 20 picture atlas with 4 mip levels. `snapshot` draws outside the page |
 | `src/mosaic/capture.ts` | Frame source, file names, file save and the PNG picture (4000 px) |
+| `src/mosaic/videoStore.ts` | The video file in browser storage. No library import |
 | `src/mosaic/video.ts` | MP4 with WebCodecs and `mediabunny`, loaded with `import()` on download |
 | `src/mosaic/support.ts` | `hasWebGpu` and `videoChoice`. Keep it apart, so the person page does not load the renderer |
 | `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `PlayerBar`, `ShowControls`, `VideoProgress`, `SavedList`, `TileCard`, `MosaicControls` |
@@ -79,13 +80,17 @@ of the ones before it.
   failure keeps the thumbnail with no message. Close stops the load. Do not load an original before a card opens.
 - The camera saves the moment at the playhead as a PNG of 4000 by 4000 px. It shows only after every photo and
   portrait is ready. It has no lens, bridge, controls or names, and a solid dark background. It sends no request.
-- Phones and tablets (coarse main pointer) make 1080 px at 30 fps: a 2160 px video ended the page on an iPhone 16
-  Pro Max (likely memory, not confirmed). The stage is `locked` while a video is made, so the screen and music stop.
+- The video file goes to OPFS as it grows (`videoStore.ts`, `fastStart: false`). Without a writable OPFS it stays in
+  memory (`in-memory`). A 2160 px video in memory ended the page on an iPhone 16 Pro Max (likely, not confirmed).
+- A stored video holds photos. The page removes it at its next visit and before the next video. Do not remove it right
+  after the save: the browser can still read it.
+- Phones and tablets wait 25 ms after each frame. The stage is `locked` while a video is made: screen and music stop.
 - Download makes an MP4 (H.264, with the picked track as AAC) of 2160 px at 60 fps, else 1080 px. The button is hidden if the browser
   cannot encode either. It holds the intro and each face once, and ends on the last face. Full motion, also with
   reduced motion.
-- The video loop waits only for the encoder. Do not add a wait for a timer or an animation frame: it must run in a
-  hidden tab. Close, a change of people, photos, track or time, "Regenerate" and a second click cancel it.
+- The video loop waits only for the encoder, and on a phone for its pause. Do not add another wait for a timer or an
+  animation frame: on a computer it must run in a hidden tab. Close, "Cancel" and a change of people, photos, track or
+  time cancel it, and so does "Regenerate".
 - If the browser cannot encode AAC, the video has no sound and the page says so. Do not use another audio codec
   without a check on phones.
 - Privacy: each viewer who can see a mosaic can save its picture and video, also a viewer of a shared album. The
