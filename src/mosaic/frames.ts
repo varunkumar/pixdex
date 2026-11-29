@@ -26,9 +26,26 @@ const noise = (index: number, salt: number) => {
   return v - Math.floor(v);
 };
 
+/** A background tile starts to change at this share of a morph, and ends the same share before the end. */
+export const MORPH_EDGE = 0.44;
+/** The half width and half height of the face oval, as shares of the board. The portrait cut puts the face there. */
+const FACE_RX = 0.27;
+const FACE_RY = 0.34;
+/** The soft edge of the oval ends at this multiple of it. */
+const FACE_SOFT = 1.4;
+
+/** 0 in the face oval, `MORPH_EDGE` outside it. The shader changes a tile from this share to 1 minus this share. */
+function morphStart(x: number, y: number, side: number): number {
+  const r = Math.hypot(((x + 0.5) / side - 0.5) / FACE_RX, ((y + 0.5) / side - 0.5) / FACE_RY);
+  const out = Math.min(1, Math.max(0, (r - 1) / (FACE_SOFT - 1)));
+  return MORPH_EDGE * out * out * (3 - 2 * out);
+}
+
 /**
  * The tile buffer of one movement, `TILE_FLOATS` for each instance of `to`: start and end cell, both tints, both
- * photos, delay and curve. It has no random values and no window size, so the screen and a video move the same way.
+ * photos, delay and curve. The intro flies the tiles in. A morph and a fade change each cell in place: the delay of a
+ * morph is the start of its change. It has no random values and no window size, so the screen and a video move the
+ * same way.
  */
 export function buildMove(
   from: TileInstance[] | null,
@@ -37,11 +54,11 @@ export function buildMove(
   side: number
 ): Float32Array<ArrayBuffer> {
   const data = new Float32Array(to.length * TILE_FLOATS);
-  const byCell = kind === 'fade' && from ? new Map(from.map((t) => [t.cell, t])) : null;
+  const byCell = kind !== 'intro' && from ? new Map(from.map((t) => [t.cell, t])) : null;
   to.forEach((tile, i) => {
     const x = tile.cell % side;
     const y = Math.floor(tile.cell / side);
-    const start = byCell ? (byCell.get(tile.cell) ?? tile) : (from?.[i] ?? tile);
+    const start = byCell?.get(tile.cell) ?? tile;
     let startX = start.cell % side;
     let startY = Math.floor(start.cell / side);
     let delay = 0;
@@ -55,18 +72,14 @@ export function buildMove(
       delay = Math.min(1, noise(i, 3) * 0.6 + centre * 0.55);
       curve = (noise(i, 4) - 0.5) * 0.25;
     } else if (kind === 'morph') {
-      delay = noise(i, 3) * 0.7;
-      curve = (noise(i, 4) - 0.5) * 0.35;
+      delay = morphStart(x, y, side);
     }
-    // The shader takes the tint of the start from the start layout. The intro has none.
-    const startTint = kind === 'intro' ? tile.tint : start.tint;
-    const startPhoto = kind === 'fade' ? start.photo : tile.photo;
     data.set(
       [
         startX, startY, x, y,
-        startTint[0] / 255, startTint[1] / 255, startTint[2] / 255,
+        start.tint[0] / 255, start.tint[1] / 255, start.tint[2] / 255,
         tile.tint[0] / 255, tile.tint[1] / 255, tile.tint[2] / 255,
-        startPhoto, tile.photo,
+        start.photo, tile.photo,
         delay, curve,
       ],
       i * TILE_FLOATS

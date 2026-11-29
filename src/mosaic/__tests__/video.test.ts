@@ -70,10 +70,10 @@ describe('mosaic video', () => {
   it('draws the intro and each face once, one frame at a time', async () => {
     const shares: number[] = [];
     await make({ onProgress: (share) => shares.push(share) });
-    expect(drawn).toHaveLength(1194);
+    expect(drawn).toHaveLength(1290);
     expect(drawn[0]).toBe(0);
     expect(drawn[600]).toBe(10000);
-    expect(drawn[1193]).toBeLessThan(19900);
+    expect(drawn[1289]).toBeLessThan(21500);
     expect(library.add.mock.calls[600]).toEqual([10, 1 / 60]);
     expect(shares[shares.length - 1]).toBe(1);
   });

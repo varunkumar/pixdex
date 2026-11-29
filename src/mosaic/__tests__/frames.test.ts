@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildMove, shotOf } from '../frames';
+import { buildMove, MORPH_EDGE, shotOf } from '../frames';
 import type { TileInstance } from '../layout';
 import { SPREAD, TILE_FLOATS } from '../shader';
 
@@ -17,15 +17,31 @@ describe('mosaic frames', () => {
     expect(shotOf({ kind: 'move', from: 2, to: 0, progress: 0.5 })).toEqual({ from: 2, to: 0, kind: 'morph', progress: 0.5 });
   });
 
-  it('moves each tile from its cell to its next cell, with both tints', () => {
+  it('morphs each cell in place, from what it showed to what it shows', () => {
     const data = buildMove(a, b, 'morph', SIDE);
     expect(data).toHaveLength(SIDE * SIDE * TILE_FLOATS);
-    // Instance 1: cell 1 is (1, 0). Cell 14 is (2, 3).
-    // An instance keeps its photo from face to face.
-    expect(tile(data, 1).slice(0, 12)).toEqual([1, 0, 2, 3, 0, 0, 0, 1, 1, 1, 101, 101]);
-    expect(tile(data, 1)[12]).toBeGreaterThanOrEqual(0);
-    expect(tile(data, 1)[12]).toBeLessThanOrEqual(0.7);
-    expect(Math.abs(tile(data, 1)[13])).toBeLessThanOrEqual(0.175);
+    // Instance 1 goes to cell 14, which is (2, 3), where instance 14 of `a` was.
+    expect(tile(data, 1).slice(0, 12)).toEqual([2, 3, 2, 3, 0, 0, 0, 1, 1, 1, 14, 101]);
+    for (let i = 0; i < SIDE * SIDE; i++) {
+      const [x, y, toX, toY] = tile(data, i);
+      expect([x, y]).toEqual([toX, toY]);
+    }
+  });
+
+  it('changes the face for the whole movement, and the background fast in the middle', () => {
+    const side = 20;
+    const board: TileInstance[] = Array.from({ length: side * side }, (_, i) => ({ cell: i, photo: i, tint: [0, 0, 0] }));
+    const data = buildMove(board, board, 'morph', side);
+    // The shader changes a tile from `start` to `1 - start` of the movement.
+    const start = (x: number, y: number) => tile(data, y * side + x)[12];
+    expect(start(10, 10)).toBe(0);
+    expect(start(7, 6)).toBe(0);
+    expect(start(0, 0)).toBeCloseTo(MORPH_EDGE);
+    expect(start(19, 10)).toBeCloseTo(MORPH_EDGE);
+    // A soft edge: some tiles are between the two.
+    const starts = board.map((_, i) => tile(data, i)[12]);
+    expect(starts.some((s) => s > 0.1 && s < MORPH_EDGE - 0.1)).toBe(true);
+    expect(MORPH_EDGE).toBeLessThan(0.5);
   });
 
   it('flies in from a ring outside the board, whatever the window', () => {

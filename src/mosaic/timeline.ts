@@ -1,7 +1,7 @@
 /** The show as a function of one time in milliseconds: the intro, then a hold and a movement for each face. */
 export const INTRO_MS = 2500;
 export const HOLD_MS = 5000;
-export const MOVE_MS = 1200;
+export const MOVE_MS = 2000;
 
 const SLOT_MS = HOLD_MS + MOVE_MS;
 
