@@ -3,6 +3,8 @@ export const TRACKS = [
   { id: 'sunshine', name: 'Sunshine' },
   { id: 'forever', name: 'Forever' },
   { id: 'celebration', name: 'Celebration' },
+  { id: 'serenity', name: 'Serenity' },
+  { id: 'festival', name: 'Festival' },
 ] as const;
 
 export type TrackId = (typeof TRACKS)[number]['id'];

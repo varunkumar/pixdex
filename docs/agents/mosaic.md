@@ -41,8 +41,9 @@ of the ones before it.
   Give it to each `timeline.ts` function: the default is only for 5 s. With 2 or more people the show loops to the end
   of the intro. With 1 person it stops at the end, and play starts it again.
 - Time slider: one value for all people. `player.setHold` keeps the face and its share.
-- Music: Off (first visit), Sunshine, Forever (for people who passed away), Celebration. The owner approved the sound
-  by ear. Ask the owner to listen before you change it.
+- Music: Off (first visit), Sunshine, Forever (for people who passed away), Celebration, Serenity (Indian flute),
+  Festival (Indian drums). The owner approved the first three by ear. Ask the owner to listen before you change a
+  sound. The Indian tracks have one chord (D), so their harmony does not change.
 - A part is the intro or one face with its movement. Four phrases repeat, and the count goes on when the show loops.
   A part has a whole number of bars. With 1 person, and at the end of a video, the last bar is a final chord.
 - The soundtrack follows `player.playing`. It is silent in pause, lens, card, drag, bridge wait and a hidden tab. It
@@ -139,7 +140,7 @@ Browser, on mock data (152 photos, 3 people), Chrome, Apple GPU, 1280 by 850 at 
 
 Music (2026-11-29, no change to Worker, D1 or requests; no audio files):
 
-- Composing in Node on an Apple computer: a 3 s part in 0.1 to 0.3 s, a 17 s part in 0.5 to 1.5 s.
+- Composing in Node on an Apple computer: a 3 s part in 0.1 to 0.4 s, a 17 s part in 0.5 to 1.5 s.
 - A part buffer is 3 to 7 MB (calculated). The cache holds 5 parts at most.
 - Video in Chrome (2 people, 3 s, 2160 px): 10.5 s, 37 MB, made in 4.9 s, with an AAC track.
 - Estimate for 4 people at 15 s: about 69 s and 250 MB. Not measured.

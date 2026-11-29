@@ -9,16 +9,31 @@ export interface Sound {
 }
 
 /** A fixed gain for each track, so that its parts keep one volume. Measured: the loudest sample is near 0.85. */
-const GAIN: Record<TrackId, number> = { sunshine: 1, forever: 1.35, celebration: 0.9 };
+const GAIN: Record<TrackId, number> = { sunshine: 1, forever: 1.35, celebration: 0.9, serenity: 0.9, festival: 1 };
 /** The fade at the end of a video. */
 const FADE_S = 0.5;
 
 const W = 2 * Math.PI;
 const pitch = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 
+const DRONE_S = 3.2;
+
+/** One drone string. The buzz of the bridge: each harmonic swells at its own speed. */
+function pluck(f: number): Float32Array {
+  const string = new Float32Array(Math.ceil(DRONE_S * RATE));
+  for (let h = 1; h <= 9; h++)
+    for (let i = 0; i < string.length; i++) {
+      const t = i / RATE;
+      const swell = 0.55 + 0.45 * Math.sin(W * (0.6 + h * 0.17) * t);
+      string[i] += (0.6 * Math.min(1, t / 0.02) * Math.sin(W * f * h * t) * swell * Math.exp(-t * (0.6 + h * 0.09))) / h ** 0.9;
+    }
+  return string;
+}
+
 function render(list: Note[], samples: number): Sound {
   const dry = [new Float32Array(samples), new Float32Array(samples)] as const;
   const wet = new Float32Array(samples);
+  const strings = new Map<number, Float32Array>();
   let seed = 1;
   const noise = () => (seed = (seed * 48271) % 2147483647) / 1073741823.5 - 1;
   /** Adds one voice: `f(time)` from the note start. */
@@ -35,7 +50,7 @@ function render(list: Note[], samples: number): Sound {
     }
   };
 
-  for (const { voice, at, midi, gain, len, pan } of list) {
+  for (const { voice, at, midi, gain, len, pan, from } of list) {
     const f = pitch(midi);
     switch (voice) {
       case 'marimba':
@@ -85,6 +100,71 @@ function render(list: Note[], samples: number): Sound {
         });
         break;
       }
+      case 'flute': {
+        let phase = 0;
+        let air = 0;
+        let breath = 0;
+        add(at, len + 0.25, gain, pan ?? 0, 0.65, (t) => {
+          // The slide into the note, and a vibrato that comes in late.
+          const slide = from === undefined ? 0 : (from - midi) * Math.exp(-t * 16);
+          const vibrato = 0.18 * Math.min(1, Math.max(0, (t - 0.25) / 0.4)) * Math.sin(W * 5.2 * t);
+          phase += (W * f * 2 ** ((slide + vibrato) / 12)) / RATE;
+          const x = noise();
+          air += 0.3 * (x - air);
+          breath += 0.05 * (air - breath);
+          const envelope = Math.min(1, t / 0.07) * (t > len ? Math.exp(-(t - len) * 14) : 1);
+          const tone = Math.sin(phase) + 0.16 * Math.sin(2 * phase) + 0.05 * Math.sin(3 * phase);
+          return envelope * (tone + (air - breath) * (0.09 + 0.25 * Math.exp(-t * 18)));
+        });
+        break;
+      }
+      case 'tanpura': {
+        // The drone repeats a few strings, so each string is composed once.
+        let string = strings.get(midi);
+        if (!string) strings.set(midi, (string = pluck(f)));
+        add(at, DRONE_S, gain, pan ?? 0, 0.5, (t) => string[Math.round(t * RATE)] ?? 0);
+        break;
+      }
+      case 'sitar':
+        add(at, len + 0.7, gain, pan ?? 0.2, 0.35, (t) => {
+          let v = 0;
+          for (let h = 1; h <= 8; h++) v += (Math.sin(W * f * h * t + 0.6 * Math.exp(-t * 20) * h) * Math.exp(-t * (2.2 + h * 0.8))) / h ** 0.7;
+          return v * Math.min(1, t / 0.003) * (t > len ? Math.exp(-(t - len) * 7) : 1) * 0.7;
+        });
+        break;
+      case 'tabla':
+        add(at, 0.45, gain, pan ?? -0.2, 0.2, (t) =>
+          Math.min(1, t / 0.001) *
+          (Math.sin(W * f * t) * Math.exp(-t * 11) + 0.55 * Math.sin(W * f * 2.02 * t) * Math.exp(-t * 15) +
+            0.3 * Math.sin(W * f * 3.01 * t) * Math.exp(-t * 24) + 0.25 * noise() * Math.exp(-t * 220)));
+        break;
+      case 'bayan':
+        // The low drum: the hand pushes the pitch up after the stroke.
+        add(at, 0.55, gain, 0, 0.15, (t) => Math.sin(W * (72 * t + 45 * (t - (1 - Math.exp(-t * 11)) / 11))) * Math.exp(-t * 6.5));
+        break;
+      case 'dhol': {
+        let low = 0;
+        add(at, 0.45, gain, 0, 0.12, (t) => {
+          low += 0.08 * (noise() - low);
+          const skin = Math.sin(W * (62 * t + (75 / 30) * (1 - Math.exp(-t * 30))));
+          return skin * Math.exp(-t * 8.5) + 1.2 * low * Math.exp(-t * 40);
+        });
+        break;
+      }
+      case 'tak': {
+        let last = 0;
+        add(at, 0.14, gain, pan ?? 0.25, 0.2, (t) => {
+          const x = noise();
+          const high = x - last;
+          last = x;
+          return 0.45 * high * Math.exp(-t * 75) + 0.6 * Math.sin(W * 880 * t) * Math.exp(-t * 48);
+        });
+        break;
+      }
+      case 'manjira':
+        add(at, 0.9, gain, pan ?? 0.35, 0.5, (t) =>
+          [1, 1.48, 2.09, 2.8].reduce((v, ratio) => v + Math.sin(W * 2093 * ratio * t) / ratio, 0) * Math.exp(-t * 6) * 0.5);
+        break;
       case 'hat': {
         let last = 0;
         add(at, 0.07, gain, pan ?? -0.35, 0.05, (t) => {
