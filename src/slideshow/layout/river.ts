@@ -17,7 +17,9 @@ export function river(m: Moment): { layers: Layer[]; scroll: [number, number] } 
   // One screen of the ribbon for each scene. The camera rests where the last photos are still near the middle.
   // Without motion it shows one screen of a scene, or one half of it on an upright screen.
   const rest = m.upright ? (m.s % 1 >= 0.5 ? 0.75 : 0.25) : 0.5;
-  const s = m.motion ? Math.min(m.s, m.scenes - 0.26) : Math.floor(m.s) + rest;
+  // At the start the camera goes slower, so the screen is not empty during the intro.
+  const moving = m.s < 0.5 ? 0.5 - (0.5 - m.s) * 0.55 : Math.min(m.s, m.scenes - 0.26);
+  const s = m.motion ? moving : Math.floor(m.s) + rest;
   const camera = (s - 0.5) * along;
   const point = (a: number, c: number) => (m.upright ? { x: c, y: a } : { x: a, y: c });
 
@@ -40,7 +42,7 @@ export function river(m: Moment): { layers: Layer[]; scroll: [number, number] } 
       const half = along / 2;
       const away = Math.abs(at - half) / half;
       // Only the card in the middle grows. Upright, the far cards are faint and soft.
-      const focus = smooth(1 - away / 0.24);
+      const focus = smooth(1 - away / 0.2);
       const soft = m.upright ? smooth((away - 0.42) / 0.2) : 0;
       if (at < -400 || at > along + 400) return;
       const side = j % 2 === 0 ? -1 : 1;

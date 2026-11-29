@@ -82,6 +82,11 @@ describe.each(LOOKS.map((l) => l.id))('look %s', (look) => {
       expect(shown.length).toBeGreaterThanOrEqual(3);
     });
 
+    it('has photos on screen soon after the start', () => {
+      const shown = cards(frame(look, 2200, shape).sprites).filter((s) => s.alpha > 0.8 && onScreen(s, shape));
+      expect(shown.length).toBeGreaterThanOrEqual(2);
+    });
+
     it('keeps the end on screen', () => {
       const shown = cards(frame(look, showMs(4), shape).sprites).filter((s) => s.alpha > 0.8 && onScreen(s, shape));
       expect(shown.length).toBeGreaterThanOrEqual(3);

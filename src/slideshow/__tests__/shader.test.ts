@@ -10,6 +10,11 @@ describe('slideshow shader', () => {
     expect(floats).toBe(UNIFORM_FLOATS);
   });
 
+  it('names no variable with a reserved word, and brackets a mix of operators', () => {
+    expect(SHADER).not.toMatch(/\b(let|var) (cast|from|of|move|target|match|filter|sample)\b/);
+    expect(SHADER).not.toMatch(/\* \d+u \^/);
+  });
+
   it('holds more layers than the photos of 3 scenes', () => expect(LAYERS).toBeGreaterThanOrEqual(30));
 });
 
