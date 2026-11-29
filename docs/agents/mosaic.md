@@ -97,7 +97,10 @@ of the ones before it.
   files stay after a share ends.
 - A picture and a video use `StageHandle.frames`: the same layouts and `buildMove` as the screen, on the timeline only.
 - Shimmer: the screen drives it with the wall clock, so it goes on in pause. A video drives it with the show time
-  (`frames(size, true)`). A picture has none. The draw loop runs while a face shimmers, and stops with the card open.
+  (`frames(size, true)`). A picture has none.
+  Random parts come from `Shimmer.seed`: the stage picks a new one for each still face and for each video. `shimmer.ts`
+  gives the sweep its time and direction, and the shader picks the tiles with an integer hash. The owner asked for
+  random patterns: do not make them repeat. The draw loop runs while a face shimmers, and stops with the card open.
 - The size of the WGSL `Uniforms` block must equal `UNIFORM_FLOATS`. A wrong size makes the mosaic blank;
   `shader.test.ts` pins it.
 - The video panel shows the stage, percent, time left (after 1.5 s and 5% of the frames) and "Cancel".

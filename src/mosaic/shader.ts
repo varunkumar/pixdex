@@ -3,14 +3,17 @@ export const ATLAS_SIDE = 20;
 /** Floats for each tile: from and to cell (4), from tint (3), to tint (3), from and to photo (2), delay and curve (2). */
 export const TILE_FLOATS = 14;
 /** Floats of the uniform block, in the order of `Uniforms`. */
-export const UNIFORM_FLOATS = 18;
+export const UNIFORM_FLOATS = 20;
 /** The share of a transition that the delays use. */
 export const SPREAD = 0.35;
 export const KIND = { intro: 0, morph: 1, fade: 2 } as const;
-/** The share of tiles that twinkle, and how far a twinkle and the sweep go toward white. */
+/** The share of tiles that twinkle in each of their turns, and how far a twinkle and the sweep go toward white. */
 const TWINKLE_SHARE = 0.12;
 const TWINKLE = 0.3;
 const SWEEP = 0.22;
+/** The share of tiles that grow in each of their turns, and how much larger they get. */
+const ZOOM_SHARE = 0.03;
+const ZOOM = 1;
 /** The share of a cell that stays empty, so every output size looks the same. */
 const GAP = 0.06;
 
@@ -35,6 +38,8 @@ struct Uniforms {
   light: f32,
   clock: f32,
   sweep: f32,
+  heading: f32,
+  seed: f32,
 }
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -62,22 +67,35 @@ struct Varyings {
 
 const PI = 3.14159265;
 
-// A fixed number from 0 to 1 for each cell.
-fn chance(cell: vec2f, salt: f32) -> f32 {
-  return fract(sin(dot(cell, vec2f(12.9898, 78.233)) + salt) * 43758.5453);
+// A random number from 0 to 1 for a cell, a turn and a use. Whole numbers, so it stays random for any value.
+fn chance(cell: vec2f, turn: u32, use_: u32) -> f32 {
+  var h = (u32(cell.x) * 73856093u) ^ (u32(cell.y) * 19349663u) ^ (turn * 83492791u);
+  h ^= (use_ * 2654435761u) ^ (u32(u.seed) * 374761393u);
+  h = h * 747796405u + 2891336453u;
+  h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+  return f32(((h >> 22u) ^ h) >> 8u) / 16777215.0;
 }
 
-// The light of a still face: some tiles brighten, each at its own pace, and one soft band crosses the diagonal.
+// Each cell takes turns at its own pace. In each turn, chance picks it again, so the pattern never repeats.
+// The result goes from 0 to 1 and back once in a chosen turn.
+fn turnOf(cell: vec2f, use_: u32, share: f32, shortest: f32) -> f32 {
+  let span = shortest * (1.0 + chance(cell, 0u, use_));
+  let time = u.clock / span + chance(cell, 0u, use_ + 1u);
+  if (chance(cell, u32(time) + 1u, use_ + 2u) > share) { return 0.0; }
+  let wave = sin(PI * fract(time));
+  return wave * wave * wave * wave;
+}
+
+// The light of a still face: some tiles brighten, and one soft band crosses in the direction of the sweep.
 fn glintOf(cell: vec2f) -> f32 {
-  let beat = fract(u.clock / (2.5 + 2.5 * chance(cell, 1.0)) + chance(cell, 2.0));
-  let flare = max(0.0, 1.0 - abs(beat - 0.5) * 6.0);
-  let twinkle = select(0.0, flare * flare, chance(cell, 3.0) > ${1 - TWINKLE_SHARE});
   var band = 0.0;
   if (u.sweep >= 0.0) {
-    let away = (cell.x + cell.y) / (2.0 * u.side) - mix(-0.2, 1.2, u.sweep);
-    band = exp(-away * away / 0.006);
+    let way = vec2f(cos(u.heading), sin(u.heading));
+    let reach = 0.5 * (abs(way.x) + abs(way.y)) + 0.2;
+    let away = dot((cell + 0.5) / u.side - 0.5, way) - mix(-reach, reach, u.sweep);
+    band = exp(-away * away / 0.012);
   }
-  return u.light * (twinkle * ${TWINKLE} + band * ${SWEEP});
+  return u.light * (turnOf(cell, 10u, ${TWINKLE_SHARE}, 1.2) * ${TWINKLE} + band * ${SWEEP});
 }
 
 // No jerk at the start or the end.
@@ -104,6 +122,12 @@ fn vertex(tile: Tile, @builtin(vertex_index) index: u32) -> Varyings {
     scale = 1.0 + (1.0 - moved) * 2.5;
   }
 
+  // Some photos of a still face grow and shrink. The lens takes this away.
+  let still = u.light * (1.0 - u.lensAmount);
+  var zoom = 0.0;
+  if (still > 0.0) { zoom = still * turnOf(end, 20u, ${ZOOM_SHARE}, 2.0); }
+  scale *= 1.0 + ${ZOOM} * zoom;
+
   let cellPx = u.boardSize / u.side;
   var centre = u.origin + (cell + 0.5) * cellPx;
   var near = u.lensAmount * max(0.0, 1.0 - distance(centre, u.lens) / (u.lensCells * cellPx));
@@ -128,7 +152,8 @@ fn vertex(tile: Tile, @builtin(vertex_index) index: u32) -> Varyings {
   out.tint = mix(tile.fromTint, tile.toTint, moved);
   out.photos = tile.photos;
   out.blend = moved;
-  out.tintAmount = u.tintAmount * (1.0 - near);
+  // A grown tile shows its photo more clearly.
+  out.tintAmount = u.tintAmount * (1.0 - near) * (1.0 - 0.5 * zoom);
   out.ring = select(0.0, 1.5 / size, focused > 0.5);
   // The lens takes the light away.
   out.glint = glintOf(end) * (1.0 - u.lensAmount);
