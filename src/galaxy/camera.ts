@@ -28,6 +28,16 @@ export function project(point: Point, camera: Camera, width: number, height: num
   return { x: width / 2 + across * scale, y: height * MIDDLE_Y + down * scale, scale, depth };
 }
 
+/** The place that shows `dx` and `dy` pixels away from `point`, at the same depth. */
+export function moveOnScreen(point: Point, camera: Camera, width: number, height: number, dx: number, dy: number): Point {
+  const { scale } = project(point, camera, width, height);
+  const [cy, sy, cp, sp] = [Math.cos(camera.yaw), Math.sin(camera.yaw), Math.cos(camera.pitch), Math.sin(camera.pitch)];
+  const across = dx / scale;
+  const down = dy / scale;
+  const away = -down * sp;
+  return [point[0] + across * cy - away * sy, point[1] + down * cp, point[2] + across * sy + away * cy];
+}
+
 /** The camera of a video: a slow turn of a little more than half a circle. */
 export function orbit(t: number, totalMs: number): Camera {
   const share = totalMs > 0 ? t / totalMs : 0;

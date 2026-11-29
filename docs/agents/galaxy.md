@@ -54,7 +54,7 @@ Local D1, 16,000 photos in 40 albums, 15,000 named faces on 7,500 photos, 100 pe
 |---|---|
 | `src/galaxy/model.ts`, `groups.ts`, `layout.ts` | Visible data, groups and fixed places. No random values and no clock |
 | `src/galaxy/timeline.ts`, `settings.ts` | The show as a function of one time, and the saved track and year time |
-| `src/galaxy/camera.ts`, `scene.ts`, `pick.ts`, `unfold.ts`, `labels.ts` | One moment as flat lists in screen pixels, taps and names. Pure |
+| `src/galaxy/camera.ts`, `scene.ts`, `spread.ts`, `pick.ts`, `unfold.ts`, `labels.ts` | One moment as flat lists in screen pixels, face spacing, taps and names. Pure |
 | `src/galaxy/renderer.ts`, `shader.ts` | WebGPU: sky, stars, clouds, lines and faces, drawn from a scene |
 | `src/components/galaxy/` | `GalaxyPage` (lazy route), `GalaxyShow`, `GalaxyStage`, `PersonCard`, `LinkView` |
 
@@ -62,6 +62,14 @@ Local D1, 16,000 photos in 40 albums, 15,000 named faces on 7,500 photos, 100 pe
   people of 5 photos, and a person page with 5 photos. Both need `navigator.gpu`.
 - The page drops each id that `GET /people` does not list. Names come from `personOptions`.
 - The player is the Mosaic player with one face: its hold is all years and the final hold. `player.ts` did not change.
+- Face radius is 0.042 galaxy radii plus a part for the root of the photo count, 0.13 at most. The person with the most
+  photos sets the scale. Test with counts of thousands: mock data with low counts hid a face of 99 px.
+- `spreadFaces` keeps face centres apart on screen in each scene (100 dense faces: 0.8 ms in desktop Chrome). The selected face and moved faces stay, and others
+  give way. Faint faces push nobody. It keeps no state, so keep it continuous: a turn must not make a face jump.
+- A drag that starts on a face moves it in the plane of the screen (`moveOnScreen`), 1.6 radii out at most. The camera
+  waits during the drag. Moved places stay in history state (`galaxy:moved`), also in the picture and video.
+- A name does not show on another face: it goes below its face, else above, else it hides. The name of the selected
+  person always shows.
 - Names, the year and the link photos are HTML over the canvas. The renderer draws no text.
 - Never draw inside a player listener. The stage stops its loop when locked, hidden or with reduced motion.
 - A second finger makes a gesture a pinch, and that gesture never picks.

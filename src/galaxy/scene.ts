@@ -2,6 +2,7 @@
 import type { GalaxyData } from '../types/api';
 import { project, type Camera } from './camera';
 import { hash, type Point } from './layout';
+import { spreadFaces, type Spreadable } from './spread';
 import type { GalaxyMoment } from './timeline';
 import { endpoints } from './unfold';
 
@@ -38,6 +39,11 @@ const QUIET_ALPHA = 0.4;
 const APPEAR = 2.5;
 const MIN_LINK_PHOTOS = 2;
 const STARS = 420;
+/** The radius of a face in galaxy radii: with no photos, for each root of a photo, and the largest one. */
+const FACE = 0.042;
+const GROW = 0.0033;
+const MAX_FACE = 0.13;
+const CHOSEN = 1.25;
 
 const STAR_PLACES: [Point, number][] = Array.from({ length: STARS }, (_, i) => {
   const up = hash(`u${i}`) * 2 - 1;
@@ -82,6 +88,8 @@ export function buildScene(o: {
   /** How far a selected link is open, 0 to 1. */
   unfold: number;
   motion: boolean;
+  /** The places that the viewer gave to faces. They replace the places of the layout. */
+  moved?: Record<string, Point>;
 }): Scene {
   const { data, selection, width, height } = o;
   const open = selection.kind === 'link' ? selection : null;
@@ -93,35 +101,48 @@ export function buildScene(o: {
   /** Pixels of a phone-sized view: face sizes and line widths grow with the screen. */
   const unit = project([0, 0, 0], { yaw: 0, pitch: 0, zoom: 1, target: [0, 0, 0] }, width, height).scale;
 
-  const faces = new Map<string, { x: number; y: number; r: number; alpha: number; depth: number; near: number }>();
+  const moved = o.moved ?? {};
+  // A library with many photos grows each face less, so that the person with the most photos stays at the limit.
+  const most = data.people.reduce((max, p) => Math.max(max, p.photos), 1);
+  const grow = Math.min(GROW, (MAX_FACE - FACE) / Math.sqrt(most));
+  type Face = Spreadable & { depth: number; near: number };
+  const faces = new Map<string, Face>();
   for (const person of data.people) {
     const end = open && (person.id === open.a ? 0 : person.id === open.b ? 1 : null);
     // The two people of an open link show with all their photos, also before their first year.
     const state =
       atMoment(person, o.moment, o.years, 1) ??
       (typeof end === 'number' ? { count: person.photos, shown: u, last: 0, now: 0 } : null);
-    const place = o.layout.get(person.id);
+    const own = moved[person.id] ?? null;
+    const place = own ?? o.layout.get(person.id);
     if (!state || !place) continue;
     const p = project(place, o.camera, width, height);
     const near = p.scale / unit;
-    let x = p.x;
-    let y = p.y;
-    let r = Math.max(5, (0.042 + 0.0033 * Math.sqrt(state.count)) * p.scale * (person.id === chosen ? 1.45 : 1));
+    const r = Math.max(5, (FACE + grow * Math.sqrt(state.count)) * p.scale * (person.id === chosen ? CHOSEN : 1));
     const lone = o.groups.get(person.id) === -1;
     let alpha = state.shown * (lone ? 0.6 : 1);
     if (related) alpha = state.shown * (related.has(person.id) ? 1 : 0.16);
-    if (open) {
-      if (typeof end === 'number') {
-        const to = endpoints(width, height)[end];
-        x += (to.x - x) * u;
-        y += (to.y - y) * u;
-        r += (Math.min(56, Math.min(width, height) * 0.1) - r) * u;
-        alpha = Math.max(alpha, u);
-      } else alpha *= 1 - 0.88 * u;
-    }
     // The selected faces are drawn last, over the others.
     const top = person.id === chosen || typeof end === 'number';
-    faces.set(person.id, { x, y, r, alpha, depth: top ? -Number.MAX_VALUE : p.depth, near });
+    faces.set(person.id, {
+      x: p.x, y: p.y, r, alpha, near, up: place[1],
+      pinned: own !== null || person.id === chosen,
+      depth: top ? -Number.MAX_VALUE : p.depth,
+    });
+  }
+  spreadFaces([...faces.values()]);
+  if (open) {
+    for (const [id, f] of faces) {
+      const end = id === open.a ? 0 : id === open.b ? 1 : null;
+      if (end === null) f.alpha *= 1 - 0.88 * u;
+      else {
+        const to = endpoints(width, height)[end];
+        f.x += (to.x - f.x) * u;
+        f.y += (to.y - f.y) * u;
+        f.r += (Math.min(56, Math.min(width, height) * 0.1) - f.r) * u;
+        f.alpha = Math.max(f.alpha, u);
+      }
+    }
   }
 
   const linkIds: [string, string][] = [];

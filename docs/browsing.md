@@ -91,7 +91,8 @@ The galaxy shows how your people connect through shared photos. The browser must
 1. On the People page, select the galaxy icon. It shows with 2 or more people who have 5 photos each. On a person
    page, the same icon opens the galaxy with that person selected.
 2. Watch the galaxy grow year by year. People who share photos are near each other. Colours show groups.
-3. Drag to turn the view. Pinch or use the mouse wheel to zoom.
+3. Drag empty space to turn the view. Pinch or use the mouse wheel to zoom. Drag a face to move that person. The new
+   place stays until you close the galaxy.
 4. Select a person to fly to them. Then select the person icon to open their page.
 5. Select a link to see photos of the two people, oldest first. Select a photo for a preview. Select the grid icon to
    see all of them on the Timeline.

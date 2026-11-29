@@ -10,4 +10,12 @@ describe('mosaic shader', () => {
     // WGSL rounds the block up to 8 bytes.
     expect(UNIFORM_FLOATS % 2).toBe(0);
   });
+
+  // A gap of a part of a pixel covers no pixel in some rows and columns, which show as light lines.
+  it('puts the tile edges and the gaps on whole screen pixels', () => {
+    // Screen pixels, not the CSS pixels of the board.
+    expect(SHADER).toContain('let gap = round(size * u.ratio * 0.06);');
+    expect(SHADER).toContain('let low = floor((centre - 0.5 * size) * u.ratio + EDGE);');
+    expect(SHADER).toContain('floor((centre + 0.5 * size) * u.ratio + EDGE) - gap');
+  });
 });
