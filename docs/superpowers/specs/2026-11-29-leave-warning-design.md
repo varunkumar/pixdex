@@ -1,6 +1,6 @@
 # Leave warning for videos: design
 
-Date: 2026-11-29. Size: small. Pull request 1 of 2. It goes before the [album slideshow](2026-11-29-album-slideshow-design.md).
+Date: 2026-11-29. Size: small. Pull request 1 of 2. It goes before the album slideshow design (pull request 2).
 
 ## Intent
 

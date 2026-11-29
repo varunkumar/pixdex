@@ -86,6 +86,7 @@ Local D1, 16,000 photos in 40 albums, 15,000 named faces on 7,500 photos, 100 pe
 - A restored selection of a person or link that the data does not have counts as no selection.
 - The year time is 1 to 5 s (default 2). The track and the time are saved for each viewer (`pixdex.galaxy.show`).
 - The music has parts of about 8 s over the show (`galaxySpans`), not one part for each year.
+- The leave warning of an unsaved video comes with `useShowExport`: see [mosaic](mosaic.md).
 - Picture and video use `useShowExport` and `withCards`. Both draw the year and no names. A picture keeps the camera
   angle of the viewer and has no cards. A video turns its own camera (`orbit`) and has a card of 1.5 s at each end.
   Neither has a selection.
