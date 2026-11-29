@@ -48,6 +48,8 @@ the years.
 | Data | One cached result for each viewer for each day |
 | Player | All Mosaic player features and the 5 Mosaic tracks, or Off |
 | Reduced motion | A still galaxy, without play |
+| Controls | Icons, not text buttons |
+| Colours | The existing colour patterns of PixdeX |
 
 ## Approaches (data)
 
