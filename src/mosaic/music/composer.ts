@@ -1,9 +1,12 @@
 import type { Holds } from '../timeline';
 import type { Part } from './score';
-import type { Sound } from './synth';
+import type { Sound, Span } from './synth';
 import type { TrackId } from './tracks';
 
-export type Job = { kind: 'part'; id: TrackId; part: Part } | { kind: 'show'; id: TrackId; faces: number; holds: Holds };
+export type Job =
+  | { kind: 'part'; id: TrackId; part: Part }
+  | { kind: 'show'; id: TrackId; faces: number; holds: Holds }
+  | { kind: 'spans'; id: TrackId; spans: Span[]; totalMs: number };
 
 /** Composes sound off the main thread. */
 export interface Composer {
@@ -13,7 +16,12 @@ export interface Composer {
   close(): void;
 }
 
-export function createComposer(): Composer {
+/** A composer that can also make the sound of a show with its own parts. */
+export interface SpanComposer extends Composer {
+  spans(id: TrackId, spans: Span[], totalMs: number): Promise<Sound>;
+}
+
+export function createComposer(): SpanComposer {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   const open = new Map<number, { done: (sound: Sound) => void; fail: (error: Error) => void }>();
   let last = 0;
@@ -33,6 +41,7 @@ export function createComposer(): Composer {
   return {
     part: (id, part) => ask({ kind: 'part', id, part }),
     show: (id, faces, holds) => ask({ kind: 'show', id, faces, holds }),
+    spans: (id, spans, totalMs) => ask({ kind: 'spans', id, spans, totalMs }),
     close: () => worker.terminate(),
   };
 }

@@ -1,0 +1,167 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { fileName, PICTURE_PX, saveBlob, takePicture, type FrameSource } from '../../mosaic/capture';
+import { createComposer, type SpanComposer } from '../../mosaic/music/composer';
+import type { Sound } from '../../mosaic/music/synth';
+import { videoChoice, type VideoChoice } from '../../mosaic/support';
+import { removeVideoFiles } from '../../mosaic/videoStore';
+import type { VideoJob } from './VideoProgress';
+
+/** The time left shows after this much time and this share of the frames, so that it is not a wild guess. */
+const ESTIMATE_AFTER_MS = 1500;
+const ESTIMATE_AFTER_SHARE = 0.05;
+/** A phone gets a wait after each video frame, so that it can free memory. */
+const PHONE_PAUSE_MS = 25;
+const pauseForPhone = () => new Promise<void>((done) => window.setTimeout(done, PHONE_PAUSE_MS));
+/** A touch screen as the main pointer: a phone or a tablet. */
+const isPhone = () => window.matchMedia('(pointer: coarse)').matches;
+const videoFile = (file: { blob: Blob; name: string }) => new File([file.blob], file.name, { type: 'video/mp4' });
+
+/**
+ * The picture and the video of a show: save, progress, cancel, share and download. The Mosaic and the People Galaxy
+ * use it.
+ */
+export function useShowExport(o: {
+  /** The show at any time, drawn at a square size. Null while it is not ready. */
+  frames: (size: number, forVideo: boolean) => FrameSource | null;
+  /** The time of the show now, for a picture. */
+  time: () => number;
+  /** The faces and times of the video, as the timeline counts them. */
+  video: () => { faces: number; holds: readonly number[] };
+  /** Composes the sound of the video. Absent for a silent video. */
+  sound?: (composer: SpanComposer) => Promise<Sound>;
+  /** The start of each file name. */
+  prefix?: string;
+  /** A video belongs to the choices that it started with: a new value cancels it. */
+  changes: unknown;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  const savePicture = async () => {
+    const t = o.time();
+    setFailed(null);
+    setSaving(true);
+    try {
+      const source = o.frames(PICTURE_PX, false);
+      if (source) saveBlob(await takePicture(source, t), fileName('png', new Date(), o.prefix));
+    } catch {
+      setFailed('Could not save the picture.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // A saved video of an earlier visit can still be in browser storage.
+  useEffect(() => void removeVideoFiles(), []);
+  const [choice, setChoice] = useState<VideoChoice | null>(null);
+  useEffect(() => {
+    let closed = false;
+    void videoChoice().then((found) => {
+      if (!closed) setChoice(found);
+    });
+    return () => {
+      closed = true;
+    };
+  }, []);
+  /** The video that is made now, or the one that was just saved. */
+  const [video, setVideo] = useState<VideoJob | null>(null);
+  const making = video !== null && video.stage !== 'saved';
+  const job = useRef<AbortController | null>(null);
+  const cancelVideo = useCallback(() => {
+    job.current?.abort();
+    job.current = null;
+    // The message of a saved video stays.
+    setVideo((now) => (now?.stage === 'saved' ? now : null));
+  }, []);
+  // Close ends the video too.
+  useEffect(() => cancelVideo, [o.changes, cancelVideo]);
+
+  const downloadVideo = async (chosen: VideoChoice) => {
+    const abort = new AbortController();
+    job.current = abort;
+    setFailed(null);
+    setVideo({ stage: 'preparing', percent: 0, left: null });
+    const show = (next: VideoJob) => {
+      if (!abort.signal.aborted) setVideo(next);
+    };
+    /** When the first frame was ready, and its share. */
+    let first: { at: number; share: number } | null = null;
+    let made: VideoJob['file'];
+    try {
+      // The video library loads only now.
+      const { makeVideo } = await import('../../mosaic/video');
+      abort.signal.throwIfAborted();
+      const source = o.frames(chosen.size, true);
+      if (!source) return;
+      const { faces, holds } = o.video();
+      const { sound } = o;
+      const { blob, silent } = await makeVideo({
+        source,
+        faces,
+        holds,
+        sound:
+          sound &&
+          (async () => {
+            show({ stage: 'music', percent: 0, left: null });
+            const composer = createComposer();
+            try {
+              return await sound(composer);
+            } finally {
+              composer.close();
+            }
+          }),
+        choice: chosen,
+        signal: abort.signal,
+        pause: isPhone() ? pauseForPhone : undefined,
+        onProgress: (share) => {
+          if (share >= 1) return show({ stage: 'saving', percent: 100, left: null });
+          const at = performance.now();
+          first ??= { at, share };
+          const known = at - first.at >= ESTIMATE_AFTER_MS && share - first.share >= ESTIMATE_AFTER_SHARE;
+          const left = known ? Math.max(1, Math.round(((at - first.at) * (1 - share)) / (share - first.share) / 1000)) : null;
+          show({ stage: 'frames', percent: Math.floor(share * 100), left });
+        },
+      });
+      if (abort.signal.aborted) return;
+      const name = fileName('mp4', new Date(), o.prefix);
+      // A computer saves at once. A phone waits for a tap on the panel.
+      if (!isPhone()) saveBlob(blob, name);
+      made = { blob, name, started: !isPhone() };
+      if (silent) setFailed('The video has no sound. This browser cannot encode it.');
+    } catch {
+      if (!abort.signal.aborted) setFailed('Could not make the video.');
+    } finally {
+      if (job.current === abort) {
+        job.current = null;
+        setVideo(made ? { stage: 'saved', percent: 100, left: null, file: made } : null);
+      }
+    }
+  };
+
+  const shareVideo = async (file: { blob: Blob; name: string }) => {
+    setFailed(null);
+    try {
+      await navigator.share({ files: [videoFile(file)] });
+    } catch (error) {
+      // The viewer closed the sheet: that is not a failure.
+      if ((error as Error).name !== 'AbortError') setFailed('Could not share the video. Select Download.');
+    }
+  };
+  const ready = video?.file;
+  const canShare = ready !== undefined && (navigator.canShare?.({ files: [videoFile(ready)] }) ?? false);
+
+  return {
+    saving,
+    savePicture,
+    /** Null if this browser cannot make a video. */
+    choice,
+    video,
+    making,
+    downloadVideo,
+    cancelVideo,
+    closeVideo: () => setVideo(null),
+    download: () => saveBlob(ready!.blob, ready!.name),
+    share: canShare ? () => void shareVideo(ready) : undefined,
+    failed,
+  };
+}

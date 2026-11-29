@@ -21,6 +21,7 @@
 - Limits: 5 photos for each person, 100 people, 2 shared photos for each link, 6 links for each person, 600 links, 12 link photos.
 - Times: intro `INTRO_MS` (2500), each year 1000 to 5000 ms (default 2000), final hold 6000. Fade after 3 quiet years.
 - Names show on screen only. A picture and a video show the year and no names.
+- The galaxy video starts and ends with a PixdeX card of 1.5 s (`CARD_MS` in `src/galaxy/timeline.ts`). `videoMs(show) = show + 2 * CARD_MS`. `Scene.card` is `{ kind: 'start' | 'end'; alpha: number } | null`, and the renderer draws it. The video passes `holds` that include both cards to `makeVideo`, and `galaxySpans(videoMs(show))` to the music. The Mosaic does not change.
 - Hide controls that a viewer cannot use. Do not disable them.
 - Actions are icon buttons (`Control` in `MosaicControls.tsx`: tooltip and accessible name), not text buttons. This includes "See all", "Open person", "Retry" and "Close".
 - Use the existing colours: the Mosaic dark page and bar, `gray.0` icons, and the `aurora`, blue and violet shades of `src/theme.ts` for the groups and glow. Do not add the yellow accent of the mockup.

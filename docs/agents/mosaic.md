@@ -32,10 +32,13 @@ of the ones before it.
 | `src/mosaic/videoStore.ts` | The video file in browser storage. No library import |
 | `src/mosaic/video.ts` | MP4 with WebCodecs and `mediabunny`, loaded with `import()` on download |
 | `src/mosaic/support.ts` | `hasWebGpu` and `videoChoice`. Keep it apart, so the person page does not load the renderer |
+| `src/components/mosaic/useShowExport.ts` | Picture and video of a show: progress, cancel, share, save. The People Galaxy uses it too |
 | `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `PlayerBar`, `ShowControls`, `VideoProgress`, `useFullView`, `SavedList`, `TileCard`, `MosaicControls` |
 
 ## Behaviour
 
+- Shared with the People Galaxy ([galaxy](galaxy.md)): the player, `music/` (`Span`, `renderSpans`, the `spans` option of
+  the soundtrack), `capture.ts`, `video.ts`, `useShowExport`. Check both pages after a change to one of them.
 - The person page shows the "Mosaic" icon only with a cover, 12 photos or more, and `navigator.gpu`.
 - Route: `/people/:id/mosaic?with=<id>,<id>`. The page keeps at most 3 visible others from `with`.
 - The stage turns the player time into one movement and a progress. It sends a movement to the renderer only when it

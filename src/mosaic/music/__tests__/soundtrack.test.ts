@@ -171,3 +171,21 @@ describe('mosaic soundtrack', () => {
     expect(composer.close).toHaveBeenCalled();
   });
 });
+
+describe('soundtrack with own parts', () => {
+  const spans = () => [{ start: INTRO_MS, ms: 4000 }, { start: INTRO_MS + 4000, ms: 4000 }];
+  const parts = () => requests.map(([, p]) => p).filter((p) => p.kind === 'phrase');
+
+  it('plays the given parts of one long face, ends with the final chord and does not loop', async () => {
+    player = createPlayer({ faces: 1, t: 0, paused: false, reduced: false, holds: [8000] });
+    soundtrack = createSoundtrack(player, { composer: () => composer, context: makeContext, spans });
+    player.start(Date.now());
+    soundtrack.setTrack('sunshine');
+    await run(INTRO_MS + 8500);
+    expect(parts()).toEqual([
+      { kind: 'phrase', index: 0, ms: 4000, last: false },
+      { kind: 'phrase', index: 1, ms: 4000, last: true },
+    ]);
+    expect(sources).toHaveLength(3);
+  });
+});

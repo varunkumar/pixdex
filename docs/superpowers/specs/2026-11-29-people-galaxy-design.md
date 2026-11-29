@@ -50,6 +50,7 @@ the years.
 | Reduced motion | A still galaxy, without play |
 | Controls | Icons, not text buttons |
 | Colours | The existing colour patterns of PixdeX |
+| Cards | The galaxy video starts and ends with a PixdeX card of 1.5 s |
 
 ## Approaches (data)
 
@@ -134,6 +135,8 @@ These follow the Mosaic rules in [`docs/agents/mosaic.md`](../../agents/mosaic.m
   viewer. It has no selection.
 - A picture has the camera angle and the year of the playhead. It has no selection.
 - A picture and a video show the year and no names.
+- A video starts with a card of 1.5 s ("PixdeX", "People Galaxy") and ends with a card of 1.5 s ("PixdeX"). The music
+  covers both. The screen and a picture have no card, because the finished galaxy must stay open to explore.
 - Reduced motion: no play, no music button, no light movement and no automatic turn. Fly-to is a cross-fade. The
   picture stays. The video stays, silent and with full motion, as for the Mosaic.
 
