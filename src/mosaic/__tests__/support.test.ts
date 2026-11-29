@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { VIDEO_CHOICES, videoChoice } from '../support';
+import { PHONE_CHOICES, VIDEO_CHOICES, videoChoice } from '../support';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -11,10 +11,18 @@ const encoder = (sizes: number[]) => {
 
 describe('video support', () => {
   it('uses the sizes of the design', () => {
-    expect(VIDEO_CHOICES.map((c) => [c.size, c.bitrate, c.codec])).toEqual([
-      [2160, 24_000_000, 'avc1.640034'],
-      [1080, 10_000_000, 'avc1.64002a'],
+    expect(VIDEO_CHOICES.map((c) => [c.size, c.fps, c.bitrate, c.codec])).toEqual([
+      [2160, 60, 24_000_000, 'avc1.640034'],
+      [1080, 60, 10_000_000, 'avc1.64002a'],
     ]);
+    expect(PHONE_CHOICES.map((c) => [c.size, c.fps, c.bitrate, c.codec])).toEqual([[1080, 30, 8_000_000, 'avc1.64002a']]);
+  });
+
+  it('gives a phone or a tablet the small video, because a large one can end the page', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+    const asked = encoder([2160, 1080]);
+    await expect(videoChoice()).resolves.toMatchObject({ size: 1080, fps: 30 });
+    expect(asked).toHaveBeenCalledExactlyOnceWith({ codec: 'avc1.64002a', width: 1080, height: 1080, bitrate: 8_000_000, framerate: 30 });
   });
 
   it('takes the largest size that the browser encodes at 60 frames each second', async () => {

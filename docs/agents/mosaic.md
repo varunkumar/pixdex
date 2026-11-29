@@ -79,6 +79,8 @@ of the ones before it.
   failure keeps the thumbnail with no message. Close stops the load. Do not load an original before a card opens.
 - The camera saves the moment at the playhead as a PNG of 4000 by 4000 px. It shows only after every photo and
   portrait is ready. It has no lens, bridge, controls or names, and a solid dark background. It sends no request.
+- Phones and tablets (coarse main pointer) make 1080 px at 30 fps: a 2160 px video ended the page on an iPhone 16
+  Pro Max (likely memory, not confirmed). The stage is `locked` while a video is made, so the screen and music stop.
 - Download makes an MP4 (H.264, with the picked track as AAC) of 2160 px at 60 fps, else 1080 px. The button is hidden if the browser
   cannot encode either. It holds the intro and each face once, and ends on the last face. Full motion, also with
   reduced motion.

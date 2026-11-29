@@ -40,6 +40,16 @@ A held face is completely still. The owner wants a little life in it, and a bett
 - "Cancel" is in the panel. The download button is hidden while a video is made.
 - After the save, the panel says so until the viewer closes it.
 
+## Video on a phone
+
+The page crashed on an iPhone 16 Pro Max while it encoded a video of about 26 s (3 people). The likely cause is
+memory. It is not confirmed.
+
+- A device with a coarse main pointer (phone or tablet) makes 1080 px, 30 frames each second, 8 Mbit/s. Others keep
+  2160 px at 60.
+- The screen holds still and the music stops while a video is made, on every device.
+- Held back: a fragmented MP4 that is written in pieces. Add it if a phone still crashes.
+
 ## Performance
 
 - Worker, D1 and requests: no change.

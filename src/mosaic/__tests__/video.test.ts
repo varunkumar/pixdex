@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FrameSource } from '../capture';
-import { makeVideo, VIDEO_FPS } from '../video';
+import { makeVideo } from '../video';
 
 const library = vi.hoisted(() => ({
   log: [] as string[],
@@ -40,7 +40,7 @@ vi.mock('mediabunny', () => ({
   },
 }));
 
-const choice = { size: 2160, bitrate: 24_000_000, codec: 'avc1.640034' };
+const choice = { size: 2160, fps: 60, bitrate: 24_000_000, codec: 'avc1.640034' };
 let drawn: number[];
 let destroyed: number;
 const source: FrameSource = {
@@ -75,7 +75,6 @@ describe('mosaic video', () => {
   it('encodes H.264 at 60 frames each second', async () => {
     const { blob, silent } = await make();
     expect(silent).toBe(false);
-    expect(VIDEO_FPS).toBe(60);
     expect(blob.type).toBe('video/mp4');
     expect(blob.size).toBe(8);
     expect(library.tracks[0][0]).toBe(source.canvas);
@@ -150,5 +149,15 @@ describe('mosaic video', () => {
   it('takes a different time for each person', async () => {
     await make({ faces: 2, holds: [3000, 4000] });
     expect(drawn).toHaveLength(690);
+  });
+
+  it('draws and sends the frame rate of the choice', async () => {
+    const sound = async () => ({ left: new Float32Array(2.5 * 44100), right: new Float32Array(2.5 * 44100) });
+    await make({ faces: 1, holds: 3000, sound, choice: { ...choice, size: 1080, fps: 30 } });
+    expect(drawn).toHaveLength(165);
+    expect(drawn[30]).toBe(1000);
+    expect(library.add.mock.calls[30]).toEqual([1, 1 / 30]);
+    expect(library.log[0]).toBe('track 30');
+    expect(library.audio).toEqual([44100, 44100, 22050]);
   });
 });
