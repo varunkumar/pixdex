@@ -36,6 +36,14 @@ export function momentOf(t: number, years: number, yearMs: number): GalaxyMoment
   return { kind: 'year', index, progress: (t - yearStart(index, yearMs)) / yearMs };
 }
 
+/** The time of the same moment after a change of the time for each year. */
+export function sameMoment(t: number, years: number, from: number, to: number): number {
+  const moment = momentOf(t, years, from);
+  if (moment.kind === 'intro') return t;
+  if (moment.kind === 'year') return yearStart(moment.index, to) + moment.progress * to;
+  return yearStart(years, to) + t - yearStart(years, from);
+}
+
 /** The time one year later or earlier: the intro is before the first year and the final hold after the last. */
 export function stepYear(t: number, by: 1 | -1, years: number, yearMs: number): number {
   const moment = momentOf(t, years, yearMs);

@@ -100,19 +100,28 @@ describe('galaxy player', () => {
     expect(props().player.get().paused).toBe(true);
   });
 
-  it('saves the music and the time for each year, and keeps the share of the show', async () => {
+  it('saves the music and the time for each year, and stays on the same moment', async () => {
     await show();
     click('Music: Off');
     fireEvent.click(await screen.findByRole('button', { name: 'Forever' }));
     expect(music.setTrack).toHaveBeenLastCalledWith('forever');
-    act(() => props().player.seek(7500, 0)); // half of the hold of 10 s after the intro of 2.5 s
+    act(() => props().player.seek(5500, 0)); // halfway through the second year
     click('Time for each year');
     fireEvent.change(await screen.findByRole('slider', { name: 'Seconds for each year' }), { target: { value: '4' } });
     expect(props().yearMs).toBe(4000);
-    expect(props().player.get().t).toBe(2500 + 7000);
+    // Still halfway through the second year.
+    expect(props().player.get().t).toBe(2500 + 4000 + 2000);
     expect(JSON.parse(window.localStorage.getItem('pixdex.galaxy.show')!)['v@x']).toEqual({ track: 'forever', yearMs: 4000 });
     const spans = (music.options as { spans: (s: unknown) => { start: number; ms: number }[] }).spans(props().player.get());
     expect(spans[spans.length - 1].start + spans[spans.length - 1].ms).toBeCloseTo(2500 + 14000);
+  });
+
+  it('keeps the same place in the final hold when the year time changes', async () => {
+    await show();
+    act(() => props().player.seek(2500 + 4000 + 1000, 0));
+    click('Time for each year');
+    fireEvent.change(await screen.findByRole('slider', { name: 'Seconds for each year' }), { target: { value: '5' } });
+    expect(props().player.get().t).toBe(2500 + 10000 + 1000);
   });
 
   it('shows picture and video only after the face pictures settled', async () => {

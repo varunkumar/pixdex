@@ -74,6 +74,8 @@ Local D1, 16,000 photos in 40 albums, 15,000 named faces on 7,500 photos, 100 pe
 
 - `GalaxyBar` uses the styles of the Mosaic bar. Reduced motion hides play, the timeline, music and the year time. It
   keeps the People list, the picture and a silent video.
+- A change of the year time keeps the same year and the same share of it (`sameMoment`).
+- A restored selection of a person or link that the data does not have counts as no selection.
 - The year time is 1 to 5 s (default 2). The track and the time are saved for each viewer (`pixdex.galaxy.show`).
 - The music has parts of about 8 s over the show (`galaxySpans`), not one part for each year.
 - Picture and video use `useShowExport` and `withCards`. Both draw the year and no names. A picture keeps the camera
