@@ -18,8 +18,9 @@ export const TOUCH_LIFT = 90;
 /** Height kept free for the toolbar and the player bar. */
 const CONTROLS_PX = 176;
 
-export function boardFor(width: number, height: number): Board {
-  const size = Math.max(1, Math.min(width, height - CONTROLS_PX));
+/** With `full`, the controls lie over the mosaic, so no height is kept for them. */
+export function boardFor(width: number, height: number, full = false): Board {
+  const size = Math.max(1, Math.min(width, height - (full ? 0 : CONTROLS_PX)));
   return { x: (width - size) / 2, y: (height - size) / 2, size };
 }
 

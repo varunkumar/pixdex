@@ -75,16 +75,24 @@ const seek = (t: number) => act(async () => (player.seek(t, Date.now()), void (a
 const spies = { onPick: vi.fn(), onError: vi.fn(), onComplete: vi.fn() };
 let handle: StageHandle;
 let player: Player;
-let control: { setPeople: (p: PersonSummary[]) => void; setPhotos: (p: MosaicPhoto[]) => void; setLocked: (v: boolean) => void };
+let control: {
+  setPeople: (p: PersonSummary[]) => void;
+  setPhotos: (p: MosaicPhoto[]) => void;
+  setLocked: (v: boolean) => void;
+  setFull: (v: boolean) => void;
+  setQuiet: (v: boolean) => void;
+};
 
 function Harness({ initial }: { initial: MosaicPhoto[] }) {
   const [list, setPhotos] = useState(initial);
   const [locked, setLocked] = useState(false);
   const [people, setPeople] = useState(() => [person('a'), person('b')]);
+  const [full, setFull] = useState(false);
+  const [quiet, setQuiet] = useState(false);
   // Every render, so the test always reads the newest values.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
-    control = { setPhotos, setPeople, setLocked };
+    control = { setPhotos, setPeople, setLocked, setFull, setQuiet };
   });
   return (
     <MosaicStage
@@ -92,6 +100,8 @@ function Harness({ initial }: { initial: MosaicPhoto[] }) {
       photos={list}
       player={player}
       locked={locked}
+      full={full}
+      quiet={quiet}
       label="Mosaic of a"
       onPick={spies.onPick}
       onError={spies.onError}
@@ -573,9 +583,12 @@ describe('MosaicStage', () => {
 
   it('shimmers a still face, also in pause, and goes on drawing', async () => {
     await atRest();
+    renderer.draw.mockClear();
     await wait(1800);
     expect(shimmer()).toMatchObject({ amount: 1 });
-    expect(shimmer()!.sweep).toBeGreaterThan(0);
+    // The sweep starts and ends at a random time, so any of the frames can hold it.
+    await wait(1400);
+    expect(renderer.draw.mock.calls.some(([, light]) => ((light as { sweep: number } | undefined)?.sweep ?? -1) > 0)).toBe(true);
     act(() => player.toggle(Date.now()));
     await wait(3000);
     const clock = shimmer()!.clock;
@@ -623,6 +636,28 @@ describe('MosaicStage', () => {
     handle.frames(4000)!.draw(holdStart(0) + 2000);
     handle.frames(2160, true)!.draw(holdStart(0) + 2000);
     expect(snapshot.draw.mock.calls.map(([, light]) => light?.amount)).toEqual([undefined, 1]);
+  });
+
+  it('uses the whole height in full screen', async () => {
+    await atRest();
+    act(() => control.setFull(true));
+    await flush();
+    expect(renderer.resize.mock.lastCall![3]).toEqual({ x: 100, y: 0, size: 800 });
+    act(() => control.setFull(false));
+    await flush();
+    expect(renderer.resize.mock.lastCall![3]).toEqual({ x: 188, y: 88, size: 624 });
+  });
+
+  it('does not pick a photo with the tap that brings the controls back', async () => {
+    const { surface } = await atRest({ paused: true });
+    act(() => control.setQuiet(true));
+    fireEvent.pointerDown(surface, { pointerType: 'mouse', button: 0, ...at(10, 10) });
+    // The page shows the controls at once, before the tap ends.
+    act(() => control.setQuiet(false));
+    fireEvent.pointerUp(surface, { pointerType: 'mouse', button: 0, ...at(10, 10) });
+    expect(spies.onPick).not.toHaveBeenCalled();
+    tap(surface, at(10, 10));
+    expect(spies.onPick).toHaveBeenCalledTimes(1);
   });
 
   it('destroys the renderer on close', async () => {

@@ -1,6 +1,6 @@
 import { ActionIcon, Group, Menu, Tooltip } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { MdAutorenew, MdClose, MdPersonAdd } from 'react-icons/md';
+import { MdAutorenew, MdClose, MdFullscreen, MdFullscreenExit, MdPersonAdd } from 'react-icons/md';
 import type { PersonSummary } from '../../types/api';
 import FaceTile from '../FaceTile';
 
@@ -24,6 +24,9 @@ export function MosaicToolbar(props: {
   saved?: ReactNode;
   onRegenerate?: () => void;
   regenerating: boolean;
+  /** The full screen button. */
+  full?: boolean;
+  onFull?: () => void;
   onClose: () => void;
 }) {
   return (
@@ -57,6 +60,11 @@ export function MosaicToolbar(props: {
       {props.onRegenerate && (
         <Control label="Regenerate" onClick={props.onRegenerate} loading={props.regenerating}>
           <MdAutorenew size={24} />
+        </Control>
+      )}
+      {props.onFull && (
+        <Control label={props.full ? 'Exit full screen' : 'Full screen'} onClick={props.onFull}>
+          {props.full ? <MdFullscreenExit size={26} /> : <MdFullscreen size={26} />}
         </Control>
       )}
       <Control label="Close mosaic" onClick={props.onClose}>

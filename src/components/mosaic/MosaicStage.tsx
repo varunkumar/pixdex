@@ -97,6 +97,10 @@ export default function MosaicStage(props: {
   player: Player;
   /** True while the card is open: no lens and no picks. */
   locked: boolean;
+  /** The mosaic uses the whole height, and the controls lie over it. */
+  full?: boolean;
+  /** The controls are hidden: a tap only brings them back. */
+  quiet?: boolean;
   label: string;
   onPick: (picked: Picked) => void;
   onError: (kind: 'pictures' | 'device') => void;
@@ -122,7 +126,7 @@ export default function MosaicStage(props: {
   const idle = useRef<{ face: string; since: number; seed: number } | null>(null);
   const lensOpen = useRef(false);
   const reported = useRef(false);
-  const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const press = useRef<{ x: number; y: number; moved: boolean; wake: boolean } | null>(null);
   const failed = useRef(false);
   useLayoutEffect(() => {
     latest.current = props;
@@ -346,6 +350,9 @@ export default function MosaicStage(props: {
     pictures.waiting.clear();
   }, []);
 
+  /** Places the board again, also when only the room for the controls changes. */
+  const remeasure = useRef<() => void>(() => {});
+
   // The canvas is new for each renderer, so a late renderer cannot touch the canvas of the next one.
   useEffect(() => {
     const element = document.createElement('canvas');
@@ -357,9 +364,10 @@ export default function MosaicStage(props: {
 
     const measure = () => {
       const { width, height } = element.getBoundingClientRect();
-      board.current = boardFor(width, height);
+      board.current = boardFor(width, height, latest.current.full);
       renderer.current?.resize(width, height, Math.min(window.devicePixelRatio || 1, 2), board.current);
     };
+    remeasure.current = measure;
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -388,6 +396,11 @@ export default function MosaicStage(props: {
       element.remove();
     };
   }, [side, fail, upload]);
+
+  useEffect(() => {
+    remeasure.current();
+    request.current();
+  }, [props.full]);
 
   // A new list or new people can end the ready state without any other event.
   useEffect(() => {
@@ -501,7 +514,7 @@ export default function MosaicStage(props: {
     const down = press.current;
     press.current = null;
     if (event.pointerType === 'touch') closeLens();
-    if (!down || down.moved || locked) return;
+    if (!down || down.moved || down.wake || locked) return;
     const now = player.get();
     // A click during the intro shows the finished face.
     if (now.started && momentAt(now.t, now.faces, now.holds).kind === 'intro') return player.goTo(0, Date.now());
@@ -526,7 +539,8 @@ export default function MosaicStage(props: {
       className="pdx-mosaic-stage"
       style={{ position: 'absolute', inset: 0, touchAction: 'none' }}
       onPointerDown={(event) => {
-        if (event.button === 0) press.current = { x: event.clientX, y: event.clientY, moved: false };
+        if (event.button === 0)
+          press.current = { x: event.clientX, y: event.clientY, moved: false, wake: latest.current.quiet === true };
       }}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
