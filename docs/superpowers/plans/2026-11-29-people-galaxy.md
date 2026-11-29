@@ -22,6 +22,8 @@
 - Times: intro `INTRO_MS` (2500), each year 1000 to 5000 ms (default 2000), final hold 6000. Fade after 3 quiet years.
 - Names show on screen only. A picture and a video show the year and no names.
 - Hide controls that a viewer cannot use. Do not disable them.
+- Actions are icon buttons (`Control` in `MosaicControls.tsx`: tooltip and accessible name), not text buttons. This includes "See all", "Open person", "Retry" and "Close".
+- Use the existing colours: the Mosaic dark page and bar, `gray.0` icons, and the `aurora`, blue and violet shades of `src/theme.ts` for the groups and glow. Do not add the yellow accent of the mockup.
 - The Mosaic does not change in behaviour. Do not edit a Mosaic test to make it pass.
 - Add each new document fact in the commit that makes it true. Do not bypass the pre-commit hook.
 - End each commit message with the attribution lines of the session.
