@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { workerApiClient } from "../../services/api/WorkerApiClient";
 import {
   leaveAndGoBack,
@@ -739,3 +739,40 @@ describe("People: ignoring faces", () => {
     expect(router.state.location.search).toBe("?groups=3");
   });
 });
+
+describe("People galaxy button", () => {
+  const person = (id: string, photoCount: number) => ({
+    id, name: id, faceCount: photoCount, photoCount, canEdit: true, cover: null,
+  });
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(workerApiClient.getMe).mockResolvedValue({ email: "owner@example.com", admin: false });
+    vi.mocked(workerApiClient.getReviewQueue).mockResolvedValue([]);
+    vi.mocked(workerApiClient.getFaceGroups).mockResolvedValue({ groups: [], scanned: 0, nextCursor: null });
+    Object.defineProperty(navigator, "gpu", { configurable: true, value: {} });
+  });
+  afterEach(() => void Reflect.deleteProperty(navigator, "gpu"));
+  const loaded = () => screen.findByText("a");
+  const link = () => screen.queryByRole("link", { name: "People Galaxy" });
+
+  it("opens the galaxy with 2 people of 5 photos", async () => {
+    vi.mocked(workerApiClient.getPeople).mockResolvedValue([person("a", 5), person("b", 9)]);
+    show();
+    await loaded();
+    expect(link()).toHaveAttribute("href", "/people/galaxy");
+  });
+
+  it("is absent with 1 such person, and without WebGPU", async () => {
+    vi.mocked(workerApiClient.getPeople).mockResolvedValue([person("a", 5), person("b", 4)]);
+    const first = show();
+    await loaded();
+    expect(link()).toBeNull();
+    first.unmount();
+    Reflect.deleteProperty(navigator, "gpu");
+    vi.mocked(workerApiClient.getPeople).mockResolvedValue([person("a", 5), person("b", 9)]);
+    show();
+    await loaded();
+    expect(link()).toBeNull();
+  });
+});
+

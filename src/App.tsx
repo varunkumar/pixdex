@@ -47,6 +47,8 @@ const router = createBrowserRouter([
       { path: '/photos/:id', element: <PhotoDetail /> },
       { path: '/people', element: <People /> },
       { path: '/review', element: <ReviewQueue /> },
+      // Its own chunk: only a viewer who opens the galaxy loads its renderer.
+      { path: '/people/galaxy', lazy: async () => ({ Component: (await import('./components/galaxy/GalaxyPage')).default }) },
       { path: '/people/:id', element: <PersonPage /> },
       { path: '/people/:id/review', element: <ReviewAutoFaces /> },
       // Its own chunk: only a viewer who opens the mosaic loads the renderer.

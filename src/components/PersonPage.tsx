@@ -4,7 +4,7 @@ import { notifications } from '@mantine/notifications';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import type { IconType } from 'react-icons';
-import { MdAutoFixHigh } from 'react-icons/md';
+import { MdAutoFixHigh, MdHub } from 'react-icons/md';
 import { TbCalendar, TbDotsVertical, TbSparkles, TbStar } from 'react-icons/tb';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useHistoryState } from '../hooks/useHistoryState';
@@ -34,6 +34,8 @@ import SortIcons from './SortIcons';
 const PHOTO_PAGE_SIZES = [12, 24, 48] as const;
 /** A mosaic of fewer photos repeats each one too much. */
 const MOSAIC_MIN_PHOTOS = 12;
+/** The galaxy shows a person with this many photos or more. */
+const GALAXY_MIN_PHOTOS = 5;
 
 const SORT_OPTIONS: { value: PhotoSort; label: string; icon?: IconType; text?: string }[] = [
   { value: 'date', label: 'Newest first', icon: TbCalendar },
@@ -300,22 +302,37 @@ const PersonPage = () => {
                 {!person.canEdit && <PersonLabelEditor personId={person.id} name={person.name} />}
               </Stack>
             </Group>
-            {person.cover && person.photoCount >= MOSAIC_MIN_PHOTOS && hasWebGpu() && (
-              <Tooltip label="Mosaic">
-                <ActionIcon
-                  component={Link}
-                  to={`/people/${id}/mosaic`}
-                  state={{ fromPerson: true }}
-                  viewTransition
-                  size="lg"
-                  variant="light"
-                  aria-label="Mosaic"
-                  ml="auto"
-                >
-                  <MdAutoFixHigh size={20} />
-                </ActionIcon>
-              </Tooltip>
-            )}
+            <Group gap="xs" ml="auto" wrap="nowrap">
+              {person.photoCount >= GALAXY_MIN_PHOTOS && hasWebGpu() && (
+                <Tooltip label="Show in People Galaxy">
+                  <ActionIcon
+                    component={Link}
+                    to={`/people/galaxy?person=${encodeURIComponent(id)}`}
+                    state={{ fromApp: true }}
+                    size="lg"
+                    variant="light"
+                    aria-label="Show in People Galaxy"
+                  >
+                    <MdHub size={20} />
+                  </ActionIcon>
+                </Tooltip>
+              )}
+              {person.cover && person.photoCount >= MOSAIC_MIN_PHOTOS && hasWebGpu() && (
+                <Tooltip label="Mosaic">
+                  <ActionIcon
+                    component={Link}
+                    to={`/people/${id}/mosaic`}
+                    state={{ fromPerson: true }}
+                    viewTransition
+                    size="lg"
+                    variant="light"
+                    aria-label="Mosaic"
+                  >
+                    <MdAutoFixHigh size={20} />
+                  </ActionIcon>
+                </Tooltip>
+              )}
+            </Group>
             {person?.canEdit && (
               <Group gap="xs">
                 <Button

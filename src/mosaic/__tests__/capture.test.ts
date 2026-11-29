@@ -61,3 +61,9 @@ describe('mosaic capture', () => {
     expect(order[order.length - 1]).toBe('destroy');
   });
 });
+
+describe('fileName with a prefix', () => {
+  it('names the file after the show', () => {
+    expect(fileName('mp4', new Date(2026, 0, 2, 3, 4, 5), 'pixdex-galaxy')).toBe('pixdex-galaxy-2026-01-02-030405.mp4');
+  });
+});

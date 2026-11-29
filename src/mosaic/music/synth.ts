@@ -214,9 +214,15 @@ export function renderPart(id: TrackId, part: Part): Sound {
   return sound;
 }
 
-/** The sound of a video: the intro and each face once. The last face ends with the final chord. */
-export function renderShow(id: TrackId, faces: number, holds: Holds): Sound {
-  const samples = Math.round((videoDuration(faces, holds) * RATE) / 1000);
+/** One part of the music after the intro, in milliseconds from the start of the show. */
+export interface Span {
+  start: number;
+  ms: number;
+}
+
+/** The sound of a video: the intro, then the parts. The last part ends with the final chord. */
+export function renderSpans(id: TrackId, spans: Span[], totalMs: number): Sound {
+  const samples = Math.round((totalMs * RATE) / 1000);
   const sound: Sound = { left: new Float32Array(samples), right: new Float32Array(samples) };
   const mix = (part: Part, startMs: number) => {
     const piece = renderPart(id, part);
@@ -227,13 +233,20 @@ export function renderShow(id: TrackId, faces: number, holds: Holds): Sound {
     }
   };
   mix({ kind: 'intro' }, 0);
-  for (let face = 0; face < faces; face++) {
-    const last = face === faces - 1;
-    const ms = last ? holdOf(holds, face) : slotMs(faces, holds, face);
-    mix({ kind: 'phrase', index: face, ms, last }, holdStart(face, holds));
-  }
+  spans.forEach((span, index) => mix({ kind: 'phrase', index, ms: span.ms, last: index === spans.length - 1 }, span.start));
   const fade = FADE_S * RATE;
   for (const data of [sound.left, sound.right])
     for (let i = 0; i < samples; i++) data[i] = clamp(data[i] * Math.min(1, (samples - 1 - i) / fade));
   return sound;
 }
+
+/** The parts of a Mosaic: one for each face. The last one has no movement. */
+export const faceSpans = (faces: number, holds: Holds): Span[] =>
+  Array.from({ length: faces }, (_, face) => ({
+    start: holdStart(face, holds),
+    ms: face === faces - 1 ? holdOf(holds, face) : slotMs(faces, holds, face),
+  }));
+
+/** The sound of a Mosaic video: the intro and each face once. */
+export const renderShow = (id: TrackId, faces: number, holds: Holds): Sound =>
+  renderSpans(id, faceSpans(faces, holds), videoDuration(faces, holds));
