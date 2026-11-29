@@ -9,4 +9,5 @@ export interface Env {
   CF_ACCESS_GROUP_ID: string;
   ENROLL_LIMITER?: RateLimit;
   MOSAIC_LIMITER?: RateLimit;
+  GALAXY_LIMITER?: RateLimit;
 }
