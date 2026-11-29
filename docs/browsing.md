@@ -53,7 +53,7 @@ Many photos fly in and form the face of a person.
 1. Open the page of a person who has a cover and 12 photos or more.
 2. Select the magic wand icon ("Mosaic"). The browser must support WebGPU.
 
-- A face that holds shimmers: some tiles twinkle, and a soft light crosses it.
+- A face that holds shimmers: random tiles twinkle or grow for a moment, and a soft light crosses it from a random side.
 - Add up to 3 more people. The face then changes from one person to the next, and the tiles stay in place.
 - Point at the mosaic to see the photos near the pointer. On a phone, drag your finger.
 - Select a tile to see its photo. From there, open the photo page. "Back" returns to the same moment.
