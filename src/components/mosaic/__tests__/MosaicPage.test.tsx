@@ -501,6 +501,169 @@ describe('MosaicPage', () => {
       });
     });
 
+    describe('leave warning', () => {
+      const asks = () => screen.queryByRole('heading', { name: 'Leave and lose the video?' });
+      const unload = () => {
+        const event = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+
+      it('asks on Close while the video is made, and Stay keeps the work', async () => {
+        const { router } = await ready_();
+        await download();
+        click('Close mosaic');
+        expect(asks()).toBeInTheDocument();
+        click('Stay');
+        expect(asks()).toBeNull();
+        expect(router.state.location.pathname).toBe('/people/a/mosaic');
+        expect(job.signal.aborted).toBe(false);
+        click('Close mosaic');
+        await act(async () => click('Leave'));
+        await screen.findByText('person page');
+        expect(job.signal.aborted).toBe(true);
+      });
+
+      it('blocks in-app links and Back, but not a change of search parameters', async () => {
+        const { router } = await ready_();
+        await act(() => router.navigate('/elsewhere'));
+        await act(() => router.navigate(-1));
+        await ready();
+        await start();
+        await act(async () => props().onComplete!(true));
+        await download();
+        await act(() => router.navigate('/elsewhere'));
+        expect(asks()).toBeInTheDocument();
+        click('Stay');
+        await act(() => router.navigate(1));
+        expect(asks()).toBeInTheDocument();
+        click('Stay');
+        await act(() => router.navigate('/people/a/mosaic?with=b&x=1', { replace: true }));
+        expect(asks()).toBeNull();
+        expect(router.state.location.search).toBe('?with=b&x=1');
+      });
+
+      it('asks the browser to warn on reload, only while the video is unsaved', async () => {
+        await ready_();
+        expect(unload()).toBe(false);
+        await download();
+        expect(unload()).toBe(true);
+        await act(async () => finish.ok(new Blob(['x'])));
+        // A computer saved it.
+        expect(unload()).toBe(false);
+        click('Close mosaic');
+        await screen.findByText('person page');
+      });
+
+      it('does not ask after Cancel', async () => {
+        await ready_();
+        await download();
+        click('Cancel video');
+        click('Close mosaic');
+        await screen.findByText('person page');
+      });
+
+      it('closes the question when the video fails, and stays on the page', async () => {
+        const { router } = await ready_();
+        await download();
+        click('Close mosaic');
+        await act(async () => finish.fail(new Error('encoder')));
+        expect(asks()).toBeNull();
+        expect(router.state.location.pathname).toBe('/people/a/mosaic');
+      });
+
+      it('keeps the keys away from the show', async () => {
+        await ready_();
+        await download();
+        click('Close mosaic');
+        fireEvent.keyDown(screen.getByRole('button', { name: 'Stay' }), { key: ' ' });
+        fireEvent.keyDown(window, { key: ' ' });
+        expect(props().player.get().paused).toBe(false);
+      });
+
+      describe('with a ready video on a phone', () => {
+        const share = vi.fn();
+        beforeEach(() => {
+          share.mockReset().mockResolvedValue(undefined);
+          vi.stubGlobal('matchMedia', (query: string) => ({
+            matches: query === '(pointer: coarse)',
+            addEventListener() {},
+            removeEventListener() {},
+            addListener() {},
+            removeListener() {},
+          }));
+          Object.defineProperty(navigator, 'share', { configurable: true, value: share });
+          Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+        });
+        afterEach(() => {
+          vi.unstubAllGlobals();
+          for (const key of ['share', 'canShare']) delete (navigator as unknown as Record<string, unknown>)[key];
+        });
+        async function made() {
+          await ready_();
+          await download();
+          await act(async () => finish.ok(new Blob(['x'], { type: 'video/mp4' })));
+        }
+
+        it('asks before "Close message" drops it', async () => {
+          await made();
+          click('Close message');
+          expect(asks()).toBeInTheDocument();
+          click('Stay');
+          expect(screen.getByRole('status')).toHaveTextContent('Your video is ready.');
+          click('Close message');
+          await act(async () => click('Leave'));
+          expect(screen.queryByRole('status')).toBeNull();
+          expect(unload()).toBe(false);
+        });
+
+        it('does not ask after a tap on Download', async () => {
+          await made();
+          click('Download');
+          click('Close message');
+          expect(asks()).toBeNull();
+          expect(screen.queryByRole('status')).toBeNull();
+        });
+
+        it('does not ask after a completed share', async () => {
+          await made();
+          await act(async () => click('Share or open in'));
+          expect(unload()).toBe(false);
+        });
+
+        it('still asks after a share sheet that was closed', async () => {
+          await made();
+          share.mockRejectedValueOnce(new DOMException('closed', 'AbortError'));
+          await act(async () => click('Share or open in'));
+          expect(unload()).toBe(true);
+        });
+
+        it('does not count a late share for a newer video', async () => {
+          await made();
+          let done = () => {};
+          share.mockReturnValueOnce(new Promise<void>((ok) => (done = ok)));
+          await act(async () => click('Share or open in'));
+          video.makeVideo.mockClear();
+          fireEvent.click(screen.getByRole('button', { name: 'Download video' }));
+          await act(async () => click('Leave'));
+          await waitFor(() => expect(video.makeVideo).toHaveBeenCalled());
+          await act(async () => finish.ok(new Blob(['y'], { type: 'video/mp4' })));
+          await act(async () => done());
+          expect(unload()).toBe(true);
+        });
+
+        it('asks before a new video replaces it', async () => {
+          await made();
+          video.makeVideo.mockClear();
+          fireEvent.click(screen.getByRole('button', { name: 'Download video' }));
+          expect(asks()).toBeInTheDocument();
+          expect(video.makeVideo).not.toHaveBeenCalled();
+          await act(async () => click('Leave'));
+          await waitFor(() => expect(video.makeVideo).toHaveBeenCalled());
+        });
+      });
+    });
+
     it('tells the time that is left', async () => {
       await ready_();
       await download();
@@ -556,6 +719,7 @@ describe('MosaicPage', () => {
       await ready_();
       await download();
       click('Close mosaic');
+      await act(async () => click('Leave'));
       await screen.findByText('person page');
       expect(job.signal.aborted).toBe(true);
     });

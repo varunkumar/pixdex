@@ -188,6 +188,20 @@ describe('galaxy player', () => {
     expect(screen.getByRole('button', { name: 'Cancel video' })).toBeInTheDocument();
   });
 
+  it('asks before Close or Escape ends a video', async () => {
+    video.makeVideo.mockReturnValue(new Promise(() => {}));
+    await show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Download video' }));
+    await waitFor(() => expect(props().locked).toBe(true));
+    click('Close galaxy');
+    expect(screen.getByRole('heading', { name: 'Leave and lose the video?' })).toBeInTheDocument();
+    click('Stay');
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'People Galaxy' }), { key: 'Escape' });
+    expect(screen.getByRole('heading', { name: 'Leave and lose the video?' })).toBeInTheDocument();
+    click('Stay');
+    expect(screen.getByTestId('galaxy')).toBeInTheDocument();
+  });
+
   it('keeps only picture and video with reduced motion', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(prefers-reduced-motion: reduce)',
