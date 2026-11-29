@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderPart, renderShow } from '../synth';
+import { renderPart, renderShow, renderSpans } from '../synth';
 import { SAMPLE_RATE, TRACKS } from '../tracks';
 
 const loudest = (data: Float32Array) => data.reduce((max, v) => Math.max(max, Math.abs(v)), 0);
@@ -39,4 +39,13 @@ describe('mosaic synth', () => {
         expect(Math.max(loudest(sound.left), loudest(sound.right))).toBeLessThan(0.99);
       }
   }, 60_000);
+});
+
+describe('renderSpans', () => {
+  it('has the length of the show and ends in silence', () => {
+    const sound = renderSpans('sunshine', [{ start: 2500, ms: 3000 }, { start: 5500, ms: 3000 }], 8500);
+    expect(sound.left).toHaveLength(Math.round((8500 * SAMPLE_RATE) / 1000));
+    expect(Math.abs(sound.left[sound.left.length - 1])).toBeLessThan(0.001);
+    expect(sound.left.some((v) => Math.abs(v) > 0.01)).toBe(true);
+  });
 });
