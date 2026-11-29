@@ -16,7 +16,8 @@ import { arrange, gridFor, type Rgb, type TileInstance } from '../../mosaic/layo
 import { inParallel, loadPortrait, loadTile, PARALLEL } from '../../mosaic/pictures';
 import type { Player } from '../../mosaic/player';
 import { createRenderer, type MosaicRenderer } from '../../mosaic/renderer';
-import { faceOf, MOVE_MS, momentAt } from '../../mosaic/timeline';
+import { shimmerAt, shimmerOfShow } from '../../mosaic/shimmer';
+import { faceOf, holdOf, holdStart, MOVE_MS, momentAt } from '../../mosaic/timeline';
 import type { MosaicPhoto, PersonSummary } from '../../types/api';
 
 export interface Picked {
@@ -40,8 +41,11 @@ interface Pictures {
 }
 
 export interface StageHandle {
-  /** The shown mosaic at any time, at a square size. Null until every photo and portrait is ready. */
-  frames(size: number): FrameSource | null;
+  /**
+   * The shown mosaic at any time, at a square size. Null until every photo and portrait is ready. `shimmer` adds the
+   * light of the still faces.
+   */
+  frames(size: number, shimmer?: boolean): FrameSource | null;
 }
 
 /** The layouts of one list of photos: one for each person. */
@@ -114,6 +118,8 @@ export default function MosaicStage(props: {
   /** When the first layout was drawn, and the timer for a slow flight. */
   const waiting = useRef<{ since: number; timer: number } | null>(null);
   const frame = useRef(0);
+  /** The face that is still on screen, and when it became still on the wall clock. */
+  const idle = useRef<{ face: string; since: number } | null>(null);
   const lensOpen = useRef(false);
   const reported = useRef(false);
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -175,7 +181,7 @@ export default function MosaicStage(props: {
   useImperativeHandle(
     ref,
     () => ({
-      frames(size) {
+      frames(size, shimmer) {
         if (!isReady()) return null;
         const selected = latest.current.people;
         const own: Layouts = { pictures: live.current!, complete: true, byPerson: new Map() };
@@ -194,7 +200,7 @@ export default function MosaicStage(props: {
               snapshot.setMove(buildMove(from, layoutsOfAll[shot.to], shot.kind, side), shot.kind);
               drawnKey = key;
             }
-            snapshot.draw(shot.progress);
+            snapshot.draw(shot.progress, shimmer ? shimmerOfShow(t, selected.length, holds) : undefined);
           },
           destroy: () => snapshot.destroy(),
         };
@@ -253,6 +259,8 @@ export default function MosaicStage(props: {
         drawn.current = { key: 'bridge', layouts: current, cast, person, tiles: to };
       }
 
+      const wasIdle = idle.current;
+      idle.current = null;
       const running = bridge.current;
       if (running) {
         const progress = (time - running.start) / MOVE_MS;
@@ -272,7 +280,19 @@ export default function MosaicStage(props: {
       // The tiles of the face that the show names, for picks and for the next bridge.
       const tiles = shot.from !== null && inRange(shot.from) === face ? from! : to;
       drawn.current = { key, layouts: current, cast, person, tiles };
-      target.draw(shot.progress);
+      // A held face shimmers. The light runs on the wall clock, so it goes on in pause.
+      let light;
+      if (state.started && !state.reduced && !latest.current.locked && moment.kind === 'hold') {
+        const still = `${cast}|${face}`;
+        const elapsed = state.t - holdStart(moment.face, state.holds);
+        idle.current = wasIdle?.face === still ? wasIdle : { face: still, since: time - elapsed };
+        const moves = !state.paused && state.faces > 1;
+        light = shimmerAt(
+          (time - idle.current.since) / 1000,
+          moves ? (holdOf(state.holds, moment.face) - elapsed) / 1000 : Infinity
+        );
+      }
+      target.draw(shot.progress, light);
       if (moment.kind !== 'hold') closeLens();
 
       if (state.started) return;
@@ -296,7 +316,7 @@ export default function MosaicStage(props: {
       const show = latest.current.player;
       show.tick(time);
       draw(time);
-      if (show.running(time) || bridge.current) request.current();
+      if (show.running(time) || bridge.current || idle.current) request.current();
     };
     request.current = () => {
       frame.current ||= requestAnimationFrame(loop);

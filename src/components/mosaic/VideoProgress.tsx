@@ -1,0 +1,74 @@
+import { ActionIcon, Button, Group, Progress, Text } from '@mantine/core';
+import type { ReactElement } from 'react';
+import { MdCheckCircle, MdClose } from 'react-icons/md';
+
+export type VideoStage = 'preparing' | 'music' | 'frames' | 'saving' | 'saved';
+
+export interface VideoJob {
+  stage: VideoStage;
+  /** The percent of the frames that are drawn. */
+  percent: number;
+  /** The estimated seconds that are left, or null while it is not known. */
+  left: number | null;
+}
+
+const TITLES: Record<VideoStage, string> = {
+  preparing: 'Preparing the video',
+  music: 'Composing the music',
+  frames: 'Drawing the frames',
+  saving: 'Saving the file',
+  saved: 'Video saved. Look in your downloads.',
+};
+
+const timeLeft = (seconds: number) =>
+  seconds < 60 ? `About ${seconds} s left` : `About ${Math.floor(seconds / 60)} min ${seconds % 60} s left`;
+
+/** What the video does now, how far it is and how long it still takes. */
+export default function VideoProgress(props: { job: VideoJob; onCancel: () => void; onClose: () => void }): ReactElement {
+  const { stage, percent, left } = props.job;
+  const saved = stage === 'saved';
+  // Only the frames have a known share. The other stages show a moving bar.
+  const measured = stage === 'frames';
+  return (
+    <div className="pdx-mosaic-video">
+      <Group gap="xs" wrap="nowrap" justify="space-between">
+        <Group gap={6} wrap="nowrap">
+          {saved && <MdCheckCircle size={18} aria-hidden />}
+          <Text size="sm" role="status">
+            {TITLES[stage]}
+          </Text>
+        </Group>
+        {saved ? (
+          <ActionIcon variant="subtle" color="gray.0" aria-label="Close message" onClick={props.onClose}>
+            <MdClose size={16} />
+          </ActionIcon>
+        ) : (
+          <Button size="compact-xs" variant="subtle" color="gray.0" aria-label="Cancel video" onClick={props.onCancel}>
+            Cancel
+          </Button>
+        )}
+      </Group>
+      {!saved && (
+        <>
+          <Progress.Root size="sm">
+            <Progress.Section
+              value={measured ? percent : stage === 'saving' ? 100 : 30}
+              color="gray.0"
+              striped={!measured}
+              animated={!measured}
+              aria-label="Video progress"
+            />
+          </Progress.Root>
+          <Group justify="space-between" gap="xs">
+            <Text size="xs" c="gray.4" className="pdx-mosaic-time">
+              {measured ? `${percent}%` : ''}
+            </Text>
+            <Text size="xs" c="gray.4">
+              {measured && left !== null ? timeLeft(left) : 'Keep this page open.'}
+            </Text>
+          </Group>
+        </>
+      )}
+    </div>
+  );
+}

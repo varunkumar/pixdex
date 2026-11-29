@@ -1,4 +1,4 @@
-import { Button, Group, Loader, RingProgress, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { Button, Group, Loader, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   useCallback,
@@ -31,6 +31,7 @@ import {
 import { readShow, writeShow, type ShowSettings } from '../../mosaic/settings';
 import { hasWebGpu, videoChoice, type VideoChoice } from '../../mosaic/support';
 import { faceOf, HOLD_MS, momentAt } from '../../mosaic/timeline';
+import { removeVideoFiles } from '../../mosaic/videoStore';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { personOptions } from '../../services/peopleKeys';
 import type { PersonSummary } from '../../types/api';
@@ -41,11 +42,18 @@ import PlayerBar from './PlayerBar';
 import SavedList from './SavedList';
 import ShowControls from './ShowControls';
 import TileCard from './TileCard';
+import VideoProgress, { type VideoJob } from './VideoProgress';
 
 /** The person of the page and the people they can add. */
 const MAX_ADDED = 3;
 /** How often the page looks if "Regenerate" can show. */
 const CLOCK_MS = 30_000;
+/** The time left shows after this much time and share of the frames: before that, the estimate jumps. */
+const ESTIMATE_AFTER_MS = 1500;
+const ESTIMATE_AFTER_SHARE = 0.05;
+/** The wait after each video frame on a phone or tablet. It makes the work slower, and gentler on memory. */
+const PHONE_PAUSE_MS = 25;
+const pauseForPhone = () => new Promise<void>((done) => window.setTimeout(done, PHONE_PAUSE_MS));
 
 type Mosaic = SavedMosaic & { ids: string[] };
 type Failure = 'pictures' | 'device';
@@ -187,6 +195,8 @@ function MosaicShow(props: {
     }
   };
 
+  // A saved video of an earlier visit can still be in browser storage.
+  useEffect(() => void removeVideoFiles(), []);
   const [choice, setChoice] = useState<VideoChoice | null>(null);
   useEffect(() => {
     let closed = false;
@@ -197,13 +207,15 @@ function MosaicShow(props: {
       closed = true;
     };
   }, []);
-  /** The percent of the video that is made, or null. */
-  const [progress, setProgress] = useState<number | null>(null);
+  /** The video that is made now, or the one that was just saved. */
+  const [video, setVideo] = useState<VideoJob | null>(null);
+  const making = video !== null && video.stage !== 'saved';
   const job = useRef<AbortController | null>(null);
   const cancelVideo = useCallback(() => {
     job.current?.abort();
     job.current = null;
-    setProgress(null);
+    // The message of a saved video stays.
+    setVideo((now) => (now?.stage === 'saved' ? now : null));
   }, []);
   // A video belongs to the choices, people and photos that it started with. Close ends it too.
   const timesKey = holdsFor(people, settings).join();
@@ -213,12 +225,18 @@ function MosaicShow(props: {
     const abort = new AbortController();
     job.current = abort;
     setFailedExport(null);
-    setProgress(0);
+    setVideo({ stage: 'preparing', percent: 0, left: null });
+    const show = (next: VideoJob) => {
+      if (!abort.signal.aborted) setVideo(next);
+    };
+    /** When the first frame was ready, and its share. */
+    let first: { at: number; share: number } | null = null;
+    let saved = false;
     try {
       // The video library loads only now.
       const { makeVideo } = await import('../../mosaic/video');
       abort.signal.throwIfAborted();
-      const source = stage.current?.frames(chosen.size);
+      const source = stage.current?.frames(chosen.size, !reduced);
       if (!source) return;
       const faces = cast.people.length;
       const { holds } = player.get();
@@ -230,6 +248,7 @@ function MosaicShow(props: {
           track === null
             ? undefined
             : async () => {
+                show({ stage: 'music', percent: 0, left: null });
                 const composer = createComposer();
                 try {
                   return await composer.show(track, faces, holds);
@@ -239,19 +258,27 @@ function MosaicShow(props: {
               },
         choice: chosen,
         signal: abort.signal,
+        // A touch screen as the main pointer: a phone or a tablet.
+        pause: window.matchMedia('(pointer: coarse)').matches ? pauseForPhone : undefined,
         onProgress: (share) => {
-          if (!abort.signal.aborted) setProgress(Math.floor(share * 100));
+          if (share >= 1) return show({ stage: 'saving', percent: 100, left: null });
+          const at = performance.now();
+          first ??= { at, share };
+          const known = at - first.at >= ESTIMATE_AFTER_MS && share - first.share >= ESTIMATE_AFTER_SHARE;
+          const left = known ? Math.max(1, Math.round(((at - first.at) * (1 - share)) / (share - first.share) / 1000)) : null;
+          show({ stage: 'frames', percent: Math.floor(share * 100), left });
         },
       });
       if (abort.signal.aborted) return;
       saveBlob(blob, fileName('mp4', new Date()));
+      saved = true;
       if (silent) setFailedExport('The video has no sound. This browser cannot encode it.');
     } catch {
       if (!abort.signal.aborted) setFailedExport('Could not make the video.');
     } finally {
       if (job.current === abort) {
         job.current = null;
-        setProgress(null);
+        setVideo(saved ? { stage: 'saved', percent: 100, left: null } : null);
       }
     }
   };
@@ -288,13 +315,14 @@ function MosaicShow(props: {
 
   return (
     <div className="pdx-mosaic-show">
+      {/* While a video is made, the screen holds still and the music stops, to leave its memory for the video. */}
       <MosaicStage
         ref={stage}
         onComplete={setComplete}
         people={cast.people}
         photos={cast.photos}
         player={player}
-        locked={picked !== null}
+        locked={picked !== null || making}
         label={`Mosaic of ${name}`}
         onPick={setPicked}
         onError={props.onError}
@@ -336,26 +364,17 @@ function MosaicShow(props: {
               <Control label="Save picture" onClick={() => void savePicture()} loading={saving}>
                 <MdPhotoCamera size={22} />
               </Control>
-              {choice &&
-                (progress === null ? (
-                  <Control label="Download video" onClick={() => void downloadVideo(choice)}>
-                    <MdDownload size={24} />
-                  </Control>
-                ) : (
-                  <Control label={`Cancel video (${progress}%)`} onClick={cancelVideo}>
-                    <RingProgress
-                      size={40}
-                      thickness={4}
-                      sections={[{ value: progress, color: 'gray.0' }]}
-                      label={<MdClose size={14} className="pdx-mosaic-ring" />}
-                    />
-                  </Control>
-                ))}
+              {choice && !making && (
+                <Control label="Download video" onClick={() => void downloadVideo(choice)}>
+                  <MdDownload size={24} />
+                </Control>
+              )}
             </>
             )}
           </>
         }
       />
+      {video && <VideoProgress job={video} onCancel={cancelVideo} onClose={() => setVideo(null)} />}
       {failedExport && (
         <Group className="pdx-mosaic-warning">
           <Text role="alert" size="sm">
