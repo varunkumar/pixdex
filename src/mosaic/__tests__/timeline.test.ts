@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advance, blocks, clock, duration, faceOf, holdStart, momentAt, videoDuration } from '../timeline';
+import { advance, blocks, clock, duration, faceOf, holdStart, momentAt, slotMs, videoDuration } from '../timeline';
 
 describe('mosaic timeline', () => {
   it('has the lengths of the design', () => {
@@ -40,6 +40,15 @@ describe('mosaic timeline', () => {
       { face: 1, start: 9500, ms: 7000 },
     ]);
     expect(blocks(1)[1]).toEqual({ face: 0, start: 2500, ms: 5000 });
+  });
+
+  it('takes the time for each person', () => {
+    expect([duration(1, 12000), duration(3, 12000), videoDuration(3, 12000)]).toEqual([14500, 44500, 42500]);
+    expect([holdStart(2, 3000), slotMs(3, 3000), slotMs(1, 3000)]).toEqual([12500, 5000, 3000]);
+    expect(momentAt(14000, 3, 12000)).toEqual({ kind: 'hold', face: 0 });
+    expect(momentAt(15500, 3, 12000)).toEqual({ kind: 'move', from: 0, to: 1, progress: 0.5 });
+    expect(advance(44400, 200, 3, 12000)).toBe(2600);
+    expect(blocks(2, 3000)[2]).toEqual({ face: 1, start: 7500, ms: 5000 });
   });
 
   it('writes a time', () => {

@@ -6,6 +6,8 @@ const library = vi.hoisted(() => ({
   log: [] as string[],
   add: vi.fn(),
   tracks: [] as unknown[][],
+  audio: [] as number[],
+  canAudio: vi.fn(),
   buffer: new ArrayBuffer(8) as ArrayBuffer,
 }));
 vi.mock('mediabunny', () => ({
@@ -24,7 +26,13 @@ vi.mock('mediabunny', () => ({
     }
     add = library.add;
   },
+  canEncodeAudio: library.canAudio,
+  AudioBufferSource: class {
+    constructor(public config: unknown) {}
+    add = async (buffer: { length: number }) => void library.audio.push(buffer.length);
+  },
   Output: class {
+    addAudioTrack = () => void library.log.push('audio track');
     addVideoTrack = (_track: unknown, metadata: { frameRate: number }) => void library.log.push(`track ${metadata.frameRate}`);
     start = async () => void library.log.push('start');
     finalize = async () => void library.log.push('finalize');
@@ -40,20 +48,33 @@ const source: FrameSource = {
   draw: (t) => void drawn.push(t),
   destroy: () => void destroyed++,
 };
-const make = (o: { faces?: number; signal?: AbortSignal; onProgress?: (share: number) => void } = {}) =>
-  makeVideo({ source, faces: 3, choice, signal: new AbortController().signal, onProgress: () => {}, ...o });
+const make = (o: Partial<Parameters<typeof makeVideo>[0]> = {}) =>
+  makeVideo({ source, faces: 3, hold: 5000, choice, signal: new AbortController().signal, onProgress: () => {}, ...o });
 
 beforeEach(() => {
   library.log = [];
   library.tracks = [];
   library.add.mockReset().mockResolvedValue(undefined);
+  library.audio = [];
+  library.canAudio.mockReset().mockResolvedValue(true);
+  vi.stubGlobal(
+    'AudioBuffer',
+    class {
+      length: number;
+      constructor(o: { length: number }) {
+        this.length = o.length;
+      }
+      copyToChannel() {}
+    }
+  );
   drawn = [];
   destroyed = 0;
 });
 
 describe('mosaic video', () => {
   it('encodes H.264 at 60 frames each second', async () => {
-    const blob = await make();
+    const { blob, silent } = await make();
+    expect(silent).toBe(false);
     expect(VIDEO_FPS).toBe(60);
     expect(blob.type).toBe('video/mp4');
     expect(blob.size).toBe(8);
@@ -102,5 +123,27 @@ describe('mosaic video', () => {
     await expect(make()).rejects.toThrow('encoder');
     expect(library.log).toContain('cancel');
     expect(destroyed).toBe(1);
+  });
+
+  it('takes the time for each person', async () => {
+    await make({ faces: 1, hold: 3000 });
+    expect(drawn).toHaveLength(330);
+  });
+
+  it('adds the whole sound in pieces of one second', async () => {
+    const sound = async () => ({ left: new Float32Array(2.5 * 44100), right: new Float32Array(2.5 * 44100) });
+    const result = await make({ faces: 1, hold: 3000, sound });
+    expect(result.silent).toBe(false);
+    expect(library.log).toEqual(['track 60', 'audio track', 'start', 'finalize']);
+    expect(library.audio).toEqual([44100, 44100, 22050]);
+  });
+
+  it('makes a silent video if the browser cannot encode AAC', async () => {
+    library.canAudio.mockResolvedValue(false);
+    const sound = vi.fn();
+    const result = await make({ faces: 1, hold: 3000, sound });
+    expect(result.silent).toBe(true);
+    expect(sound).not.toHaveBeenCalled();
+    expect(library.log).not.toContain('audio track');
   });
 });

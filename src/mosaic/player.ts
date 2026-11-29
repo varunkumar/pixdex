@@ -1,4 +1,4 @@
-import { advance, duration, faceOf, holdStart, momentAt } from './timeline';
+import { advance, duration, faceOf, HOLD_MS, holdStart, momentAt } from './timeline';
 
 /** The wait after the lens or the card closes. */
 export const RESUME_MS = 1000;
@@ -9,6 +9,8 @@ export interface PlayerState {
   /** The place in the show, in milliseconds. */
   t: number;
   faces: number;
+  /** The time for each person, in milliseconds. */
+  hold: number;
   paused: boolean;
   reduced: boolean;
   /** The first pictures are on screen. */
@@ -37,17 +39,24 @@ export interface Player {
   /** The time waits for `ms`. */
   hold(ms: number, now: number): void;
   setFaces(faces: number, face: number, now: number): void;
+  /** A new time for each person. The show keeps its face and its share of that face. */
+  setHold(hold: number, now: number): void;
+  /** True if the time moves now. */
+  playing(now: number): boolean;
 }
 
-export function createPlayer(o: { faces: number; t: number; paused: boolean; reduced: boolean }): Player {
-  const clamp = (t: number, faces: number) => Math.min(Math.max(0, t), duration(faces) - 1);
+export function createPlayer(o: { faces: number; t: number; paused: boolean; reduced: boolean; hold?: number }): Player {
+  const firstHold = o.hold ?? HOLD_MS;
+  const clamp = (t: number, faces: number, hold: number) => Math.min(Math.max(0, t), duration(faces, hold) - 1);
   // Reduced motion shows only finished faces: a time in the intro or in a movement goes to the face that it names.
-  const finished = (t: number, faces: number) => (o.reduced ? holdStart(faceOf(momentAt(t, faces))) : t);
-  const first = finished(o.t, o.faces);
+  const finished = (t: number, faces: number, hold: number) =>
+    o.reduced ? holdStart(faceOf(momentAt(t, faces, hold)), hold) : t;
+  const first = finished(o.t, o.faces, firstHold);
   let state: PlayerState = {
     // A show with one face can rest exactly at its end.
-    t: o.faces === 1 && first >= duration(1) ? duration(1) : clamp(first, o.faces),
+    t: o.faces === 1 && first >= duration(1, firstHold) ? duration(1, firstHold) : clamp(first, o.faces, firstHold),
     faces: o.faces,
+    hold: firstHold,
     paused: o.paused || o.reduced,
     reduced: o.reduced,
     started: false,
@@ -67,8 +76,9 @@ export function createPlayer(o: { faces: number; t: number; paused: boolean; red
   const stopped = () => !state.started || state.paused || state.reduced || state.busy || state.scrubbing;
   const seek = (t: number) => {
     waitUntil = 0;
-    set({ t: finished(clamp(t, state.faces), state.faces) });
+    set({ t: finished(clamp(t, state.faces, state.hold), state.faces, state.hold) });
   };
+  const faceNow = () => faceOf(momentAt(state.t, state.faces, state.hold));
 
   return {
     get: () => state,
@@ -85,15 +95,15 @@ export function createPlayer(o: { faces: number; t: number; paused: boolean; red
       const step = Math.min(MAX_STEP_MS, Math.max(0, now - lastTick));
       lastTick = now;
       if (stopped() || now < waitUntil) return;
-      const t = advance(state.t, step, state.faces);
-      set({ t, paused: state.faces === 1 && t >= duration(1) });
+      const t = advance(state.t, step, state.faces, state.hold);
+      set({ t, paused: state.faces === 1 && t >= duration(1, state.hold) });
     },
     running: () => !stopped(),
     toggle(now) {
       if (state.reduced) return;
       waitUntil = 0;
       lastTick = now;
-      const ended = state.faces === 1 && state.t >= duration(1);
+      const ended = state.faces === 1 && state.t >= duration(1, state.hold);
       set(state.paused ? { paused: false, t: ended ? 0 : state.t } : { paused: true });
     },
     seek(t, now) {
@@ -102,12 +112,11 @@ export function createPlayer(o: { faces: number; t: number; paused: boolean; red
     },
     goTo(face, now) {
       lastTick = now;
-      seek(holdStart(face));
+      seek(holdStart(face, state.hold));
     },
     step(by, now) {
       lastTick = now;
-      const face = faceOf(momentAt(state.t, state.faces));
-      seek(holdStart((face + by + state.faces) % state.faces));
+      seek(holdStart((faceNow() + by + state.faces) % state.faces, state.hold));
     },
     setBusy(busy, now) {
       if (busy === state.busy) return;
@@ -123,12 +132,27 @@ export function createPlayer(o: { faces: number; t: number; paused: boolean; red
       waitUntil = Math.max(waitUntil, now + ms);
     },
     setFaces(faces, face, now) {
-      const moment = momentAt(state.t, state.faces);
+      const moment = momentAt(state.t, state.faces, state.hold);
       if (faces === state.faces && faceOf(moment) === face) return;
       lastTick = now;
       // A time past the new end belongs to no moment of the new show.
-      const same = state.t < duration(faces) && faceOf(momentAt(state.t, faces)) === face;
-      set({ faces, t: moment.kind === 'intro' || same ? state.t : holdStart(face) });
+      const same = state.t < duration(faces, state.hold) && faceOf(momentAt(state.t, faces, state.hold)) === face;
+      set({ faces, t: moment.kind === 'intro' || same ? state.t : holdStart(face, state.hold) });
     },
+    setHold(hold, now) {
+      if (hold === state.hold) return;
+      lastTick = now;
+      const moment = momentAt(state.t, state.faces, state.hold);
+      let t = state.t;
+      if (moment.kind !== 'intro') {
+        const face = moment.kind === 'hold' ? moment.face : moment.from;
+        const elapsed = state.t - holdStart(face, state.hold);
+        // A movement keeps its progress, because its length does not change. A hold keeps its share.
+        const into = moment.kind === 'move' ? hold + elapsed - state.hold : Math.min(1, elapsed / state.hold) * hold;
+        t = holdStart(face, hold) + into;
+      }
+      set({ hold, t: finished(clamp(t, state.faces, hold), state.faces, hold) });
+    },
+    playing: (now) => !stopped() && now >= waitUntil,
   };
 }

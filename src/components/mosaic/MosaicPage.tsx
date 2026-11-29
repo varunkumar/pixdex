@@ -17,6 +17,8 @@ import { useMe } from '../../hooks/useMe';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { boardFor } from '../../mosaic/board';
 import { fileName, PICTURE_PX, saveBlob, takePicture } from '../../mosaic/capture';
+import { createComposer } from '../../mosaic/music/composer';
+import { createSoundtrack, type Soundtrack } from '../../mosaic/music/soundtrack';
 import { createPlayer, type PlayerState } from '../../mosaic/player';
 import {
   deleteSaved,
@@ -26,8 +28,9 @@ import {
   writeSaved,
   type SavedMosaic,
 } from '../../mosaic/saved';
+import { readShow, writeShow, type ShowSettings } from '../../mosaic/settings';
 import { hasWebGpu, videoChoice, type VideoChoice } from '../../mosaic/support';
-import { faceOf, momentAt } from '../../mosaic/timeline';
+import { faceOf, HOLD_MS, momentAt } from '../../mosaic/timeline';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { personOptions } from '../../services/peopleKeys';
 import type { PersonSummary } from '../../types/api';
@@ -36,6 +39,7 @@ import { Control, MosaicToolbar } from './MosaicControls';
 import MosaicStage, { type Picked, type StageHandle } from './MosaicStage';
 import PlayerBar from './PlayerBar';
 import SavedList from './SavedList';
+import ShowControls from './ShowControls';
 import TileCard from './TileCard';
 
 /** The person of the page and the people they can add. */
@@ -72,7 +76,8 @@ const Notice = ({ children, onRetry, retrying }: { children: ReactNode; onRetry?
   </Stack>
 );
 
-const selectFace = (s: PlayerState) => faceOf(momentAt(s.t, s.faces));
+const selectFace = (s: PlayerState) => faceOf(momentAt(s.t, s.faces, s.hold));
+const NO_CHOICES: ShowSettings = { track: null, hold: HOLD_MS };
 
 /** The running show: it exists from the first photo list until the page closes or fails. */
 function MosaicShow(props: {
@@ -81,10 +86,12 @@ function MosaicShow(props: {
   nameOf: (id: string) => string;
   toolbar: Parameters<typeof MosaicToolbar>[0];
   fixed: string;
+  /** Null if the viewer is not known: then nothing is saved. */
+  viewer: string | null;
   onRemove: (id: string) => void;
   onError: (kind: Failure) => void;
 }) {
-  const { mosaic, people, nameOf, fixed } = props;
+  const { mosaic, people, nameOf, fixed, viewer } = props;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   // Named by the page person: another saved group starts from the beginning.
@@ -94,7 +101,46 @@ function MosaicShow(props: {
   // The people and photos change together, one step after the face has its new place in the list.
   const [cast, setCast] = useState({ people, photos: mosaic.photos });
   const indexOf = (list: PersonSummary[], id: string) => Math.max(0, list.findIndex((p) => p.id === id));
-  const [player] = useState(() => createPlayer({ faces: people.length, t: timeBefore, paused: pausedBefore, reduced }));
+  const peopleKey = people.map((p) => p.id).join(',');
+  /** The music and the time for each person, saved for these people. */
+  const [settings, setSettings] = useState(() => (viewer && readShow(viewer, peopleKey.split(','))) || NO_CHOICES);
+  const [player] = useState(() =>
+    createPlayer({ faces: people.length, t: timeBefore, paused: pausedBefore, reduced, hold: settings.hold })
+  );
+  // Reduced motion has no timed show, so no music.
+  const track = reduced ? null : settings.track;
+  const soundtrack = useRef<Soundtrack | null>(null);
+  useEffect(() => {
+    const made = createSoundtrack(player);
+    soundtrack.current = made;
+    return () => made.destroy();
+  }, [player]);
+  useEffect(() => soundtrack.current!.setTrack(track), [track, player]);
+
+  const choose = (next: ShowSettings) => {
+    // In the tap itself: a browser allows sound only then.
+    soundtrack.current!.setTrack(next.track);
+    player.setHold(next.hold, Date.now());
+    setSettings(next);
+    if (viewer) writeShow(viewer, peopleKey.split(','), next, Date.now());
+  };
+
+  // A known set of people brings its choices. A new set keeps the current ones.
+  const [settingsFor, setSettingsFor] = useState(peopleKey);
+  if (settingsFor !== peopleKey) {
+    setSettingsFor(peopleKey);
+    const known = viewer && readShow(viewer, peopleKey.split(','));
+    if (known) setSettings(known);
+  }
+  useEffect(() => {
+    player.setHold(settings.hold, Date.now());
+  }, [settings.hold, player]);
+  useEffect(() => {
+    const chosen = settings.track !== null || settings.hold !== HOLD_MS;
+    if (viewer && chosen && !readShow(viewer, peopleKey.split(',')))
+      writeShow(viewer, peopleKey.split(','), settings, Date.now());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only for a new set of people; `choose` saves each change
+  }, [peopleKey]);
   // Only the parts that change the controls: the time changes in each frame.
   const face = useSyncExternalStore(player.subscribe, () => selectFace(player.get()));
   const paused = useSyncExternalStore(player.subscribe, () => player.get().paused);
@@ -159,9 +205,8 @@ function MosaicShow(props: {
     job.current = null;
     setProgress(null);
   }, []);
-  // A video belongs to the people and photos that it started with. Close ends it too.
-  const peopleKey = people.map((p) => p.id).join(',');
-  useEffect(() => cancelVideo, [peopleKey, mosaic.photos, cancelVideo]);
+  // A video belongs to the choices, people and photos that it started with. Close ends it too.
+  useEffect(() => cancelVideo, [peopleKey, mosaic.photos, track, settings.hold, cancelVideo]);
 
   const downloadVideo = async (chosen: VideoChoice) => {
     const abort = new AbortController();
@@ -174,16 +219,32 @@ function MosaicShow(props: {
       abort.signal.throwIfAborted();
       const source = stage.current?.frames(chosen.size);
       if (!source) return;
-      const blob = await makeVideo({
+      const faces = cast.people.length;
+      const { hold } = player.get();
+      const { blob, silent } = await makeVideo({
         source,
-        faces: cast.people.length,
+        faces,
+        hold,
+        sound:
+          track === null
+            ? undefined
+            : async () => {
+                const composer = createComposer();
+                try {
+                  return await composer.show(track, faces, hold);
+                } finally {
+                  composer.close();
+                }
+              },
         choice: chosen,
         signal: abort.signal,
         onProgress: (share) => {
           if (!abort.signal.aborted) setProgress(Math.floor(share * 100));
         },
       });
-      if (!abort.signal.aborted) saveBlob(blob, fileName('mp4', new Date()));
+      if (abort.signal.aborted) return;
+      saveBlob(blob, fileName('mp4', new Date()));
+      if (silent) setFailedExport('The video has no sound. This browser cannot encode it.');
     } catch {
       if (!abort.signal.aborted) setFailedExport('Could not make the video.');
     } finally {
@@ -261,7 +322,9 @@ function MosaicShow(props: {
         fixed={fixed}
         onRemove={props.onRemove}
         actions={
-          complete && (
+          <>
+            {!reduced && <ShowControls settings={settings} onChange={choose} />}
+            {complete && (
             <>
               <Control label="Save picture" onClick={() => void savePicture()} loading={saving}>
                 <MdPhotoCamera size={22} />
@@ -282,7 +345,8 @@ function MosaicShow(props: {
                   </Control>
                 ))}
             </>
-          )
+            )}
+          </>
         }
       />
       {failedExport && (
@@ -471,6 +535,7 @@ export default function MosaicPage() {
           people={cast}
           nameOf={nameOf}
           fixed={mosaic.ids[0]}
+          viewer={me.email}
           onRemove={(other) => select(added.filter((a) => a !== other))}
           onError={setFailure}
           toolbar={{
