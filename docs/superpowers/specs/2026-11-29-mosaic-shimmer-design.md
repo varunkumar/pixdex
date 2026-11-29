@@ -41,7 +41,9 @@ A held face is completely still. The owner wants a little life in it, and a bett
 - Stages: preparing, composing the music, drawing the frames, saving the file.
 - The frames show a percent, a bar and an estimate of the time that is left. Other stages show a moving bar.
 - "Cancel" is in the panel. The download button is hidden while a video is made.
-- After the save, the panel says so until the viewer closes it.
+- At the end, the panel has "Download" and, if the device can share the file, "Share or open in" (the share sheet).
+  A computer also saves at once. A phone or tablet saves only on a tap, because it can block a save that starts by
+  itself after long work. The panel stays until the viewer closes it.
 
 ## Video on a phone
 
