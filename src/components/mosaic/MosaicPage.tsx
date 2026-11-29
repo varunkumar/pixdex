@@ -41,6 +41,8 @@ import SavedList from './SavedList';
 import ShowControls from './ShowControls';
 import TileCard from './TileCard';
 import { useFullView } from './useFullView';
+import { keepOpen } from './keepOpen';
+import LeaveDialog from './LeaveDialog';
 import { useShowExport } from './useShowExport';
 import VideoProgress from './VideoProgress';
 
@@ -208,7 +210,7 @@ function MosaicShow(props: {
   // On the window: the focus can be on the dialog, outside this component.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (picked || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (picked || exports.guard.asking || event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target as Element;
       // Escape leaves the full screen first. A list has closed itself by now.
       if (event.key === 'Escape' && view.full && !event.defaultPrevented) {
@@ -287,7 +289,7 @@ function MosaicShow(props: {
                 <MdPhotoCamera size={22} />
               </Control>
               {choice && !making && (
-                <Control label="Download video" onClick={() => void exports.downloadVideo(choice)}>
+                <Control label="Download video" onClick={() => exports.downloadVideo(choice)}>
                   <MdDownload size={24} />
                 </Control>
               )}
@@ -313,6 +315,7 @@ function MosaicShow(props: {
         </Group>
       )}
       <TileCard picked={picked} onClose={() => setPicked(null)} onOpen={(id) => void open(id)} />
+      <LeaveDialog guard={exports.guard} />
     </div>
   );
 }
@@ -469,6 +472,7 @@ export default function MosaicPage() {
       className="pdx-mosaic"
       aria-label="Mosaic"
       tabIndex={-1}
+      onClose={keepOpen}
       onCancel={(event) => {
         event.preventDefault();
         close();
