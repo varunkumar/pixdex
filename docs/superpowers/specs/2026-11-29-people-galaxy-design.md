@@ -201,7 +201,7 @@ All figures are estimates from recorded measurements of similar queries. Measure
 |---|---|---|
 | Galaxy, calculation (about 16,000 photos) | 40,000 to 60,000 | 1 |
 | Galaxy, cache hit | about 50 (visible albums and 1 cache row) | 0 |
-| Selected link | about 4 for each face of the person with fewer photos | 0 |
+| Selected link | about 9 for each face of the person with fewer photos (measured locally; the first estimate was 4) | 0 |
 | `GET /people` (existing, usually cached in the browser) | no change to the route | 0 |
 
 - Tell the owner before the merge if the calculation reads more than 60,000 rows on a library of this size.

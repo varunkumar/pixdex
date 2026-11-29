@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
 import { userOf, type User } from '../access';
+import { COMBINED_SCORE_SQL } from '../db/rating';
 import { scopeFor, visibleAlbumsSql } from '../db/visibility';
 import { cachedText, CAMERA_OFFSET_MINUTES, indiaDate } from '../insights/common';
 import type { Env } from '../types';
@@ -11,6 +12,12 @@ export const MAX_GALAXY_PEOPLE = 100;
 export const MIN_LINK_PHOTOS = 2;
 export const LINKS_PER_PERSON = 6;
 export const MAX_GALAXY_LINKS = 600;
+export const MAX_TOGETHER_PHOTOS = 12;
+
+/** The camera year of `column`, or NULL for a date that cannot be believed. Binds today. */
+const yearSql = (column: string, today: string) => `(SELECT CAST(substr(t, 1, 4) AS INTEGER)
+       FROM (SELECT datetime(${column}, '+${CAMERA_OFFSET_MINUTES} minutes') AS t)
+       WHERE t >= '1990-01-01' AND t < date(${today}, '+2 days'))`;
 
 /**
  * The whole answer as one JSON text, from one pass over the faces of the visible photos. It starts at the albums, then
@@ -21,8 +28,7 @@ export const MAX_GALAXY_LINKS = 600;
 export const galaxySql = (scopeSql: string) => `WITH s AS MATERIALIZED (
   SELECT people, year, COUNT(*) AS n FROM (
     SELECT json_group_array(DISTINCT f.person_id) AS people,
-      (SELECT CAST(substr(t, 1, 4) AS INTEGER) FROM (SELECT datetime(ph.date_time, '+${CAMERA_OFFSET_MINUTES} minutes') AS t)
-       WHERE t >= '1990-01-01' AND t < date(?, '+2 days')) AS year
+      ${yearSql('ph.date_time', '?')} AS year
     FROM photos ph CROSS JOIN faces f ON f.photo_id = ph.id
     WHERE f.person_id IS NOT NULL AND +f.assign_status IN ('auto', 'confirmed') AND +f.ignored_at IS NULL${scopeSql}
     GROUP BY ph.id
@@ -95,4 +101,73 @@ export async function galaxyRoute(c: Context<{ Bindings: Env }>) {
     if (error instanceof Limited) return c.json({ error: 'Too many requests' }, 429);
     throw error;
   }
+}
+
+/**
+ * Photos that show both people: the faces of `a` drive it, and each photo is probed for `b` by photo. The best 12 of
+ * each year come back, with the count of all shared photos. The unary `+` keeps the probe on the photo index.
+ * Binds: today, a, b, scope params.
+ */
+export const togetherSql = (scopeSql: string) => `WITH hit AS (
+    SELECT DISTINCT f.photo_id AS id FROM faces f
+    WHERE f.person_id = ?2 AND +f.assign_status IN ('auto', 'confirmed') AND +f.ignored_at IS NULL
+      AND EXISTS (SELECT 1 FROM faces g WHERE g.photo_id = f.photo_id AND +g.person_id = ?3
+        AND +g.assign_status IN ('auto', 'confirmed') AND +g.ignored_at IS NULL)),
+  shown AS (
+    SELECT ph.id AS id, ph.content_hash AS content_hash, ${yearSql('ph.date_time', '?1')} AS year,
+      ${COMBINED_SCORE_SQL} AS score
+    FROM hit CROSS JOIN photos ph ON ph.id = hit.id
+    WHERE 1 = 1${scopeSql}),
+  ranked AS (
+    SELECT id, content_hash, year, COUNT(*) OVER () AS total,
+      ROW_NUMBER() OVER (PARTITION BY year ORDER BY score DESC, id) AS rank
+    FROM shown)
+  SELECT id, content_hash, year, total FROM ranked WHERE rank <= ${MAX_TOGETHER_PHOTOS} ORDER BY year, rank`;
+
+/**
+ * At most `max` rows, spread over the years. `rows` are best first within a year. With more years than places, the
+ * best row of evenly spaced years (the first and the last included); else the years take turns. The answer is oldest
+ * first, and rows without a year are last.
+ */
+export function spreadByYear<T extends { year: number | null }>(rows: T[], max = MAX_TOGETHER_PHOTOS): T[] {
+  const groups = new Map<number | null, T[]>();
+  for (const row of rows) {
+    const group = groups.get(row.year);
+    if (group) group.push(row);
+    else groups.set(row.year, [row]);
+  }
+  const years = [...groups.keys()].sort((a, b) => (a ?? Infinity) - (b ?? Infinity));
+  const dated = years.filter((y) => y !== null);
+  if (dated.length >= max)
+    return Array.from({ length: max }, (_, i) => groups.get(dated[Math.round((i * (dated.length - 1)) / (max - 1))])![0]);
+  const taken = new Map(years.map((y) => [y, 0]));
+  for (let left = Math.min(max, rows.length); left > 0; )
+    for (const year of years) {
+      const count = taken.get(year)!;
+      if (left === 0 || count >= groups.get(year)!.length) continue;
+      taken.set(year, count + 1);
+      left--;
+    }
+  return years.flatMap((y) => groups.get(y)!.slice(0, taken.get(y)));
+}
+
+/**
+ * Up to 12 photos of two people, for a selected link. An unknown or invisible person matches nothing. D1: 1
+ * statement, 0 writes, about 9 rows for each face of `a` (the browser sends the person with fewer photos as `a`).
+ */
+export async function togetherRoute(c: Context<{ Bindings: Env }>) {
+  const a = c.req.query('a') ?? '';
+  const b = c.req.query('b') ?? '';
+  if (!a || !b || a === b) return c.json({ error: 'a and b must be two different ids' }, 400);
+  const user = userOf(c);
+  if (c.env.TOGETHER_LIMITER && !(await c.env.TOGETHER_LIMITER.limit({ key: user.email })).success)
+    return c.json({ error: 'Too many requests' }, 429);
+  const access = scopeFor(user, 'ph.album');
+  const { results } = await c.env.DB.prepare(togetherSql(access.sql))
+    .bind(indiaDate(new Date()), a, b, ...access.params)
+    .all<{ id: string; content_hash: string; year: number | null; total: number }>();
+  return c.json({
+    total: results[0]?.total ?? 0,
+    photos: spreadByYear(results).map((r) => ({ id: r.id, thumbnailUrl: `/thumbnails/${r.content_hash}`, year: r.year })),
+  });
 }
