@@ -34,6 +34,7 @@ of the ones before it.
 | `src/mosaic/video.ts` | MP4 with WebCodecs and `mediabunny`, loaded with `import()` on download |
 | `src/mosaic/support.ts` | `hasWebGpu` and `videoChoice`. Keep it apart, so the person page does not load the renderer |
 | `src/components/mosaic/useShowExport.ts` | Picture and video of a show: progress, cancel, share, save. The People Galaxy uses it too |
+| `src/components/mosaic/useLeaveGuard.ts`, `LeaveDialog.tsx`, `keepOpen.ts` | The question before an unsaved video is lost |
 | `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `PlayerBar`, `ShowControls`, `VideoProgress`, `useFullView`, `SavedList`, `TileCard`, `MosaicControls` |
 
 ## Behaviour
@@ -94,6 +95,14 @@ of the ones before it.
 - Phones and tablets wait 25 ms after each frame. The stage is `locked` while a video is made: screen and music stop.
 - The video ends with the PixdeX card of 1.5 s (`cards.ts`): `longerEnd` adds the time to the last face, so the
   music covers it. A picture and the screen have no card.
+- Leave warning (all shows): `useShowExport` calls `useLeaveGuard` while a video is unsaved: while it is made, and
+  while it is ready with no download and no completed share. A desktop auto download counts as saved. The guard covers a
+  change of path (not of search parameters), "Close message", a new video over an unsaved one, and `beforeunload`. A
+  change of people, photos, track or time cancels a video with no question, and so does "Cancel".
+- Each show renders `LeaveDialog` inside `.pdx-mosaic-show`: a native modal dialog, so it is above the preview card and
+  in full screen. The window key handler of the show must do nothing while `guard.asking` is true.
+- A browser can close a modal dialog on a second Escape. Each page dialog uses `onClose={keepOpen}`.
+- The router allows one blocker at a time. Do not add a second `useBlocker` on a show page.
 - Download makes an MP4 (H.264, with the picked track as AAC) of 2160 px at 60 fps, else 1080 px. The button is hidden if the browser
   cannot encode either. It holds the intro and each face once, ends on the last face and then shows the card. Full motion, also with
   reduced motion.

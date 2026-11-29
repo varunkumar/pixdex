@@ -10,6 +10,7 @@ import { hasWebGpu } from '../../mosaic/support';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { personOptions } from '../../services/peopleKeys';
 import { Control } from '../mosaic/MosaicControls';
+import { keepOpen } from '../mosaic/keepOpen';
 import GalaxyShow from './GalaxyShow';
 
 const TITLE = 'People Galaxy';
@@ -106,6 +107,7 @@ export default function GalaxyPage() {
       className="pdx-mosaic"
       aria-label={TITLE}
       tabIndex={-1}
+      onClose={keepOpen}
       onCancel={(event) => {
         event.preventDefault();
         close();

@@ -10,8 +10,11 @@ export interface VideoJob {
   percent: number;
   /** The estimated seconds that are left, or null while it is not known. */
   left: number | null;
-  /** The finished video, while its panel is open. `started` tells that the page saved it already. */
-  file?: { blob: Blob; name: string; started: boolean };
+  /**
+   * The finished video, while its panel is open. `started` tells that the page saved it already, and `kept` that the
+   * viewer saved or shared it with a tap.
+   */
+  file?: { blob: Blob; name: string; started: boolean; kept?: boolean };
 }
 
 const TITLES: Record<VideoStage, string> = {
