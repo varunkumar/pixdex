@@ -71,6 +71,21 @@ export async function loadTile(url: string, signal: AbortSignal): Promise<TilePi
   return { bitmap, color: averageColor(pixels(bitmap, [0, 0, TILE_PX, TILE_PX], SAMPLE_PX)) };
 }
 
+/** The face of a person as a square picture of `TILE_PX`: the centre of the crop, or a cut of the thumbnail. */
+export async function loadFaceBitmap(cover: SerializedFace, signal: AbortSignal): Promise<ImageBitmap> {
+  const image = await loadImage(cover.cropUrl || cover.thumbnailUrl, signal);
+  const { naturalWidth: width, naturalHeight: height } = image;
+  const side = Math.min(width, height);
+  const cut = cover.cropUrl
+    ? { x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), side }
+    : portraitCut(cover.bbox, width, height);
+  return createImageBitmap(image, cut.x, cut.y, cut.side, cut.side, {
+    resizeWidth: TILE_PX,
+    resizeHeight: TILE_PX,
+    resizeQuality: 'high',
+  });
+}
+
 /** One colour for each grid cell, from the face crop of the cover, or from a cut of its thumbnail. */
 export async function loadPortrait(cover: SerializedFace, side: number, signal: AbortSignal): Promise<Rgb[]> {
   const image = await loadImage(cover.cropUrl || cover.thumbnailUrl, signal);

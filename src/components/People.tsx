@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   Title,
+  Tooltip,
   UnstyledButton,
 } from "@mantine/core";
 import {
@@ -20,11 +21,13 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
+import { MdHub } from "react-icons/md";
 import { TbUsers, TbX } from "react-icons/tb";
 import { Link } from "react-router-dom";
 import { useRememberAddress } from "../hooks/useLastAddress";
 import { useListParams } from "../hooks/useListParams";
 import { useReviewQueue } from "../hooks/useReviewQueue";
+import { hasWebGpu } from "../mosaic/support";
 import { workerApiClient } from "../services/api/WorkerApiClient";
 import {
   matchAfterNaming,
@@ -201,6 +204,8 @@ const GroupCard = ({
 
 const PEOPLE_PAGE_SIZES = [12, 24, 48] as const;
 const GROUP_PAGE_SIZES = [6, 12, 24] as const;
+/** The galaxy shows a person with this many photos or more, and needs 2 of them. */
+const GALAXY_MIN_PHOTOS = 5;
 
 const People = () => {
   useRememberAddress();
@@ -281,9 +286,25 @@ const People = () => {
 
   return (
     <Stack gap="lg">
-      <Title order={1} size="h2">
-        People
-      </Title>
+      <Group justify="space-between" wrap="nowrap">
+        <Title order={1} size="h2">
+          People
+        </Title>
+        {people.filter((p) => p.photoCount >= GALAXY_MIN_PHOTOS).length >= 2 && hasWebGpu() && (
+          <Tooltip label="People Galaxy">
+            <ActionIcon
+              component={Link}
+              to="/people/galaxy"
+              state={{ fromApp: true }}
+              size="lg"
+              variant="light"
+              aria-label="People Galaxy"
+            >
+              <MdHub size={20} />
+            </ActionIcon>
+          </Tooltip>
+        )}
+      </Group>
       {pending > 0 && (
         <Button component={Link} to="/review" variant="light" w="fit-content">
           {pending} {pending === 1 ? "match" : "matches"} to review

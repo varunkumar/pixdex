@@ -169,6 +169,18 @@ export interface PersonSummary {
 }
 
 /** One tile photo of a mosaic (`GET /people/mosaic`). */
+/** The people galaxy (`GET /people/galaxy`): ids and counts only. `years` has `[camera year, photos]` pairs. */
+export interface GalaxyData {
+  people: { id: string; photos: number; years: [number, number][] }[];
+  links: { a: string; b: string; photos: number; years: [number, number][] }[];
+}
+
+/** Some photos of two people (`GET /people/together`), oldest first. `total` counts all of them. */
+export interface TogetherData {
+  total: number;
+  photos: { id: string; thumbnailUrl: string; year: number | null }[];
+}
+
 export interface MosaicPhoto {
   id: string;
   thumbnailUrl: string;

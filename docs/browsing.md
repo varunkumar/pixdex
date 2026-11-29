@@ -70,6 +70,7 @@ Many photos fly in and form the face of a person.
 - Select the camera icon to save a picture of the moment that you see.
 - Select the download icon to save a video of the show, with the picked track. A panel shows the progress and the time
   that is left. Select "Cancel" there to stop.
+- The video ends with a PixdeX card of 1.5 seconds. The screen and a picture do not show it.
 - At the end, select "Download", or "Share or open in" to send the video to another app. A computer also saves it at
   once.
 - The mosaic holds still while the video is made. A phone or tablet works more slowly, to save memory. The browser must
@@ -82,6 +83,26 @@ Many photos fly in and form the face of a person.
 - Until you regenerate, a mosaic can still show a photo that was removed from a person or from your shared albums.
 - With reduced motion, the show does not play, and there is no shimmer and no music or timer icon. A change of face is a cross-fade.
 
+
+## People Galaxy
+
+The galaxy shows how your people connect through shared photos. The browser must support WebGPU.
+
+1. On the People page, select the galaxy icon. It shows with 2 or more people who have 5 photos each. On a person
+   page, the same icon opens the galaxy with that person selected.
+2. Watch the galaxy grow year by year. People who share photos are near each other. Colours show groups.
+3. Drag to turn the view. Pinch or use the mouse wheel to zoom.
+4. Select a person to fly to them. Then select the person icon to open their page.
+5. Select a link to see photos of the two people, oldest first. Select a photo for a preview. Select the grid icon to
+   see all of them on the Timeline.
+6. Select empty space, or press Escape, to go back.
+
+- The bar has: the people list, play or pause, the timeline of the years, the time for each year, music, picture,
+  video and full screen at the top. Space plays or pauses. Left and right go to the previous or next year.
+- A picture and a video show faces and the year, with no names. The video starts and ends with a PixdeX card.
+- A link becomes dimmer after 3 years with no shared photo. A person with no shared photos floats alone.
+- The galaxy updates once a day. It shows only what you can see.
+- A link shows who appears together. It does not show why.
 ## Photo grids
 
 - Each photo keeps its shape. Columns have different widths, so that they end on

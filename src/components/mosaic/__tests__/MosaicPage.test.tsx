@@ -28,6 +28,12 @@ vi.mock('../../../mosaic/music/composer', () => ({ createComposer: () => ({ show
 const support = vi.hoisted(() => ({ hasWebGpu: vi.fn(), videoChoice: vi.fn() }));
 const video = vi.hoisted(() => ({ makeVideo: vi.fn() }));
 vi.mock('../../../mosaic/video', () => video);
+// jsdom has no OffscreenCanvas. `cards.test.ts` covers the drawing.
+const cards = vi.hoisted(() => ({ withCards: vi.fn((source: unknown) => source) }));
+vi.mock('../../../mosaic/cards', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../mosaic/cards')>()),
+  ...cards,
+}));
 vi.mock('../../../mosaic/support', () => support);
 
 type StageProps = Parameters<typeof MosaicStage>[0];
@@ -792,8 +798,10 @@ describe('MosaicPage', () => {
     act(() => props().onComplete!(true));
     fireEvent.click(await screen.findByRole('button', { name: 'Download video' }));
     expect(await screen.findByText('The video has no sound. This browser cannot encode it.')).toBeInTheDocument();
-    expect(video.makeVideo.mock.calls[0][0]).toMatchObject({ holds: [3000] });
-    expect(music.show).toHaveBeenCalledWith('sunshine', 1, [3000]);
+    // The end card adds 1.5 s to the last face, so the music covers it.
+    expect(video.makeVideo.mock.calls[0][0]).toMatchObject({ holds: [4500] });
+    expect(music.show).toHaveBeenCalledWith('sunshine', 1, [4500]);
+    expect(cards.withCards).toHaveBeenLastCalledWith(expect.anything(), { showMs: 5500, endMs: 1500 });
     expect(music.close).toHaveBeenCalled();
     expect(capture.saveBlob).toHaveBeenCalled();
   });

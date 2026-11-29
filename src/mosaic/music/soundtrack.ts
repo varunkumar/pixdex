@@ -1,8 +1,9 @@
 /** Plays the music of a show. The player owns the time: the audio follows it. */
-import type { Player } from '../player';
-import { duration, holdStart, INTRO_MS, momentAt, slotMs } from '../timeline';
+import type { Player, PlayerState } from '../player';
+import { duration, holdStart, INTRO_MS, slotMs } from '../timeline';
 import { createComposer, type Composer } from './composer';
 import type { Part } from './score';
+import type { Span } from './synth';
 import { PHRASES, SAMPLE_RATE, type TrackId } from './tracks';
 
 export const SYNC_MS = 50;
@@ -19,7 +20,11 @@ export interface Soundtrack {
   destroy(): void;
 }
 
-/** One part on the audio clock. `face` is -1 for the intro. `count` goes on when the show loops. */
+/** The parts of a Mosaic: one for each face, with its movement to the next face. */
+const faceParts = ({ faces, holds }: PlayerState): Span[] =>
+  Array.from({ length: faces }, (_, face) => ({ start: holdStart(face, holds), ms: slotMs(faces, holds, face) }));
+
+/** One part on the audio clock. `face` is the number of the part: -1 for the intro. `count` goes on when the show loops. */
 interface Playing {
   face: number;
   count: number;
@@ -30,11 +35,19 @@ interface Playing {
 
 export function createSoundtrack(
   player: Player,
-  o: { composer?: () => Composer; context?: () => AudioContext } = {}
+  o: {
+    /** The soundtrack needs only the parts of a composer. */
+    composer?: () => Pick<Composer, 'part' | 'close'>;
+    context?: () => AudioContext;
+    spans?: (state: PlayerState) => Span[];
+  } = {}
 ): Soundtrack {
+  const spansOf = o.spans ?? faceParts;
+  /** A Mosaic of 2 or more people goes round. A show with its own parts plays once. */
+  const loops = (state: PlayerState) => !o.spans && state.faces > 1;
   let track: TrackId | null = null;
   let context: AudioContext | null = null;
-  let composer: Composer | null = null;
+  let composer: Pick<Composer, 'part' | 'close'> | null = null;
   let timer = 0;
   let current: Playing | null = null;
   let next: Playing | null = null;
@@ -84,7 +97,9 @@ export function createSoundtrack(
   const partFor = (face: number, count: number): Part => {
     if (face < 0) return { kind: 'intro' };
     const state = player.get();
-    return { kind: 'phrase', index: count % PHRASES, ms: slotMs(state.faces, state.holds, face), last: state.faces === 1 };
+    const spans = spansOf(state);
+    const last = !loops(state) && face === spans.length - 1;
+    return { kind: 'phrase', index: count % PHRASES, ms: spans[face].ms, last };
   };
 
   const begin = (face: number, count: number, start: number): Playing | null => {
@@ -110,13 +125,14 @@ export function createSoundtrack(
       silence();
       buffers.clear();
     }
-    // The end of a show with one face: the final chord rings out.
-    if (state.faces === 1 && state.t >= duration(1, state.holds)) return;
+    // The end of a show that does not loop: the final chord rings out.
+    if (!loops(state) && state.t >= duration(state.faces, state.holds)) return;
     if (!player.playing(now) || document.hidden || context.state !== 'running' || now - holdChanged < SETTLE_MS) return silence();
 
-    const moment = momentAt(state.t, state.faces, state.holds);
-    const face = moment.kind === 'intro' ? -1 : moment.kind === 'hold' ? moment.face : moment.from;
-    const partStart = face < 0 ? 0 : holdStart(face, state.holds);
+    const spans = spansOf(state);
+    // -1 in the intro. A movement belongs to the part of the face that it leaves.
+    const face = spans.reduce((found, span, i) => (state.t >= span.start ? i : found), -1);
+    const partStart = face < 0 ? 0 : spans[face].start;
     const into = (state.t - partStart) / 1000;
     const fits = (p: Playing | null) => p !== null && p.face === face && Math.abs(context!.currentTime - p.start - into) < DRIFT_S;
 
@@ -133,9 +149,9 @@ export function createSoundtrack(
     }
     if (!current) return;
     heard = { face: current.face, count: current.count };
-    if (next || (state.faces === 1 && face >= 0)) return;
-    const length = (face < 0 ? INTRO_MS : slotMs(state.faces, state.holds, face)) / 1000;
-    const after = face < 0 ? 0 : (face + 1) % state.faces;
+    if (next || (!loops(state) && face >= spans.length - 1)) return;
+    const length = (face < 0 ? INTRO_MS : spans[face].ms) / 1000;
+    const after = face < 0 ? 0 : (face + 1) % spans.length;
     next = begin(after, face < 0 ? 0 : current.count + 1, current.start + length);
   }
 

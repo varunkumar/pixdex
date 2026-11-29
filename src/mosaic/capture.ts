@@ -10,11 +10,11 @@ export interface FrameSource {
   destroy(): void;
 }
 
-export function fileName(extension: 'png' | 'mp4', date: Date): string {
+export function fileName(extension: 'png' | 'mp4', date: Date, prefix = 'pixdex-mosaic'): string {
   const two = (n: number) => String(n).padStart(2, '0');
   const day = [date.getFullYear(), two(date.getMonth() + 1), two(date.getDate())].join('-');
   const time = [date.getHours(), date.getMinutes(), date.getSeconds()].map(two).join('');
-  return `pixdex-mosaic-${day}-${time}.${extension}`;
+  return `${prefix}-${day}-${time}.${extension}`;
 }
 
 export function saveBlob(blob: Blob, name: string): void {

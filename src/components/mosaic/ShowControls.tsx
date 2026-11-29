@@ -6,7 +6,7 @@ import type { ShowSettings } from '../../mosaic/settings';
 import { HOLD_MAX_MS, HOLD_MIN_MS, HOLD_MS } from '../../mosaic/timeline';
 
 /** An icon button of the player bar that opens a small panel. */
-function Panel(props: { label: string; icon: ReactNode; children: (close: () => void) => ReactNode }) {
+export function Panel(props: { label: string; icon: ReactNode; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   // Escape closes the panel only: without this, the page dialog closes too.
   const onKeyDown = (event: KeyboardEvent) => {
@@ -36,6 +36,33 @@ function Panel(props: { label: string; icon: ReactNode; children: (close: () => 
   );
 }
 
+/** The picked music track, or "Off". */
+export function MusicPanel(props: { track: TrackId | null; onChange: (track: TrackId | null) => void }): ReactElement {
+  const name = TRACKS.find((t) => t.id === props.track)?.name ?? 'Off';
+  const choices: { id: TrackId | null; name: string }[] = [{ id: null, name: 'Off' }, ...TRACKS];
+  return (
+    <Panel label={`Music: ${name}`} icon={props.track ? <MdMusicNote size={22} /> : <MdMusicOff size={22} />}>
+      {(close) => (
+        <Stack gap={4}>
+          {choices.map((choice) => (
+            <UnstyledButton
+              key={choice.name}
+              className="pdx-mosaic-row"
+              aria-pressed={props.track === choice.id}
+              onClick={() => {
+                props.onChange(choice.id);
+                close();
+              }}
+            >
+              <Text size="sm">{choice.name}</Text>
+            </UnstyledButton>
+          ))}
+        </Stack>
+      )}
+    </Panel>
+  );
+}
+
 /** The music track and the time for each person. */
 export default function ShowControls(props: {
   settings: ShowSettings;
@@ -44,29 +71,9 @@ export default function ShowControls(props: {
   onChange: (next: ShowSettings) => void;
 }): ReactElement {
   const { settings } = props;
-  const name = TRACKS.find((t) => t.id === settings.track)?.name ?? 'Off';
-  const choices: { id: TrackId | null; name: string }[] = [{ id: null, name: 'Off' }, ...TRACKS];
   return (
     <>
-      <Panel label={`Music: ${name}`} icon={settings.track ? <MdMusicNote size={22} /> : <MdMusicOff size={22} />}>
-        {(close) => (
-          <Stack gap={4}>
-            {choices.map((choice) => (
-              <UnstyledButton
-                key={choice.name}
-                className="pdx-mosaic-row"
-                aria-pressed={settings.track === choice.id}
-                onClick={() => {
-                  props.onChange({ ...settings, track: choice.id });
-                  close();
-                }}
-              >
-                <Text size="sm">{choice.name}</Text>
-              </UnstyledButton>
-            ))}
-          </Stack>
-        )}
-      </Panel>
+      <MusicPanel track={settings.track} onChange={(track) => props.onChange({ ...settings, track })} />
       <Panel label="Time for each person" icon={<MdTimer size={22} />}>
         {() => (
           <Stack gap="sm">

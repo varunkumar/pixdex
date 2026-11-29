@@ -16,8 +16,7 @@ import { useHistoryState } from '../../hooks/useHistoryState';
 import { useMe } from '../../hooks/useMe';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { boardFor } from '../../mosaic/board';
-import { fileName, PICTURE_PX, saveBlob, takePicture } from '../../mosaic/capture';
-import { createComposer } from '../../mosaic/music/composer';
+import { CARD_MS, longerEnd, withCards } from '../../mosaic/cards';
 import { createSoundtrack, type Soundtrack } from '../../mosaic/music/soundtrack';
 import { createPlayer, type PlayerState } from '../../mosaic/player';
 import {
@@ -29,9 +28,8 @@ import {
   type SavedMosaic,
 } from '../../mosaic/saved';
 import { readShow, writeShow, type ShowSettings } from '../../mosaic/settings';
-import { hasWebGpu, videoChoice, type VideoChoice } from '../../mosaic/support';
-import { faceOf, HOLD_MS, momentAt } from '../../mosaic/timeline';
-import { removeVideoFiles } from '../../mosaic/videoStore';
+import { hasWebGpu } from '../../mosaic/support';
+import { faceOf, HOLD_MS, momentAt, videoDuration } from '../../mosaic/timeline';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { personOptions } from '../../services/peopleKeys';
 import type { PersonSummary } from '../../types/api';
@@ -43,22 +41,13 @@ import SavedList from './SavedList';
 import ShowControls from './ShowControls';
 import TileCard from './TileCard';
 import { useFullView } from './useFullView';
-import VideoProgress, { type VideoJob } from './VideoProgress';
+import { useShowExport } from './useShowExport';
+import VideoProgress from './VideoProgress';
 
 /** The person of the page and the people they can add. */
 const MAX_ADDED = 3;
 /** How often the page looks if "Regenerate" can show. */
 const CLOCK_MS = 30_000;
-/** The time left shows after this much time and share of the frames: before that, the estimate jumps. */
-const ESTIMATE_AFTER_MS = 1500;
-const ESTIMATE_AFTER_SHARE = 0.05;
-/** The wait after each video frame on a phone or tablet. It makes the work slower, and gentler on memory. */
-const PHONE_PAUSE_MS = 25;
-const pauseForPhone = () => new Promise<void>((done) => window.setTimeout(done, PHONE_PAUSE_MS));
-/** A touch screen as the main pointer: a phone or a tablet. */
-const isPhone = () => window.matchMedia('(pointer: coarse)').matches;
-const videoFile = (file: { blob: Blob; name: string }) => new File([file.blob], file.name, { type: 'video/mp4' });
-
 type Mosaic = SavedMosaic & { ids: string[] };
 type Failure = 'pictures' | 'device';
 
@@ -162,8 +151,6 @@ function MosaicShow(props: {
   const view = useFullView(showElement);
   /** Every photo and portrait is on screen, so the mosaic can be saved. */
   const [complete, setComplete] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [failedExport, setFailedExport] = useState<string | null>(null);
   const [cover] = useState(() => {
     if (timeBefore > 0) return null;
     const size = boardFor(window.innerWidth, window.innerHeight).size;
@@ -187,120 +174,27 @@ function MosaicShow(props: {
     setTime(player.get().t);
   }, [paused, player, setPaused, setTime]);
 
-  const savePicture = async () => {
-    const t = player.get().t;
-    setFailedExport(null);
-    setSaving(true);
-    try {
-      const source = stage.current?.frames(PICTURE_PX);
-      if (source) saveBlob(await takePicture(source, t), fileName('png', new Date()));
-    } catch {
-      setFailedExport('Could not save the picture.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // A saved video of an earlier visit can still be in browser storage.
-  useEffect(() => void removeVideoFiles(), []);
-  const [choice, setChoice] = useState<VideoChoice | null>(null);
-  useEffect(() => {
-    let closed = false;
-    void videoChoice().then((found) => {
-      if (!closed) setChoice(found);
-    });
-    return () => {
-      closed = true;
-    };
-  }, []);
-  /** The video that is made now, or the one that was just saved. */
-  const [video, setVideo] = useState<VideoJob | null>(null);
-  const making = video !== null && video.stage !== 'saved';
-  const job = useRef<AbortController | null>(null);
-  const cancelVideo = useCallback(() => {
-    job.current?.abort();
-    job.current = null;
-    // The message of a saved video stays.
-    setVideo((now) => (now?.stage === 'saved' ? now : null));
-  }, []);
-  // A video belongs to the choices, people and photos that it started with. Close ends it too.
+  // A video belongs to the choices, people and photos that it started with.
   const timesKey = holdsFor(people, settings).join();
-  useEffect(() => cancelVideo, [peopleKey, mosaic.photos, track, timesKey, cancelVideo]);
-
-  const downloadVideo = async (chosen: VideoChoice) => {
-    const abort = new AbortController();
-    job.current = abort;
-    setFailedExport(null);
-    setVideo({ stage: 'preparing', percent: 0, left: null });
-    const show = (next: VideoJob) => {
-      if (!abort.signal.aborted) setVideo(next);
-    };
-    /** When the first frame was ready, and its share. */
-    let first: { at: number; share: number } | null = null;
-    let made: VideoJob['file'];
-    try {
-      // The video library loads only now.
-      const { makeVideo } = await import('../../mosaic/video');
-      abort.signal.throwIfAborted();
-      const source = stage.current?.frames(chosen.size, !reduced);
-      if (!source) return;
-      const faces = cast.people.length;
-      const { holds } = player.get();
-      const { blob, silent } = await makeVideo({
-        source,
-        faces,
-        holds,
-        sound:
-          track === null
-            ? undefined
-            : async () => {
-                show({ stage: 'music', percent: 0, left: null });
-                const composer = createComposer();
-                try {
-                  return await composer.show(track, faces, holds);
-                } finally {
-                  composer.close();
-                }
-              },
-        choice: chosen,
-        signal: abort.signal,
-        pause: isPhone() ? pauseForPhone : undefined,
-        onProgress: (share) => {
-          if (share >= 1) return show({ stage: 'saving', percent: 100, left: null });
-          const at = performance.now();
-          first ??= { at, share };
-          const known = at - first.at >= ESTIMATE_AFTER_MS && share - first.share >= ESTIMATE_AFTER_SHARE;
-          const left = known ? Math.max(1, Math.round(((at - first.at) * (1 - share)) / (share - first.share) / 1000)) : null;
-          show({ stage: 'frames', percent: Math.floor(share * 100), left });
-        },
-      });
-      if (abort.signal.aborted) return;
-      const name = fileName('mp4', new Date());
-      // A computer saves at once. A phone waits for a tap on the panel.
-      if (!isPhone()) saveBlob(blob, name);
-      made = { blob, name, started: !isPhone() };
-      if (silent) setFailedExport('The video has no sound. This browser cannot encode it.');
-    } catch {
-      if (!abort.signal.aborted) setFailedExport('Could not make the video.');
-    } finally {
-      if (job.current === abort) {
-        job.current = null;
-        setVideo(made ? { stage: 'saved', percent: 100, left: null, file: made } : null);
-      }
-    }
-  };
-
-  const shareVideo = async (file: { blob: Blob; name: string }) => {
-    setFailedExport(null);
-    try {
-      await navigator.share({ files: [videoFile(file)] });
-    } catch (error) {
-      // The viewer closed the sheet: that is not a failure.
-      if ((error as Error).name !== 'AbortError') setFailedExport('Could not share the video. Select Download.');
-    }
-  };
-  const ready = video?.file;
-  const canShare = ready !== undefined && (navigator.canShare?.({ files: [videoFile(ready)] }) ?? false);
+  const changes = useMemo(() => ({ peopleKey, photos: mosaic.photos, track, timesKey }), [peopleKey, mosaic.photos, track, timesKey]);
+  const exports = useShowExport({
+    frames: (size, forVideo) => {
+      // A picture asks for the still mosaic.
+      if (!forVideo) return stage.current?.frames(size) ?? null;
+      // Only a video moves its light, and not with reduced motion. It ends with the PixdeX card.
+      const source = stage.current?.frames(size, !reduced);
+      if (!source) return null;
+      return withCards(source, { showMs: videoDuration(cast.people.length, player.get().holds), endMs: CARD_MS });
+    },
+    time: () => player.get().t,
+    video: () => ({ faces: cast.people.length, holds: longerEnd(player.get().holds, CARD_MS) }),
+    sound:
+      track === null
+        ? undefined
+        : (composer) => composer.show(track, cast.people.length, longerEnd(player.get().holds, CARD_MS)),
+    changes,
+  });
+  const { video, making, choice, cancelVideo, saving, failed: failedExport } = exports;
 
   const open = async (id: string) => {
     setTime(player.get().t);
@@ -389,11 +283,11 @@ function MosaicShow(props: {
             )}
             {complete && (
             <>
-              <Control label="Save picture" onClick={() => void savePicture()} loading={saving}>
+              <Control label="Save picture" onClick={() => void exports.savePicture()} loading={saving}>
                 <MdPhotoCamera size={22} />
               </Control>
               {choice && !making && (
-                <Control label="Download video" onClick={() => void downloadVideo(choice)}>
+                <Control label="Download video" onClick={() => void exports.downloadVideo(choice)}>
                   <MdDownload size={24} />
                 </Control>
               )}
@@ -406,9 +300,9 @@ function MosaicShow(props: {
         <VideoProgress
           job={video}
           onCancel={cancelVideo}
-          onClose={() => setVideo(null)}
-          onDownload={() => saveBlob(ready!.blob, ready!.name)}
-          onShare={canShare ? () => void shareVideo(ready) : undefined}
+          onClose={exports.closeVideo}
+          onDownload={exports.download}
+          onShare={exports.share}
         />
       )}
       {failedExport && (
