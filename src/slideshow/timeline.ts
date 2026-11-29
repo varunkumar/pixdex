@@ -3,6 +3,8 @@ import { CARD_MS } from '../mosaic/cards';
 import type { Span } from '../mosaic/music/synth';
 import { INTRO_MS } from '../mosaic/timeline';
 
+/** An album with fewer photos has no slideshow. */
+export const MIN_SLIDESHOW_PHOTOS = 12;
 export const SCENE_MS = 6000;
 /** The photos that one scene brings. */
 export const PER_SCENE = 10;
@@ -39,6 +41,12 @@ export function stepScene(t: number, by: 1 | -1, scenes: number): number {
   const next = Math.min(scenes - 1, Math.max(0, sceneAt(t, scenes).index + by));
   return INTRO_MS + next * SCENE_MS;
 }
+
+/** The still moments of a show without motion: each screen of photos, 10 on a wide screen and 5 on an upright one. */
+export const stillCount = (photos: number, upright: boolean): number => Math.ceil(photos / stillSize(upright));
+export const stillTime = (at: number, upright: boolean): number =>
+  INTRO_MS + ((at * stillSize(upright)) / PER_SCENE + 0.25) * SCENE_MS;
+const stillSize = (upright: boolean) => (upright ? PER_SCENE / 2 : PER_SCENE);
 
 /** The music after the intro, in equal parts of about 8 s with no gap. */
 export function slideSpans(totalMs: number): Span[] {

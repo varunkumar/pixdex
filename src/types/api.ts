@@ -303,3 +303,9 @@ export interface OnThisDayResponse {
   date: string;
   years: { year: number; photos: SerializedPhoto[] }[];
 }
+
+/** The pool of an album slideshow (`GET /albums/slideshow`): in date order, with the date group and score place. */
+export interface SlideshowPool {
+  total: number;
+  photos: { id: string; hash: string; bucket: number; rank: number }[];
+}
