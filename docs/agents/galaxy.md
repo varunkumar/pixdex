@@ -16,6 +16,17 @@ Design: [`2026-11-29-people-galaxy-design.md`](../superpowers/specs/2026-11-29-p
 - `GALAXY_LIMITER` allows 5 calculations in 60 s for each viewer (`namespace_id` 7410063). A hit does not count.
 - `POST /insights/refresh` removes this row too.
 
+## Route `GET /people/together?a=&b=`
+
+- Returns `{ total, photos }`: at most 12 photos with both people, spread over the years (`spreadByYear`), oldest
+  first, undated last. In one year the best combined score comes first.
+- The faces of `a` drive the query. The browser sends the person with fewer photos as `a`.
+- `TOGETHER_LIMITER` allows 30 requests in 60 s for each viewer (`namespace_id` 7410064). 0 rows written.
+- The Worker maps at most 12 rows for each year (about 450 rows for 37 years).
+- Rows read (local D1, 100 shared photos, 1,900 other faces of `b`): about 9.2 for each face of `a`. The walk and the
+  probe read 3, the photo lookup 1, and the two window passes about 5. Grouping in the Worker would save the passes
+  but would have no CPU limit.
+
 ## Binding rules
 
 - The query starts at the visible albums, then photos, then faces by photo. Do not start it at persons or faces: it

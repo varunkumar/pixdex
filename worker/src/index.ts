@@ -8,7 +8,7 @@ import { ingestFacesRoute, pendingFacesRoute, putFaceCropRoute, unscannedFacesRo
 import { ingestExifRoute } from './routes/ingest-exif';
 import { listKnownRoute } from './routes/known';
 import { mosaicRoute } from './routes/mosaic';
-import { galaxyRoute } from './routes/galaxy';
+import { galaxyRoute, togetherRoute } from './routes/galaxy';
 import { faceEmbeddingsRoute, setFaceKnownRoute, upsertKnownPeopleRoute } from './routes/ingest-known';
 import { getKnownGalleryRoute, knownGalleryStatusRoute, putKnownGalleryRoute } from './routes/ingest-known-gallery';
 import { ingestRatingRoute } from './routes/ingest-rating';
@@ -111,6 +111,7 @@ app.get('/people/review-queue', reviewQueueRoute);
 app.get('/people/mosaic', mosaicRoute);
 // Writes only the caller's own cache row.
 app.get('/people/galaxy', galaxyRoute);
+app.get('/people/together', togetherRoute);
 guardedWrite('PATCH', '/people/:id', renamePersonRoute);
 guardedWrite('DELETE', '/people/:id', deletePersonRoute);
 guardedWrite('POST', '/people/:id/faces', assignFacesRoute);

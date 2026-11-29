@@ -10,4 +10,5 @@ export interface Env {
   ENROLL_LIMITER?: RateLimit;
   MOSAIC_LIMITER?: RateLimit;
   GALAXY_LIMITER?: RateLimit;
+  TOGETHER_LIMITER?: RateLimit;
 }

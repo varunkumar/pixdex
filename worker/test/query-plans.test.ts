@@ -11,7 +11,7 @@ import { IGNORE_FACES_SQL, personPhotoFacesSql, RESTORE_FACES_SQL } from '../src
 import { CHOOSE_REFERENCES_SQL, DROP_REFERENCES_SQL } from '../src/people/referenceSelection';
 import { pendingSpeciesSql, SPECIES_ROWS_BY_HASH_SQL } from '../src/routes/ingest-species';
 import { mosaicPhotosSql } from '../src/routes/mosaic';
-import { galaxySql } from '../src/routes/galaxy';
+import { galaxySql, togetherSql } from '../src/routes/galaxy';
 
 import { ON_THIS_DAY_SQL } from '../src/insights/onThisDay';
 import { PEOPLE_SQL } from '../src/insights/people';
@@ -60,6 +60,15 @@ describe('query plans (no unbounded scans on the new owner paths)', () => {
     expect(p).toMatch(/SEARCH ph USING (COVERING )?INDEX idx_photos_album\w* \(album=\?/);
     expect(p).toMatch(/SEARCH f USING INDEX idx_faces_photo_id \(photo_id=\?\)/);
     expect(p).not.toMatch(/SCAN f\b|SCAN ph\b/);
+  });
+
+  it('shared photos walk one person index and probe the other person by photo', async () => {
+    const s = scopeFor(U, 'ph.album');
+    const p = await plan(togetherSql(s.sql), '2026-11-29', 'p1', 'p2', ...s.params);
+    expect(p).toMatch(/SEARCH f USING INDEX idx_faces_person_(id|status_created) \(person_id=\?/);
+    expect(p).toMatch(/SEARCH g USING INDEX idx_faces_photo_id \(photo_id=\?\)/);
+    expect(p).toMatch(/SEARCH ph USING INDEX sqlite_autoindex_photos_1 \(id=\?\)/);
+    expect(p).not.toMatch(/SCAN f\b|SCAN g\b|SCAN ph\b/);
   });
 
   it('person name uniqueness check uses the per-owner index', async () => {

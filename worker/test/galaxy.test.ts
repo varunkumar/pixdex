@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { scopeFor } from '../src/db/visibility';
 import app from '../src/index';
 import { embeddingToBytes } from '../src/people/embedding';
-import { galaxySql } from '../src/routes/galaxy';
+import { galaxySql, spreadByYear, togetherSql } from '../src/routes/galaxy';
 import { OWNER_TEST_EMAIL, readHeaders } from './helpers';
 
 const OWNER = OWNER_TEST_EMAIL;
@@ -18,7 +18,7 @@ interface Galaxy {
 const run = (sql: string, ...params: unknown[]) => env.DB.prepare(sql).bind(...params).run();
 // The test pool provides real ratelimit bindings, so requests run without them unless a test passes a fake one.
 const get = (path: string, as: string = OWNER, limits: object = {}) =>
-  app.request(path, { headers: readHeaders(as) }, { ...env, GALAXY_LIMITER: undefined, ...limits });
+  app.request(path, { headers: readHeaders(as) }, { ...env, GALAXY_LIMITER: undefined, TOGETHER_LIMITER: undefined, ...limits });
 const galaxy = async (as: string = OWNER) => {
   const res = await get('/people/galaxy', as);
   expect(res.status).toBe(200);
@@ -215,5 +215,92 @@ describe('GET /people/galaxy', () => {
     for (let i = 0; i < 100; i++) await addFace(await addPhoto(undefined, 'Other'), 'z');
     // The one extra album row is the only new read.
     expect(await reads()).toBeLessThanOrEqual(before + 5);
+  }, 60_000);
+});
+
+describe('spreadByYear', () => {
+  const row = (year: number | null, rank: number) => ({ year, rank });
+
+  it('takes turns by year, best first, and returns the oldest first with undated rows last', () => {
+    const rows = [row(null, 1), row(null, 2), ...[2022, 2020, 2021].flatMap((y) => [1, 2, 3, 4, 5].map((r) => row(y, r)))];
+    const out = spreadByYear(rows, 7);
+    expect(out.map((r) => `${r.year}:${r.rank}`)).toEqual(['2020:1', '2020:2', '2021:1', '2021:2', '2022:1', '2022:2', 'null:1']);
   });
+
+  it('takes the best of 12 evenly spaced years, with the first and the last', () => {
+    const years = Array.from({ length: 20 }, (_, i) => 2000 + i);
+    const out = spreadByYear(years.flatMap((y) => [row(y, 1), row(y, 2)]));
+    expect(out).toHaveLength(12);
+    expect(out.every((r) => r.rank === 1)).toBe(true);
+    expect(out[0].year).toBe(2000);
+    expect(out[11].year).toBe(2019);
+    expect(new Set(out.map((r) => r.year)).size).toBe(12);
+  });
+
+  it('returns fewer rows when there are fewer', () => {
+    expect(spreadByYear([row(2020, 1)])).toEqual([row(2020, 1)]);
+    expect(spreadByYear([])).toEqual([]);
+  });
+});
+
+describe('GET /people/together', () => {
+  interface Together {
+    total: number;
+    photos: { id: string; thumbnailUrl: string; year: number | null }[];
+  }
+  const ask = async (q: string, as: string = OWNER) => {
+    const res = await get(`/people/together?${q}`, as);
+    expect(res.status).toBe(200);
+    return res.json<Together>();
+  };
+
+  it('needs two different ids', async () => {
+    for (const q of ['a=x', 'b=x', 'a=x&b=x', ''])
+      expect((await get(`/people/together?${q}`)).status).toBe(400);
+  });
+
+  it('returns only photos with both people that the viewer can see', async () => {
+    const both = await addPhoto('2019-05-01T10:00:00.000Z');
+    await addFace(both, 'a');
+    await addFace(both, 'b');
+    await addFace(both, 'b');
+    await together(['a'], 2);
+    const ignored = await addPhoto();
+    await addFace(ignored, 'a');
+    await addFace(ignored, 'b', 'auto', '2026-01-02T00:00:00.000Z');
+    await together(['a', 'b'], 1, '2021-05-01T10:00:00.000Z', 'Private');
+    expect(await ask('a=a&b=b', VIEWER)).toEqual({
+      total: 1,
+      photos: [{ id: both, thumbnailUrl: `/thumbnails/hash-${both}`, year: 2019 }],
+    });
+    expect((await ask('a=a&b=b')).total).toBe(2);
+    expect(await ask('a=a&b=nobody')).toEqual({ total: 0, photos: [] });
+    expect(await ask('a=a&b=b', OTHER)).toEqual({ total: 0, photos: [] });
+  });
+
+  it('counts all shared photos, and picks the best of each year', async () => {
+    await together(['a', 'b'], 20, '2020-05-01T10:00:00.000Z');
+    const best = await addPhoto('2020-06-01T10:00:00.000Z');
+    await run('UPDATE photos SET aesthetic_score = 9 WHERE id = ?', best);
+    await addFace(best, 'a');
+    await addFace(best, 'b');
+    const out = await ask('a=a&b=b');
+    expect(out.total).toBe(21);
+    expect(out.photos).toHaveLength(12);
+    expect(out.photos.map((p) => p.id)).toContain(best);
+  });
+
+  it('is limited for each viewer', async () => {
+    const refuse = { TOGETHER_LIMITER: { limit: async () => ({ success: false }) } };
+    expect((await get('/people/together?a=a&b=b', OWNER, refuse)).status).toBe(429);
+  });
+
+  it('reads rows for the faces of the first person only', async () => {
+    await together(['a', 'b'], 100);
+    await together(['b'], 1900);
+    const s = scopeFor({ email: OWNER } as never, 'ph.album');
+    const result = await env.DB.prepare(togetherSql(s.sql)).bind('2026-11-29', 'a', 'b', ...s.params).all();
+    expect(result.meta.rows_read).toBeLessThan(10 * 100);
+    expect(result.meta.rows_written).toBe(0);
+  }, 60_000); // 2,000 photos take a long time to insert when all suites run at once.
 });
