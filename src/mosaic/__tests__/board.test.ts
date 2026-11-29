@@ -21,8 +21,8 @@ describe('mosaic board', () => {
   });
 
   it('keeps the lens at the same size on screen for a finer grid', () => {
-    expect([lensCells(56), focusScale(56), TOUCH_LIFT]).toEqual([5, 6, 90]);
-    expect(lensCells(100) / 100).toBeCloseTo(5 / 56);
-    expect(focusScale(100) / 100).toBeCloseTo(6 / 56);
+    expect([lensCells(56), focusScale(56), TOUCH_LIFT]).toEqual([9, 10, 90]);
+    expect(lensCells(100) / 100).toBeCloseTo(9 / 56);
+    expect(focusScale(100) / 100).toBeCloseTo(10 / 56);
   });
 });

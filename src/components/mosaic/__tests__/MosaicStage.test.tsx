@@ -265,7 +265,7 @@ describe('MosaicStage', () => {
 
   it('shows the exact moment after a seek', async () => {
     await atRest({ paused: true });
-    await seek(8100);
+    await seek(8500);
     expect(progress()).toBe(0.5);
     expect(lastMove()[1]).toBe('morph');
     expect(endTint()).toBe(200);
@@ -282,7 +282,7 @@ describe('MosaicStage', () => {
     expect(endTint()).toBe(200);
     await wait(600);
     expect(progress()).toBeLessThan(1);
-    await wait(700);
+    await wait(1500);
     expect(progress()).toBe(1);
   });
 
@@ -307,14 +307,14 @@ describe('MosaicStage', () => {
   it('closes the lens when the show leaves the face', async () => {
     const { surface } = await atRest();
     move(surface, at(2, 1));
-    await seek(8100);
+    await seek(8500);
     expect(renderer.setLens).toHaveBeenLastCalledWith(null, null);
     expect(state().busy).toBe(false);
   });
 
   it.each([
     ['the intro', 100],
-    ['a movement', 8100],
+    ['a movement', 8500],
   ])('has no lens in %s', async (_name, t) => {
     const { surface } = await atRest({ paused: true });
     await seek(t);
@@ -325,7 +325,7 @@ describe('MosaicStage', () => {
 
   it('has no pick in a movement, and no lens and no pick while locked', async () => {
     const { surface } = await atRest({ paused: true });
-    await seek(8100);
+    await seek(8500);
     tap(surface, at(2, 1));
     await seek(holdStart(1));
     act(() => control.setLocked(true));
@@ -391,7 +391,7 @@ describe('MosaicStage', () => {
     tap(surface, at(2, 1));
     expect(renderer.setLens.mock.calls.every(([point]) => point === null)).toBe(true);
     expect(spies.onPick).not.toHaveBeenCalled();
-    await wait(1000);
+    await wait(1800);
     expect(state().t).toBe(held);
     await wait(400);
     expect(state().t).toBeGreaterThan(held);
@@ -413,7 +413,7 @@ describe('MosaicStage', () => {
     renderer.setMove.mockClear();
     await settle(4);
     expect(kinds()).toEqual([]);
-    await wait(1300);
+    await wait(2100);
     expect(kinds()).toContain('fade');
   });
 
@@ -499,10 +499,10 @@ describe('MosaicStage', () => {
     const frames = handle.frames(2160)!;
     expect(frames.canvas).toBe(snapshot.canvas);
     frames.draw(0);
-    frames.draw(8100);
-    frames.draw(8150);
+    frames.draw(8500);
+    frames.draw(8550);
     expect(snapshot.setMove.mock.calls.map(([, kind]) => kind)).toEqual(['intro', 'morph']);
-    expect(snapshot.draw.mock.calls.map(([p]) => p)).toEqual([0, 0.5, expect.closeTo(0.5417, 3)]);
+    expect(snapshot.draw.mock.calls.map(([p]) => p)).toEqual([0, 0.5, expect.closeTo(0.525, 3)]);
     expect(renderer.setMove.mock.calls).toHaveLength(screen);
     expect(renderer.setLens).not.toHaveBeenCalledWith(expect.anything(), expect.any(Number));
     frames.destroy();
@@ -514,7 +514,7 @@ describe('MosaicStage', () => {
 
   it('goes to the held current face when a new list arrives in a movement', async () => {
     await atRest({ paused: true });
-    await seek(8100);
+    await seek(8500);
     act(() => control.setPhotos(photos('q')));
     await settle(10);
     expect(state().t).toBe(holdStart(1));
@@ -533,7 +533,7 @@ describe('MosaicStage', () => {
     act(() => control.setPhotos(photos('q')));
     await settle(6);
     expect(progress()).toBeLessThan(0.5);
-    await seek(8100);
+    await seek(8500);
     expect(progress()).toBe(0.5);
     expect([startTint(), endTint()]).toEqual([40, 200]);
   });
@@ -548,7 +548,7 @@ describe('MosaicStage', () => {
     await wait(500);
     expect(progress()).toBeLessThan(1);
     expect(state().t).toBe(held);
-    await wait(1000);
+    await wait(1800);
     expect(state().t).toBeGreaterThan(held);
   });
 

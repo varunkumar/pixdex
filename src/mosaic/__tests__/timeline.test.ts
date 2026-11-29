@@ -3,7 +3,7 @@ import { advance, blocks, clock, duration, faceOf, holdStart, momentAt, videoDur
 
 describe('mosaic timeline', () => {
   it('has the lengths of the design', () => {
-    expect([duration(1), duration(3), videoDuration(1), videoDuration(3)]).toEqual([7500, 21100, 7500, 19900]);
+    expect([duration(1), duration(3), videoDuration(1), videoDuration(3)]).toEqual([7500, 23500, 7500, 21500]);
   });
 
   it('gives the intro, each hold and each movement', () => {
@@ -11,8 +11,8 @@ describe('mosaic timeline', () => {
     expect(momentAt(-5, 3)).toEqual({ kind: 'intro', progress: 0 });
     expect(momentAt(1250, 3)).toEqual({ kind: 'intro', progress: 0.5 });
     expect(momentAt(2500, 3)).toEqual({ kind: 'hold', face: 0 });
-    expect(momentAt(8100, 3)).toEqual({ kind: 'move', from: 0, to: 1, progress: 0.5 });
-    expect(momentAt(holdStart(2) + 5600, 3)).toEqual({ kind: 'move', from: 2, to: 0, progress: 0.5 });
+    expect(momentAt(8500, 3)).toEqual({ kind: 'move', from: 0, to: 1, progress: 0.5 });
+    expect(momentAt(holdStart(2) + 6000, 3)).toEqual({ kind: 'move', from: 2, to: 0, progress: 0.5 });
   });
 
   it('holds the only face until the end and after it', () => {
@@ -21,7 +21,7 @@ describe('mosaic timeline', () => {
   });
 
   it('loops to the end of the intro with more faces, and stops with one', () => {
-    expect(advance(21000, 200, 3)).toBe(2600);
+    expect(advance(23400, 200, 3)).toBe(2600);
     expect(advance(2000, 100, 3)).toBe(2100);
     expect(advance(7400, 500, 1)).toBe(7500);
   });
@@ -36,8 +36,8 @@ describe('mosaic timeline', () => {
   it('has one block for the intro and one for each person', () => {
     expect(blocks(2)).toEqual([
       { face: null, start: 0, ms: 2500 },
-      { face: 0, start: 2500, ms: 6200 },
-      { face: 1, start: 8700, ms: 6200 },
+      { face: 0, start: 2500, ms: 7000 },
+      { face: 1, start: 9500, ms: 7000 },
     ]);
     expect(blocks(1)[1]).toEqual({ face: 0, start: 2500, ms: 5000 });
   });

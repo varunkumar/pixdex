@@ -106,11 +106,11 @@ describe('mosaic player', () => {
     const p = make({ reduced: true });
     p.seek(100, 0);
     expect(p.get().t).toBe(holdStart(0));
-    p.seek(8100, 0);
+    p.seek(8500, 0);
     expect(p.get().t).toBe(holdStart(1));
     p.seek(holdStart(2) + 5100, 0);
     expect(p.get().t).toBe(holdStart(2));
-    expect(make({ reduced: true, t: 8100 }).get().t).toBe(holdStart(1));
+    expect(make({ reduced: true, t: 8500 }).get().t).toBe(holdStart(1));
   });
 
   it('restores a saved time and pause, inside the range', () => {

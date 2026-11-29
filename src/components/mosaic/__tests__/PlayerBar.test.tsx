@@ -87,16 +87,16 @@ describe('PlayerBar', () => {
 
   it('tells the time as text and as a slider value', () => {
     mount();
-    expect(screen.getByText('0:04 / 0:21')).toBeInTheDocument();
+    expect(screen.getByText('0:04 / 0:23')).toBeInTheDocument();
     expect(slider()).toHaveValue('4000');
     expect(slider()).toHaveAttribute('max', String(duration(3)));
-    expect(slider()).toHaveAttribute('aria-valuetext', 'Asha, 0:04 of 0:21');
+    expect(slider()).toHaveAttribute('aria-valuetext', 'Asha, 0:04 of 0:23');
   });
 
   it('has one block for the intro and one for each person, sized by time', () => {
     const { container } = mount();
     const widths = [...container.querySelectorAll<HTMLElement>('.pdx-mosaic-blocks > span')].map((b) => b.style.flexGrow);
-    expect(widths).toEqual(['2500', '6200', '6200', '6200']);
+    expect(widths).toEqual(['2500', '7000', '7000', '7000']);
   });
 
   it('seeks while the viewer drags, and holds the time until the end of the drag', () => {
