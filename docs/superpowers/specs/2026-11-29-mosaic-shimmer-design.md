@@ -27,7 +27,10 @@ A held face is completely still. The owner wants a little life in it, and a bett
 
 ## Shimmer
 
-- 12% of the tiles twinkle, each at its own pace. One sweep crosses each held face, from 1 s to 2.8 s.
+- Tiles take turns at their own pace. In each turn, chance picks them again: 12% twinkle, and 3% grow to twice their
+  size and shrink again, with a clearer photo. The pattern is random and does not repeat.
+- One sweep crosses each held face. Its start (0.4 to 0.7 s), duration (0.8 to 2.3 s) and direction are random.
+- A new seed for each still face gives the random parts. A video takes one seed and derives one for each face.
 - It shows while a face holds and in pause. It fades in, and fades out before a face change.
 - No shimmer under the lens, with the card open, or with reduced motion.
 - The video has it, on the show time. The saved picture does not.
