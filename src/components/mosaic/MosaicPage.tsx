@@ -55,6 +55,9 @@ const ESTIMATE_AFTER_SHARE = 0.05;
 /** The wait after each video frame on a phone or tablet. It makes the work slower, and gentler on memory. */
 const PHONE_PAUSE_MS = 25;
 const pauseForPhone = () => new Promise<void>((done) => window.setTimeout(done, PHONE_PAUSE_MS));
+/** A touch screen as the main pointer: a phone or a tablet. */
+const isPhone = () => window.matchMedia('(pointer: coarse)').matches;
+const videoFile = (file: { blob: Blob; name: string }) => new File([file.blob], file.name, { type: 'video/mp4' });
 
 type Mosaic = SavedMosaic & { ids: string[] };
 type Failure = 'pictures' | 'device';
@@ -234,7 +237,7 @@ function MosaicShow(props: {
     };
     /** When the first frame was ready, and its share. */
     let first: { at: number; share: number } | null = null;
-    let saved = false;
+    let made: VideoJob['file'];
     try {
       // The video library loads only now.
       const { makeVideo } = await import('../../mosaic/video');
@@ -261,8 +264,7 @@ function MosaicShow(props: {
               },
         choice: chosen,
         signal: abort.signal,
-        // A touch screen as the main pointer: a phone or a tablet.
-        pause: window.matchMedia('(pointer: coarse)').matches ? pauseForPhone : undefined,
+        pause: isPhone() ? pauseForPhone : undefined,
         onProgress: (share) => {
           if (share >= 1) return show({ stage: 'saving', percent: 100, left: null });
           const at = performance.now();
@@ -273,18 +275,32 @@ function MosaicShow(props: {
         },
       });
       if (abort.signal.aborted) return;
-      saveBlob(blob, fileName('mp4', new Date()));
-      saved = true;
+      const name = fileName('mp4', new Date());
+      // A computer saves at once. A phone waits for a tap on the panel.
+      if (!isPhone()) saveBlob(blob, name);
+      made = { blob, name, started: !isPhone() };
       if (silent) setFailedExport('The video has no sound. This browser cannot encode it.');
     } catch {
       if (!abort.signal.aborted) setFailedExport('Could not make the video.');
     } finally {
       if (job.current === abort) {
         job.current = null;
-        setVideo(saved ? { stage: 'saved', percent: 100, left: null } : null);
+        setVideo(made ? { stage: 'saved', percent: 100, left: null, file: made } : null);
       }
     }
   };
+
+  const shareVideo = async (file: { blob: Blob; name: string }) => {
+    setFailedExport(null);
+    try {
+      await navigator.share({ files: [videoFile(file)] });
+    } catch (error) {
+      // The viewer closed the sheet: that is not a failure.
+      if ((error as Error).name !== 'AbortError') setFailedExport('Could not share the video. Select Download.');
+    }
+  };
+  const ready = video?.file;
+  const canShare = ready !== undefined && (navigator.canShare?.({ files: [videoFile(ready)] }) ?? false);
 
   const open = async (id: string) => {
     setTime(player.get().t);
@@ -386,7 +402,15 @@ function MosaicShow(props: {
           </>
         }
       />
-      {video && <VideoProgress job={video} onCancel={cancelVideo} onClose={() => setVideo(null)} />}
+      {video && (
+        <VideoProgress
+          job={video}
+          onCancel={cancelVideo}
+          onClose={() => setVideo(null)}
+          onDownload={() => saveBlob(ready!.blob, ready!.name)}
+          onShare={canShare ? () => void shareVideo(ready) : undefined}
+        />
+      )}
       {failedExport && (
         <Group className="pdx-mosaic-warning">
           <Text role="alert" size="sm">
