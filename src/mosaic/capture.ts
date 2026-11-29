@@ -3,9 +3,11 @@ export const PICTURE_PX = 4000;
 /** Time for the browser to read a saved file before its address goes. */
 const KEEP_MS = 60_000;
 
-/** The mosaic at any time of the show, drawn outside the page. `draw` finishes before it returns. */
+/** A show at any time, drawn outside the page. `draw` finishes before it returns. */
 export interface FrameSource {
   canvas: OffscreenCanvas;
+  /** Loads what the frame at `t` needs. Await it before `draw`. It must not wait for a timer or an animation frame. */
+  prepare?(t: number): Promise<void>;
   draw(t: number): void;
   destroy(): void;
 }
@@ -29,6 +31,7 @@ export function saveBlob(blob: Blob, name: string): void {
 /** A PNG of one moment. It frees the source. */
 export async function takePicture(source: FrameSource, t: number): Promise<Blob> {
   try {
+    if (source.prepare) await source.prepare(t);
     source.draw(t);
     // The canvas keeps its picture only in this task, so nothing may come between the two calls.
     return await source.canvas.convertToBlob({ type: 'image/png' });

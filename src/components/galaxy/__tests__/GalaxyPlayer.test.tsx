@@ -69,7 +69,7 @@ beforeEach(() => {
   window.localStorage.clear();
   stage.frames = vi.fn(() => ({ canvas: {}, draw: vi.fn(), destroy: vi.fn() }) as unknown as FrameSource);
   support.hasWebGpu.mockReturnValue(true);
-  support.videoChoice.mockResolvedValue({ size: 1080, bitrate: 1, codec: 'avc1' });
+  support.videoChoice.mockResolvedValue({ width: 1080, height: 1080, bitrate: 1, codec: 'avc1' });
   video.makeVideo.mockResolvedValue({ blob: new Blob(), silent: false });
   capture.takePicture.mockResolvedValue(new Blob());
   music.spans.mockResolvedValue({});

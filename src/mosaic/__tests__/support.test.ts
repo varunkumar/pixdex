@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { VIDEO_CHOICES, videoChoice } from '../support';
+import { VIDEO_CHOICES, videoChoice, WIDE_CHOICES } from '../support';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -11,18 +11,24 @@ const encoder = (sizes: number[]) => {
 
 describe('video support', () => {
   it('uses the sizes of the design', () => {
-    expect(VIDEO_CHOICES.map((c) => [c.size, c.bitrate, c.codec])).toEqual([
-      [2160, 24_000_000, 'avc1.640034'],
-      [1080, 10_000_000, 'avc1.64002a'],
+    expect(VIDEO_CHOICES.map((c) => [c.width, c.height, c.bitrate, c.codec])).toEqual([
+      [2160, 2160, 24_000_000, 'avc1.640034'],
+      [1080, 1080, 10_000_000, 'avc1.64002a'],
+    ]);
+    expect(WIDE_CHOICES.map((c) => [c.width, c.height, c.bitrate, c.codec])).toEqual([
+      [3840, 2160, 24_000_000, 'avc1.640034'],
+      [1920, 1080, 10_000_000, 'avc1.64002a'],
     ]);
   });
 
   it('takes the largest size that the browser encodes at 60 frames each second', async () => {
     const asked = encoder([2160, 1080]);
-    await expect(videoChoice()).resolves.toMatchObject({ size: 2160 });
+    await expect(videoChoice()).resolves.toMatchObject({ width: 2160 });
     expect(asked).toHaveBeenCalledWith({ codec: 'avc1.640034', width: 2160, height: 2160, bitrate: 24_000_000, framerate: 60 });
     encoder([1080]);
-    await expect(videoChoice()).resolves.toMatchObject({ size: 1080 });
+    await expect(videoChoice()).resolves.toMatchObject({ width: 1080 });
+    encoder([3840]);
+    await expect(videoChoice(WIDE_CHOICES)).resolves.toMatchObject({ width: 3840, height: 2160 });
   });
 
   it('gives nothing without H.264 encoding', async () => {

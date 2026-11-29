@@ -143,7 +143,7 @@ export default function GalaxyShow(props: {
   const changes = useMemo(() => ({ data, track, yearMs, moved }), [data, track, yearMs, moved]);
   const total = showMs(years.length, yearMs);
   const exports = useShowExport({
-    frames: (size, forVideo) => {
+    frames: ({ width: size }, forVideo) => {
       const source = stage.current?.frames(size, forVideo);
       if (!source) return null;
       const over = (context: OffscreenCanvasRenderingContext2D, t: number, side: number) => {
