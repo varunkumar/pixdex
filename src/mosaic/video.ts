@@ -3,7 +3,7 @@ import type { FrameSource } from './capture';
 import type { Sound } from './music/synth';
 import { SAMPLE_RATE } from './music/tracks';
 import type { VideoChoice } from './support';
-import { videoDuration } from './timeline';
+import { videoDuration, type Holds } from './timeline';
 
 export const VIDEO_FPS = 60;
 const AUDIO_BITRATE = 160_000;
@@ -28,8 +28,8 @@ function piece(sound: Sound, second: number): AudioBuffer {
 export async function makeVideo(o: {
   source: FrameSource;
   faces: number;
-  /** The time for each person, in milliseconds. */
-  hold: number;
+  /** The time for each face, in milliseconds. */
+  holds: Holds;
   /** Composes the sound of the whole video. */
   sound?: () => Promise<Sound>;
   choice: VideoChoice;
@@ -54,7 +54,7 @@ export async function makeVideo(o: {
     const audio = sound && new AudioBufferSource({ codec: 'aac', quality: new Quality({ bitrate: AUDIO_BITRATE }) });
     if (audio) output.addAudioTrack(audio);
     await output.start();
-    const frames = Math.round((videoDuration(o.faces, o.hold) * VIDEO_FPS) / 1000);
+    const frames = Math.round((videoDuration(o.faces, o.holds) * VIDEO_FPS) / 1000);
     for (let i = 0; i < frames; i++) {
       signal.throwIfAborted();
       // The sound goes in beside the pictures, one second at a time, so that the file can interleave them.

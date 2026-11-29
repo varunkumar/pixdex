@@ -1,5 +1,5 @@
 /** Turns notes into samples. Pure and slow: call it in the worker. */
-import { INTRO_MS, slotMs, videoDuration } from '../timeline';
+import { holdOf, holdStart, INTRO_MS, slotMs, videoDuration, type Holds } from '../timeline';
 import { partNotes, type Note, type Part } from './score';
 import { SAMPLE_RATE as RATE, TAIL_MS, type TrackId } from './tracks';
 
@@ -215,8 +215,8 @@ export function renderPart(id: TrackId, part: Part): Sound {
 }
 
 /** The sound of a video: the intro and each face once. The last face ends with the final chord. */
-export function renderShow(id: TrackId, faces: number, hold: number): Sound {
-  const samples = Math.round((videoDuration(faces, hold) * RATE) / 1000);
+export function renderShow(id: TrackId, faces: number, holds: Holds): Sound {
+  const samples = Math.round((videoDuration(faces, holds) * RATE) / 1000);
   const sound: Sound = { left: new Float32Array(samples), right: new Float32Array(samples) };
   const mix = (part: Part, startMs: number) => {
     const piece = renderPart(id, part);
@@ -229,7 +229,8 @@ export function renderShow(id: TrackId, faces: number, hold: number): Sound {
   mix({ kind: 'intro' }, 0);
   for (let face = 0; face < faces; face++) {
     const last = face === faces - 1;
-    mix({ kind: 'phrase', index: face, ms: last ? hold : slotMs(faces, hold), last }, INTRO_MS + face * slotMs(faces, hold));
+    const ms = last ? holdOf(holds, face) : slotMs(faces, holds, face);
+    mix({ kind: 'phrase', index: face, ms, last }, holdStart(face, holds));
   }
   const fade = FADE_S * RATE;
   for (const data of [sound.left, sound.right])

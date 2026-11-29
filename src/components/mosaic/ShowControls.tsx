@@ -3,7 +3,7 @@ import { useState, type KeyboardEvent, type ReactElement, type ReactNode } from 
 import { MdMusicNote, MdMusicOff, MdTimer } from 'react-icons/md';
 import { TRACKS, type TrackId } from '../../mosaic/music/tracks';
 import type { ShowSettings } from '../../mosaic/settings';
-import { HOLD_MAX_MS, HOLD_MIN_MS } from '../../mosaic/timeline';
+import { HOLD_MAX_MS, HOLD_MIN_MS, HOLD_MS } from '../../mosaic/timeline';
 
 /** An icon button of the player bar that opens a small panel. */
 function Panel(props: { label: string; icon: ReactNode; children: (close: () => void) => ReactNode }) {
@@ -37,9 +37,13 @@ function Panel(props: { label: string; icon: ReactNode; children: (close: () => 
 }
 
 /** The music track and the time for each person. */
-export default function ShowControls(props: { settings: ShowSettings; onChange: (next: ShowSettings) => void }): ReactElement {
+export default function ShowControls(props: {
+  settings: ShowSettings;
+  /** The selected people, in the order of the show. */
+  people: { id: string; name: string }[];
+  onChange: (next: ShowSettings) => void;
+}): ReactElement {
   const { settings } = props;
-  const seconds = settings.hold / 1000;
   const name = TRACKS.find((t) => t.id === settings.track)?.name ?? 'Off';
   const choices: { id: TrackId | null; name: string }[] = [{ id: null, name: 'Off' }, ...TRACKS];
   return (
@@ -63,25 +67,37 @@ export default function ShowControls(props: { settings: ShowSettings; onChange: 
           </Stack>
         )}
       </Panel>
-      <Panel label={`Time for each person: ${seconds} s`} icon={<MdTimer size={22} />}>
+      <Panel label="Time for each person" icon={<MdTimer size={22} />}>
         {() => (
-          <label className="pdx-mosaic-hold">
-            <Text size="sm" span>
-              Seconds for each person
-            </Text>
-            <input
-              type="range"
-              aria-label="Seconds for each person"
-              min={HOLD_MIN_MS / 1000}
-              max={HOLD_MAX_MS / 1000}
-              step={1}
-              value={seconds}
-              onChange={(event) => props.onChange({ ...settings, hold: Number(event.currentTarget.value) * 1000 })}
-            />
-            <Text size="sm" span className="pdx-mosaic-time">
-              {seconds} s
-            </Text>
-          </label>
+          <Stack gap="sm">
+            {props.people.map((person) => {
+              const seconds = (settings.holds[person.id] ?? HOLD_MS) / 1000;
+              return (
+                <label key={person.id} className="pdx-mosaic-hold">
+                  <Text size="sm" span truncate>
+                    {person.name}
+                  </Text>
+                  <Text size="sm" span className="pdx-mosaic-time">
+                    {seconds} s
+                  </Text>
+                  <input
+                    type="range"
+                    aria-label={`Seconds for ${person.name}`}
+                    min={HOLD_MIN_MS / 1000}
+                    max={HOLD_MAX_MS / 1000}
+                    step={1}
+                    value={seconds}
+                    onChange={(event) =>
+                      props.onChange({
+                        ...settings,
+                        holds: { ...settings.holds, [person.id]: Number(event.currentTarget.value) * 1000 },
+                      })
+                    }
+                  />
+                </label>
+              );
+            })}
+          </Stack>
         )}
       </Panel>
     </>

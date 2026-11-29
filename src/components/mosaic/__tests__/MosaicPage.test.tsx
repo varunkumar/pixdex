@@ -79,7 +79,7 @@ const key = (name: string) => act(() => void fireEvent.keyDown(dialog(), { key: 
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 /** Opens the people list of the player bar. The bar shows from the start of the flight. */
 async function people() {
-  if (!screen.queryByRole('slider')) await start();
+  if (!screen.queryByRole('slider', { name: 'Timeline' })) await start();
   fireEvent.click(screen.getByRole('button', { name: /^People: / }));
   await screen.findByRole('button', { name: /^Show / }).catch(() => {});
 }
@@ -596,9 +596,10 @@ describe('MosaicPage', () => {
     await ready();
   });
 
-  const slideTo = async (seconds: number) => {
-    fireEvent.click(screen.getByRole('button', { name: /^Time for each person/ }));
-    fireEvent.change(await screen.findByRole('slider', { name: 'Seconds for each person' }), { target: { value: String(seconds) } });
+  const slideTo = async (name: string, seconds: number) => {
+    if (!screen.queryByRole('slider', { name: `Seconds for ${name}` }))
+      fireEvent.click(screen.getByRole('button', { name: 'Time for each person' }));
+    fireEvent.change(await screen.findByRole('slider', { name: `Seconds for ${name}` }), { target: { value: String(seconds) } });
   };
   const pickTrack = async (name: string) => {
     fireEvent.click(screen.getByRole('button', { name: /^Music/ }));
@@ -613,7 +614,7 @@ describe('MosaicPage', () => {
     await pickTrack('Forever');
     expect(music.setTrack).toHaveBeenLastCalledWith('forever');
     expect(screen.getByRole('button', { name: 'Music: Forever' })).toBeInTheDocument();
-    expect(readShow(VIEWER, ['a'])).toEqual({ track: 'forever', hold: 5000 });
+    expect(readShow(VIEWER, ['a'])).toEqual({ track: 'forever', holds: {} });
   });
 
   it('saves nothing for a visit without a choice', async () => {
@@ -623,47 +624,51 @@ describe('MosaicPage', () => {
     expect(window.localStorage.getItem('pixdex.mosaic.show')).toBeNull();
   });
 
-  it('changes the time for each person with a slider from 3 to 15 seconds', async () => {
-    show();
+  it('sets a time for each person with a slider from 3 to 15 seconds', async () => {
+    show('/people/a/mosaic?with=b');
     await ready();
     await start();
-    await slideTo(12);
-    const slider = screen.getByRole('slider', { name: 'Seconds for each person' });
+    await slideTo('Asha', 12);
+    await slideTo('Bina', 3);
+    const slider = screen.getByRole('slider', { name: 'Seconds for Bina' });
     expect(slider).toHaveAttribute('min', '3');
     expect(slider).toHaveAttribute('max', '15');
-    expect(props().player.get().hold).toBe(12000);
-    expect(readShow(VIEWER, ['a'])).toEqual({ track: null, hold: 12000 });
+    expect(props().player.get().holds).toEqual([12000, 3000]);
+    expect(readShow(VIEWER, ['a', 'b'])).toEqual({ track: null, holds: { a: 12000, b: 3000 } });
   });
 
   it('opens with the saved track and time', async () => {
-    writeShow(VIEWER, ['a'], { track: 'sunshine', hold: 9000 }, 1);
+    writeShow(VIEWER, ['a'], { track: 'sunshine', holds: { a: 9000 } }, 1);
     show();
     await ready();
     await start();
-    expect(props().player.get().hold).toBe(9000);
+    expect(props().player.get().holds).toEqual([9000]);
     expect(music.setTrack).toHaveBeenLastCalledWith('sunshine');
   });
 
   it('carries the choices to a new set of people, and uses saved choices of a known one', async () => {
-    writeShow(VIEWER, ['a', 'c'], { track: 'forever', hold: 15000 }, 1);
+    writeShow(VIEWER, ['a', 'c'], { track: 'forever', holds: { a: 15000, c: 4000 } }, 1);
     show();
     await ready();
     await start();
     await pickTrack('Celebration');
+    await slideTo('Asha', 8);
     click('Add person');
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Bina' }));
-    await waitFor(() => expect(readShow(VIEWER, ['a', 'b'])).toEqual({ track: 'celebration', hold: 5000 }));
+    await waitFor(() => expect(readShow(VIEWER, ['a', 'b'])).toEqual({ track: 'celebration', holds: { a: 8000 } }));
+    // The added person has the default time.
+    await waitFor(() => expect(props().player.get().holds).toEqual([8000, 5000]));
     await people();
     fireEvent.click(await screen.findByRole('button', { name: 'Remove Bina' }));
     await waitFor(() => expect(props().people).toHaveLength(1));
     click('Add person');
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Unnamed person' }));
-    await waitFor(() => expect(props().player.get().hold).toBe(15000));
+    await waitFor(() => expect(props().player.get().holds).toEqual([15000, 4000]));
     expect(music.setTrack).toHaveBeenLastCalledWith('forever');
   });
 
   it('puts the track and the time into the video, and tells if it has no sound', async () => {
-    writeShow(VIEWER, ['a'], { track: 'sunshine', hold: 3000 }, 1);
+    writeShow(VIEWER, ['a'], { track: 'sunshine', holds: { a: 3000 } }, 1);
     music.show.mockResolvedValue({});
     video.makeVideo.mockImplementation(async (o: { sound?: () => Promise<unknown> }) => {
       await o.sound!();
@@ -675,8 +680,8 @@ describe('MosaicPage', () => {
     act(() => props().onComplete!(true));
     fireEvent.click(await screen.findByRole('button', { name: 'Download video' }));
     expect(await screen.findByText('The video has no sound. This browser cannot encode it.')).toBeInTheDocument();
-    expect(video.makeVideo.mock.calls[0][0]).toMatchObject({ hold: 3000 });
-    expect(music.show).toHaveBeenCalledWith('sunshine', 1, 3000);
+    expect(video.makeVideo.mock.calls[0][0]).toMatchObject({ holds: [3000] });
+    expect(music.show).toHaveBeenCalledWith('sunshine', 1, [3000]);
     expect(music.close).toHaveBeenCalled();
     expect(capture.saveBlob).toHaveBeenCalled();
   });
@@ -689,7 +694,7 @@ describe('MosaicPage', () => {
       addListener() {},
       removeListener() {},
     }));
-    writeShow(VIEWER, ['a'], { track: 'sunshine', hold: 3000 }, 1);
+    writeShow(VIEWER, ['a'], { track: 'sunshine', holds: { a: 3000 } }, 1);
     show();
     await ready();
     await start();

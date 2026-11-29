@@ -627,12 +627,13 @@ body {
   margin-left: auto;
 }
 .pdx-mosaic-hold {
-  display: flex;
+  display: grid;
   width: min(240px, 70vw);
-  flex-direction: column;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
 }
 .pdx-mosaic-hold input {
+  grid-column: 1 / -1;
   width: 100%;
   accent-color: #fff;
 }

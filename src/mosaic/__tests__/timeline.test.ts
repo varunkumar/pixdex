@@ -51,6 +51,17 @@ describe('mosaic timeline', () => {
     expect(blocks(2, 3000)[2]).toEqual({ face: 1, start: 7500, ms: 5000 });
   });
 
+  it('takes a different time for each person', () => {
+    const holds = [3000, 10000, 5000];
+    expect([holdStart(0, holds), holdStart(1, holds), holdStart(2, holds)]).toEqual([2500, 7500, 19500]);
+    expect([duration(3, holds), videoDuration(3, holds), slotMs(3, holds, 1)]).toEqual([26500, 24500, 12000]);
+    expect(momentAt(17000, 3, holds)).toEqual({ kind: 'hold', face: 1 });
+    expect(momentAt(18500, 3, holds)).toEqual({ kind: 'move', from: 1, to: 2, progress: 0.5 });
+    expect(momentAt(99999, 3, holds)).toEqual({ kind: 'move', from: 2, to: 0, progress: 1 });
+    expect(advance(26400, 200, 3, holds)).toBe(2600);
+    expect(blocks(3, holds).map((b) => b.ms)).toEqual([2500, 5000, 12000, 7000]);
+  });
+
   it('writes a time', () => {
     expect([clock(0), clock(4999), clock(61000)]).toEqual(['0:00', '0:04', '1:01']);
   });

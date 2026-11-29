@@ -132,7 +132,7 @@ describe('mosaic soundtrack', () => {
     mount({ t: holdStart(0) });
     soundtrack.setTrack('sunshine');
     await run(200);
-    player.setHold(9000, Date.now());
+    player.setHolds([9000, 9000], Date.now());
     await run(600);
     expect(requests[requests.length - 1][1]).toMatchObject({ ms: 11000 });
     soundtrack.setTrack('forever');
@@ -140,6 +140,17 @@ describe('mosaic soundtrack', () => {
     expect(requests[requests.length - 1][0]).toBe('forever');
     soundtrack.setTrack(null);
     expect(playing()).toEqual([]);
+  });
+
+  it('gives each person a phrase of their own length', async () => {
+    mount({ t: holdStart(0) });
+    player.setHolds([3000, 6000], Date.now());
+    soundtrack.setTrack('sunshine');
+    await run(6000);
+    expect(requests.map(([, p]) => (p as { ms: number }).ms)).toEqual([5000, 8000, 5000]);
+    const starts = sources.map((s) => s.started![0] - s.started![1]);
+    expect(starts[1] - starts[0]).toBeCloseTo(5, 1);
+    expect(starts[2] - starts[1]).toBeCloseTo(8, 1);
   });
 
   it('wakes blocked audio at the first tap', async () => {

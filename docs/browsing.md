@@ -62,7 +62,7 @@ Many photos fly in and form the face of a person.
 - Select the music icon to pick a track: Sunshine (happy), Forever (for people who passed away), Celebration,
   Serenity (Indian flute) or Festival (Indian drums). Select "Off" to stop it. The music follows play, pause and the
   timeline. After a reload, your first tap starts it.
-- Select the timer icon to set the seconds for each person, from 3 to 15. The value applies to every person.
+- Select the timer icon to set the seconds for each person, from 3 to 15. Each person has a slider.
 - The browser keeps the track and the time for each group of people.
 - Select the camera icon to save a picture of the moment that you see.
 - Select the download icon to save a video of the show, with the picked track. Select the icon again to cancel it. The

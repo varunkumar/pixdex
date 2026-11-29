@@ -94,8 +94,8 @@ export default function PlayerBar(props: {
   const state = useSyncExternalStore(player.subscribe, player.get);
   if (!state.started) return null;
 
-  const current = people[faceOf(momentAt(state.t, state.faces, state.hold))] ?? people[0];
-  const total = duration(state.faces, state.hold);
+  const current = people[faceOf(momentAt(state.t, state.faces, state.holds))] ?? people[0];
+  const total = duration(state.faces, state.holds);
   const scrub = (on: boolean) => () => player.setScrubbing(on, Date.now());
 
   return (
@@ -115,7 +115,7 @@ export default function PlayerBar(props: {
       )}
       <div className="pdx-mosaic-timeline" style={{ '--played': `${(state.t / total) * 100}%` } as CSSProperties}>
         <div className="pdx-mosaic-blocks" aria-hidden>
-          {blocks(state.faces, state.hold).map((block) => (
+          {blocks(state.faces, state.holds).map((block) => (
             <span key={block.start} style={{ flexGrow: block.ms }} />
           ))}
         </div>

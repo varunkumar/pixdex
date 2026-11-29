@@ -12,13 +12,12 @@ The owner wants music on the mosaic, and wants to set how long each person shows
 
 - A viewer picks one of five tracks, or none.
 - A track covers a show with any number of people.
-- A slider sets the time for each person.
+- Sliders set a different time for each person.
 - The downloaded video has the picked track.
 
 ## Non-goals and anti-goals
 
 - No uploaded or recorded music. No volume control.
-- A different time for each separate person.
 - The feature fails if sound starts with no pick, or if a saved gentle track changes to another track by itself.
 
 ## Approaches
@@ -49,10 +48,10 @@ the builder's call.
 ## Controls
 
 - A music button in the player bar: Off and the five tracks. The first visit is Off.
-- A time button: a slider "Seconds for each person", 3 to 15, default 5, step 1. One value for all people (builder's
-  call). The 2 s movement and the 2.5 s intro do not change. A change keeps the current person.
-- The browser saves both values for each viewer and set of people (20 at most). A new set of people without saved
-  values keeps the current values.
+- A time button: one slider for each selected person, 3 to 15 seconds, default 5, step 1. The owner asked for a
+  different time for each person. The 2 s movement and the 2.5 s intro do not change. A change keeps the current place.
+- The browser saves the track and the times for each viewer and set of people (20 at most). A new set of people without
+  saved values keeps the current ones. An added person has the default time.
 - Reduced motion has no timed show. Both buttons are hidden, and the video has no sound.
 
 ## Behaviour
@@ -66,7 +65,7 @@ the builder's call.
 
 - Worker, D1 and requests: no change. No audio files.
 - Browser: a Web Worker composes the sound, one phrase at a time. A phrase buffer is 3 to 7 MB (calculated).
-- A video with 4 people and 15 s is about 69 s. At the measured 30 Mbit/s that is about 250 MB (estimate).
+- A video with 4 people at 15 s each is about 69 s. At the measured 30 Mbit/s that is about 250 MB (estimate).
 
 ## Left to the builder
 

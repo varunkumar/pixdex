@@ -131,7 +131,7 @@ export default function MosaicStage(props: {
   /** The lens and picks need a finished face that stays. */
   const stillFace = useCallback(() => {
     const now = latest.current.player.get();
-    return now.started && !bridge.current && momentAt(now.t, now.faces, now.hold).kind === 'hold';
+    return now.started && !bridge.current && momentAt(now.t, now.faces, now.holds).kind === 'hold';
   }, []);
 
   const closeLens = useCallback(() => {
@@ -181,13 +181,13 @@ export default function MosaicStage(props: {
         const own: Layouts = { pictures: live.current!, complete: true, byPerson: new Map() };
         const layoutsOfAll = selected.map((p) => tilesOf(own, p.id)!);
         const snapshot = renderer.current!.snapshot(size);
-        const { hold } = latest.current.player.get();
+        const { holds } = latest.current.player.get();
         let drawnKey = '';
         return {
           canvas: snapshot.canvas,
           // The timeline only: no bridge, no lens and full motion, also with reduced motion.
           draw(t) {
-            const shot = shotOf(momentAt(t, selected.length, hold));
+            const shot = shotOf(momentAt(t, selected.length, holds));
             const key = `${shot.from}|${shot.to}`;
             if (key !== drawnKey) {
               const from = shot.from === null ? null : layoutsOfAll[shot.from];
@@ -216,7 +216,7 @@ export default function MosaicStage(props: {
       const target = renderer.current;
       if (!target || !pictures || selected.length === 0) return;
       let state = show.get();
-      let moment = momentAt(state.t, state.faces, state.hold);
+      let moment = momentAt(state.t, state.faces, state.holds);
       const inRange = (face: number) => Math.min(face, selected.length - 1);
 
       // A finished list gets new layouts, but never in the middle of a movement.
@@ -243,7 +243,7 @@ export default function MosaicStage(props: {
         if (replaced) {
           show.goTo(face, time);
           state = show.get();
-          moment = momentAt(state.t, state.faces, state.hold);
+          moment = momentAt(state.t, state.faces, state.holds);
         }
         const kind: MoveKind = state.reduced || !replaced ? 'fade' : 'morph';
         bridge.current = { data: buildMove(was!.tiles, to, kind, side), kind, start: time, t: state.t };
@@ -482,7 +482,7 @@ export default function MosaicStage(props: {
     if (!down || down.moved || locked) return;
     const now = player.get();
     // A click during the intro shows the finished face.
-    if (now.started && momentAt(now.t, now.faces, now.hold).kind === 'intro') return player.goTo(0, Date.now());
+    if (now.started && momentAt(now.t, now.faces, now.holds).kind === 'intro') return player.goTo(0, Date.now());
     if (!stillFace()) return;
     const { x, y, rect } = place(event);
     const cell = cellAt(board.current, side, x, y);
