@@ -33,3 +33,25 @@ Design: [`2026-11-29-people-galaxy-design.md`](../superpowers/specs/2026-11-29-p
   would read the faces of other albums. `query-plans.test.ts` pins the plan.
 - Keep all grouping and limits in SQL. The Worker passes the text on.
 - Names come only from `GET /people`.
+
+## Page
+
+| File | Task |
+|---|---|
+| `src/galaxy/model.ts`, `groups.ts`, `layout.ts` | Visible data, groups and fixed places. No random values and no clock |
+| `src/galaxy/timeline.ts`, `settings.ts` | The show as a function of one time, and the saved track and year time |
+| `src/galaxy/camera.ts`, `scene.ts`, `pick.ts`, `unfold.ts`, `labels.ts` | One moment as flat lists in screen pixels, taps and names. Pure |
+| `src/galaxy/renderer.ts`, `shader.ts` | WebGPU: sky, stars, clouds, lines and faces, drawn from a scene |
+| `src/components/galaxy/` | `GalaxyPage` (lazy route), `GalaxyShow`, `GalaxyStage`, `PersonCard`, `LinkView` |
+
+- Route `/people/galaxy`, with `?person=<id>` to select one person at the start. The People page links to it with 2
+  people of 5 photos, and a person page with 5 photos. Both need `navigator.gpu`.
+- The page drops each id that `GET /people` does not list. Names come from `personOptions`.
+- The player is the Mosaic player with one face: its hold is all years and the final hold. `player.ts` did not change.
+- Names, the year and the link photos are HTML over the canvas. The renderer draws no text.
+- Never draw inside a player listener. The stage stops its loop when locked, hidden or with reduced motion.
+- A second finger makes a gesture a pinch, and that gesture never picks.
+- Escape goes back one level: selection, then full screen, then the page.
+- The link view asks once for each pair in a visit, with the person with fewer photos as `a`.
+- The size of the WGSL `Uniforms` block must equal `UNIFORM_FLOATS`. `shader.test.ts` pins it. No unit test compiles
+  the shader: check each shader change in a browser.

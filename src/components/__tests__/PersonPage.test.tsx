@@ -688,3 +688,33 @@ describe('PersonPage mosaic link', () => {
     expect(screen.queryByRole('link', { name: 'Mosaic' })).toBeNull();
   });
 });
+
+describe('PersonPage galaxy link', () => {
+  const asha = (over: Partial<PersonSummary> = {}): PersonSummary => ({
+    id: 'pe1', name: 'Asha', faceCount: 6, photoCount: 5, canEdit: false, cover: null, ...over,
+  });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(workerApiClient.getMe).mockResolvedValue({ email: 'me@example.com', admin: false });
+    vi.mocked(workerApiClient.searchPage).mockResolvedValue({ results: [], total: 0 });
+    vi.mocked(workerApiClient.getPersonFaces).mockResolvedValue([]);
+    Object.defineProperty(navigator, 'gpu', { configurable: true, value: {} });
+  });
+  afterEach(() => void Reflect.deleteProperty(navigator, 'gpu'));
+  const name = () => screen.findByRole('heading', { name: 'Asha' });
+
+  it('links to the galaxy with this person from 5 photos', async () => {
+    vi.mocked(workerApiClient.getPeople).mockResolvedValue([asha()]);
+    show();
+    await name();
+    expect(screen.getByRole('link', { name: 'Show in People Galaxy' })).toHaveAttribute('href', '/people/galaxy?person=pe1');
+  });
+
+  it.each([{ photoCount: 4 }, { gpu: false }])('hides the link with %o', async ({ gpu = true, ...over }: { gpu?: boolean; photoCount?: number }) => {
+    if (!gpu) Reflect.deleteProperty(navigator, 'gpu');
+    vi.mocked(workerApiClient.getPeople).mockResolvedValue([asha(over)]);
+    show();
+    await name();
+    expect(screen.queryByRole('link', { name: 'Show in People Galaxy' })).toBeNull();
+  });
+});

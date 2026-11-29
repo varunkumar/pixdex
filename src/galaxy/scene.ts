@@ -106,7 +106,7 @@ export function buildScene(o: {
     const near = p.scale / unit;
     let x = p.x;
     let y = p.y;
-    let r = Math.max(5, (0.032 + 0.0026 * Math.sqrt(state.count)) * p.scale * (person.id === chosen ? 1.45 : 1));
+    let r = Math.max(5, (0.042 + 0.0033 * Math.sqrt(state.count)) * p.scale * (person.id === chosen ? 1.45 : 1));
     const lone = o.groups.get(person.id) === -1;
     let alpha = state.shown * (lone ? 0.6 : 1);
     if (related) alpha = state.shown * (related.has(person.id) ? 1 : 0.16);
@@ -119,7 +119,9 @@ export function buildScene(o: {
         alpha = Math.max(alpha, u);
       } else alpha *= 1 - 0.88 * u;
     }
-    faces.set(person.id, { x, y, r, alpha, depth: typeof end === 'number' ? -Infinity : p.depth, near });
+    // The selected faces are drawn last, over the others.
+    const top = person.id === chosen || typeof end === 'number';
+    faces.set(person.id, { x, y, r, alpha, depth: top ? -Number.MAX_VALUE : p.depth, near });
   }
 
   const linkIds: [string, string][] = [];

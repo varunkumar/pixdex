@@ -29,6 +29,21 @@ describe('layoutGalaxy', () => {
     expect(mean(gaps(true))).toBeLessThan(mean(gaps(false)) * 0.6);
   });
 
+  it('spreads the people of a group, so that their faces and links show', () => {
+    const group = ['a1', 'a2', 'a3', 'a4', 'a5'];
+    const gaps = group.flatMap((a, i) => group.slice(i + 1).map((b) => distance(places.get(a)!, places.get(b)!)));
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0.2);
+    expect(mean(gaps)).toBeGreaterThanOrEqual(0.3);
+  });
+
+  it('keeps the groups apart from each other', () => {
+    const middle = (prefix: string) =>
+      [0, 1, 2].map((k) => mean(ids.filter((id) => id.startsWith(prefix)).map((id) => places.get(id)![k]))) as Point;
+    const reach = (prefix: string) =>
+      Math.max(...ids.filter((id) => id.startsWith(prefix)).map((id) => distance(places.get(id)!, middle(prefix))));
+    expect(distance(middle('a'), middle('b'))).toBeGreaterThan(reach('a') + reach('b'));
+  });
+
   it('puts lone stars outside each linked person', () => {
     const outer = Math.max(...ids.filter((id) => !id.startsWith('lone')).map((id) => radius(places.get(id)!)));
     for (const id of ['lone1', 'lone2']) expect(radius(places.get(id)!)).toBeGreaterThan(outer);

@@ -3,14 +3,19 @@ import type { GalaxyData } from '../types/api';
 export type Point = [number, number, number];
 
 /** The smallest distance between two faces. */
-export const MIN_GAP = 0.09;
+export const MIN_GAP = 0.15;
+/** The largest radius of the ball of one group, and how fast a ball grows with its people. */
+const BALL = 0.34;
+const SPREAD = 0.13;
 /** The radius of the connected people, of the middle of a small island, and of the lone stars. */
-const CORE = 0.72;
-const ISLAND = 0.81;
-const ISLAND_SIZE = 0.11;
-const LONE = 0.98;
+const CORE = 0.78;
+const ISLAND = 0.84;
+const ISLAND_SIZE = 0.1;
+const LONE = 1;
 /** A separate set of at most this many people floats apart from the main group. */
 const SMALL = 8;
+/** The length of a link at which it pulls no more, before the whole is scaled to its radius. */
+const REST = 0.7;
 const STEPS = 300;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
@@ -48,13 +53,9 @@ function components(ids: string[], near: Map<string, Map<string, number>>): stri
   return out.sort((a, b) => b.length - a.length || a[0].localeCompare(b[0]));
 }
 
-/** Forces: all people push apart, links pull, and a group stays together. Returns places around the origin. */
-function settle(ids: string[], near: Map<string, Map<string, number>>, groups: Map<string, number>, max: number): Point[] {
-  const keys = [...new Set(ids.map((id) => groups.get(id) ?? 0))].sort((a, b) => a - b);
-  const places: Point[] = ids.map((id) => {
-    const [x, y, z] = onSphere(keys.indexOf(groups.get(id) ?? 0), keys.length, keys.length > 1 ? 1 : 0);
-    return [x + hash(`x${id}`) - 0.5, y + hash(`y${id}`) - 0.5, z + hash(`z${id}`) - 0.5];
-  });
+/** Forces inside one group: all people push apart, links pull, and gravity holds them. Returns places near the origin. */
+function settle(ids: string[], near: Map<string, Map<string, number>>, max: number): Point[] {
+  const places: Point[] = ids.map((id) => [hash(`x${id}`) - 0.5, hash(`y${id}`) - 0.5, hash(`z${id}`) - 0.5]);
   const index = new Map(ids.map((id, i) => [id, i]));
   const springs = ids.flatMap((id, i) =>
     [...near.get(id)!].flatMap(([other, photos]) => {
@@ -64,30 +65,25 @@ function settle(ids: string[], near: Map<string, Map<string, number>>, groups: M
   );
   for (let step = 0; step < STEPS; step++) {
     const heat = 0.12 * (1 - step / STEPS) + 0.004;
-    const force: Point[] = places.map(([x, y, z]) => [-0.08 * x, -0.08 * y, -0.08 * z]);
+    const force: Point[] = places.map(([x, y, z]) => [-0.25 * x, -0.25 * y, -0.25 * z]);
     for (let i = 0; i < places.length; i++)
       for (let j = i + 1; j < places.length; j++) {
         const d = [0, 1, 2].map((k) => places[i][k] - places[j][k]);
         const square = Math.max(0.01, d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-        const push = 0.06 / square;
+        const push = 0.08 / square;
         for (let k = 0; k < 3; k++) {
           force[i][k] += d[k] * push;
           force[j][k] -= d[k] * push;
         }
       }
     for (const [i, j, strength] of springs) {
-      const same = groups.get(ids[i]) === groups.get(ids[j]);
+      const length = Math.hypot(...[0, 1, 2].map((k) => places[j][k] - places[i][k]));
+      // A link pulls only while it is longer than its rest, so the faces stay apart.
+      const stretch = length > REST ? (length - REST) / length : 0;
       for (let k = 0; k < 3; k++) {
-        const pull = (places[j][k] - places[i][k]) * strength * (same ? 0.9 : 0.15);
+        const pull = (places[j][k] - places[i][k]) * stretch * strength;
         force[i][k] += pull;
         force[j][k] -= pull;
-      }
-    }
-    for (const key of keys) {
-      const list = ids.flatMap((id, i) => ((groups.get(id) ?? 0) === key ? [i] : []));
-      for (let k = 0; k < 3; k++) {
-        const middle = list.reduce((sum, i) => sum + places[i][k], 0) / list.length;
-        for (const i of list) force[i][k] += (middle - places[i][k]) * 0.35;
       }
     }
     for (let i = 0; i < places.length; i++) {
@@ -97,6 +93,22 @@ function settle(ids: string[], near: Map<string, Map<string, number>>, groups: M
     }
   }
   return places;
+}
+
+/**
+ * The places of the linked people: each group is a ball of its own, and the balls stand apart on a sphere. Three
+ * groups stand one above the other, which suits a tall screen.
+ */
+function core(sets: string[][], near: Map<string, Map<string, number>>, max: number): Map<string, Point> {
+  const radii = sets.map((list) => Math.min(sets.length > 1 ? BALL : CORE, SPREAD * Math.sqrt(list.length - 1)));
+  const centres = sets.map((_, i) => (sets.length > 1 ? onSphere(i, sets.length, CORE - BALL / 2) : ([0, 0, 0] as Point)));
+  const out = new Map<string, Point>();
+  sets.forEach((list, g) => {
+    fit(settle(list, near, max), radii[g]).forEach((p, i) =>
+      out.set(list[i], [centres[g][0] + p[0], centres[g][1] + p[1], centres[g][2] + p[2]])
+    );
+  });
+  return out;
 }
 
 /** Moves the places so that their middle is the origin and the farthest one is at `radius`. */
@@ -148,7 +160,13 @@ export function layoutGalaxy(data: GalaxyData, groups: Map<string, number>): Map
   }
   const sets = components(ids, near);
   const islands = sets.filter((list, i) => i > 0 && list.length <= SMALL);
-  const core = sets.filter((list) => !islands.includes(list)).flat().sort();
+  const linked = new Set(sets.filter((list) => !islands.includes(list)).flat());
+  /** The linked people of each group, largest group first. */
+  const byGroup = new Map<number, string[]>();
+  for (const id of ids.filter((id) => linked.has(id))) {
+    const group = groups.get(id) ?? 0;
+    byGroup.set(group, [...(byGroup.get(group) ?? []), id]);
+  }
   const lone = ids.filter((id) => near.get(id)!.size === 0);
 
   const order: string[] = [];
@@ -159,11 +177,12 @@ export function layoutGalaxy(data: GalaxyData, groups: Map<string, number>): Map
     places.push(place);
     limits.push(limit);
   };
-  if (core.length > 0) fit(settle(core, near, groups, max), core.length > 1 ? CORE : 0).forEach((p, i) => add(core[i], p, CORE));
+  const balls = [...byGroup].sort(([a], [b]) => a - b).map(([, list]) => list);
+  for (const [id, point] of core(balls, near, max)) add(id, point, CORE + BALL / 2);
   islands.forEach((list, island) => {
     // Turned away from the places of the lone stars, which use the same spread.
     const [x, y, z] = onSphere(island, Math.max(3, islands.length), ISLAND);
-    const own = fit(settle(list, near, groups, max), Math.min(ISLAND_SIZE, 0.05 * Math.sqrt(list.length)));
+    const own = fit(settle(list, near, max), Math.min(ISLAND_SIZE, 0.07 * Math.sqrt(list.length - 1)));
     own.forEach(([px, py, pz], i) => add(list[i], [x + px, y + py, z + pz], ISLAND + ISLAND_SIZE));
   });
   lone.forEach((id, i) => {

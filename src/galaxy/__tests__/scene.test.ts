@@ -89,6 +89,13 @@ describe('buildScene', () => {
     expect(line(scene, 'a', 'c')!.alpha).toBeGreaterThan(line(scene, 'a', 'b')!.alpha * 3);
   });
 
+  it('draws the selected person over each other face', () => {
+    for (const id of ['a', 'b', 'c']) {
+      const ids = build({ selection: { kind: 'person', id } }).faceIds;
+      expect(ids[ids.length - 1]).toBe(id);
+    }
+  });
+
   it('moves the faces of a selected link apart and dims the rest', () => {
     const selection: Selection = { kind: 'link', a: 'a', b: 'c' };
     const scene = build({ selection, unfold: 1 });

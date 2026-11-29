@@ -773,3 +773,89 @@ body {
   border-radius: 8px;
   background: #3b1d1d;
 }
+
+/* The People Galaxy: the page, bar and full screen of the mosaic, with names, photos and cards over the picture. */
+.pdx-galaxy-stage {
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+}
+.pdx-galaxy-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 0 6px #000, 0 1px 2px #000;
+}
+.pdx-galaxy-year {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  left: 18px;
+  font-family: var(--mantine-font-family-headings);
+  font-size: 44px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  opacity: 0.85;
+}
+/* Above the player bar, which has two rows on a narrow screen. */
+.pdx-galaxy-card {
+  position: absolute;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 76px);
+  left: 50%;
+  z-index: 1;
+  box-sizing: border-box;
+  width: min(460px, calc(100% - 24px));
+  padding: 8px 8px 8px 14px;
+  transform: translateX(-50%);
+  border-radius: 16px;
+  background: rgb(21 24 33 / 0.85);
+}
+@media (max-width: 699px) {
+  .pdx-galaxy-card {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 108px);
+  }
+}
+.pdx-mosaic-show[data-quiet] .pdx-galaxy-card {
+  opacity: 0;
+  pointer-events: none;
+}
+.pdx-galaxy-tile {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  animation: pdx-galaxy-tile 0.35s both;
+}
+.pdx-galaxy-tile img {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: 2px solid #fff;
+  border-radius: 6px;
+}
+.pdx-galaxy-tile span {
+  position: absolute;
+  bottom: 2px;
+  left: 0;
+  width: 100%;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  text-shadow: 0 0 4px #000, 0 1px 2px #000;
+}
+@keyframes pdx-galaxy-tile {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdx-galaxy-tile {
+    animation: none;
+  }
+}
