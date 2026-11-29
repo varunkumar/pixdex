@@ -584,6 +584,15 @@ describe('MosaicStage', () => {
     expect(shimmer()).toMatchObject({ amount: 1, sweep: -1 });
   });
 
+  it('picks a new pattern for each still face', async () => {
+    const seeds = vi.spyOn(Math, 'random').mockReturnValueOnce(0.25).mockReturnValueOnce(0.75);
+    await atRest({ paused: true });
+    const first = (shimmer() as unknown as { seed: number }).seed;
+    await seek(holdStart(1));
+    expect((shimmer() as unknown as { seed: number }).seed).not.toBe(first);
+    seeds.mockRestore();
+  });
+
   it('has no shimmer in a movement', async () => {
     await atRest({ paused: true });
     await seek(8500);

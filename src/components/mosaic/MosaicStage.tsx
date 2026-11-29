@@ -16,7 +16,7 @@ import { arrange, gridFor, type Rgb, type TileInstance } from '../../mosaic/layo
 import { inParallel, loadPortrait, loadTile, PARALLEL } from '../../mosaic/pictures';
 import type { Player } from '../../mosaic/player';
 import { createRenderer, type MosaicRenderer } from '../../mosaic/renderer';
-import { shimmerAt, shimmerOfShow } from '../../mosaic/shimmer';
+import { randomSeed, shimmerAt, shimmerOfShow } from '../../mosaic/shimmer';
 import { faceOf, holdOf, holdStart, MOVE_MS, momentAt } from '../../mosaic/timeline';
 import type { MosaicPhoto, PersonSummary } from '../../types/api';
 
@@ -118,8 +118,8 @@ export default function MosaicStage(props: {
   /** When the first layout was drawn, and the timer for a slow flight. */
   const waiting = useRef<{ since: number; timer: number } | null>(null);
   const frame = useRef(0);
-  /** The face that is still on screen, and when it became still on the wall clock. */
-  const idle = useRef<{ face: string; since: number } | null>(null);
+  /** The face that is still on screen, when it became still on the wall clock, and the seed of its shimmer. */
+  const idle = useRef<{ face: string; since: number; seed: number } | null>(null);
   const lensOpen = useRef(false);
   const reported = useRef(false);
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -188,6 +188,7 @@ export default function MosaicStage(props: {
         const layoutsOfAll = selected.map((p) => tilesOf(own, p.id)!);
         const snapshot = renderer.current!.snapshot(size);
         const { holds } = latest.current.player.get();
+        const seed = randomSeed();
         let drawnKey = '';
         return {
           canvas: snapshot.canvas,
@@ -200,7 +201,7 @@ export default function MosaicStage(props: {
               snapshot.setMove(buildMove(from, layoutsOfAll[shot.to], shot.kind, side), shot.kind);
               drawnKey = key;
             }
-            snapshot.draw(shot.progress, shimmer ? shimmerOfShow(t, selected.length, holds) : undefined);
+            snapshot.draw(shot.progress, shimmer ? shimmerOfShow(t, selected.length, holds, seed) : undefined);
           },
           destroy: () => snapshot.destroy(),
         };
@@ -285,11 +286,12 @@ export default function MosaicStage(props: {
       if (state.started && !state.reduced && !latest.current.locked && moment.kind === 'hold') {
         const still = `${cast}|${face}`;
         const elapsed = state.t - holdStart(moment.face, state.holds);
-        idle.current = wasIdle?.face === still ? wasIdle : { face: still, since: time - elapsed };
+        idle.current = wasIdle?.face === still ? wasIdle : { face: still, since: time - elapsed, seed: randomSeed() };
         const moves = !state.paused && state.faces > 1;
         light = shimmerAt(
           (time - idle.current.since) / 1000,
-          moves ? (holdOf(state.holds, moment.face) - elapsed) / 1000 : Infinity
+          moves ? (holdOf(state.holds, moment.face) - elapsed) / 1000 : Infinity,
+          idle.current.seed
         );
       }
       target.draw(shot.progress, light);
