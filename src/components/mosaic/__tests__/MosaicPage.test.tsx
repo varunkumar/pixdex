@@ -392,21 +392,50 @@ describe('MosaicPage', () => {
     it('shows the progress and saves one file, while the show can play', async () => {
       await ready_();
       await download();
-      expect(stage.frames).toHaveBeenCalledExactlyOnceWith(2160);
+      expect(stage.frames).toHaveBeenCalledExactlyOnceWith(2160, true);
       expect(job).toMatchObject({ faces: 2, choice: { size: 2160 } });
+      expect(screen.getByRole('status')).toHaveTextContent('Preparing the video');
+      expect(screen.queryByRole('button', { name: 'Download video' })).toBeNull();
       act(() => job.onProgress(0.42));
-      expect(screen.getByRole('button', { name: 'Cancel video (42%)' })).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('Drawing the frames');
+      expect(screen.getByText('42%')).toBeInTheDocument();
+      expect(screen.getByRole('progressbar', { name: 'Video progress' })).toHaveAttribute('aria-valuenow', '42');
+      act(() => job.onProgress(1));
+      expect(screen.getByRole('status')).toHaveTextContent('Saving the file');
       expect(props().player.get().paused).toBe(false);
       const blob = new Blob(['x']);
       await act(async () => finish.ok(blob));
       expect(capture.saveBlob).toHaveBeenCalledExactlyOnceWith(blob, expect.stringMatching(/^pixdex-mosaic-.+\.mp4$/));
       expect(screen.getByRole('button', { name: 'Download video' })).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('Video saved. Look in your downloads.');
+      click('Close message');
+      expect(screen.queryByRole('status')).toBeNull();
     });
 
-    it('cancels on a second click, with no file and no message', async () => {
+    it('tells the time that is left', async () => {
       await ready_();
       await download();
-      click('Cancel video (0%)');
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+      act(() => job.onProgress(0.01));
+      clock.mockReturnValue(11000);
+      act(() => job.onProgress(0.51));
+      expect(screen.getByText('About 10 s left')).toBeInTheDocument();
+      clock.mockRestore();
+    });
+
+    it('tells that it composes the music', async () => {
+      writeShow(VIEWER, ['a', 'b'], { track: 'forever', holds: {} }, 1);
+      music.show.mockReturnValue(new Promise(() => {}));
+      await ready_();
+      await download();
+      act(() => void job.sound!());
+      expect(screen.getByRole('status')).toHaveTextContent('Composing the music');
+    });
+
+    it('cancels from the progress panel, with no file and no message', async () => {
+      await ready_();
+      await download();
+      click('Cancel video');
       expect(job.signal.aborted).toBe(true);
       expect(screen.getByRole('button', { name: 'Download video' })).toBeInTheDocument();
       await act(async () => finish.ok(new Blob(['late'])));
