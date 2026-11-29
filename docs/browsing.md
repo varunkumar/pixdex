@@ -70,6 +70,7 @@ Many photos fly in and form the face of a person.
 - Select the camera icon to save a picture of the moment that you see.
 - Select the download icon to save a video of the show, with the picked track. A panel shows the progress and the time
   that is left. Select "Cancel" there to stop.
+- The video ends with a PixdeX card of 1.5 seconds. The screen and a picture do not show it.
 - At the end, select "Download", or "Share or open in" to send the video to another app. A computer also saves it at
   once.
 - The mosaic holds still while the video is made. A phone or tablet works more slowly, to save memory. The browser must

@@ -1,4 +1,5 @@
 /** The galaxy show as a function of one time in milliseconds: the intro, a step for each year, and a final hold. */
+import { CARD_MS } from '../mosaic/cards';
 import type { Span } from '../mosaic/music/synth';
 import { INTRO_MS } from '../mosaic/timeline';
 
@@ -7,8 +8,7 @@ export const YEAR_MS = 2000;
 export const YEAR_MIN_MS = 1000;
 export const YEAR_MAX_MS = 5000;
 export const FINAL_MS = 6000;
-/** The PixdeX card at the start and at the end of a video. */
-export const CARD_MS = 1500;
+export { CARD_MS };
 /** The length that the music parts are near to. */
 const PART_MS = 8000;
 

@@ -16,6 +16,7 @@ import { useHistoryState } from '../../hooks/useHistoryState';
 import { useMe } from '../../hooks/useMe';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { boardFor } from '../../mosaic/board';
+import { CARD_MS, longerEnd, withCards } from '../../mosaic/cards';
 import { createSoundtrack, type Soundtrack } from '../../mosaic/music/soundtrack';
 import { createPlayer, type PlayerState } from '../../mosaic/player';
 import {
@@ -28,7 +29,7 @@ import {
 } from '../../mosaic/saved';
 import { readShow, writeShow, type ShowSettings } from '../../mosaic/settings';
 import { hasWebGpu } from '../../mosaic/support';
-import { faceOf, HOLD_MS, momentAt } from '../../mosaic/timeline';
+import { faceOf, HOLD_MS, momentAt, videoDuration } from '../../mosaic/timeline';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { personOptions } from '../../services/peopleKeys';
 import type { PersonSummary } from '../../types/api';
@@ -177,11 +178,20 @@ function MosaicShow(props: {
   const timesKey = holdsFor(people, settings).join();
   const changes = useMemo(() => ({ peopleKey, photos: mosaic.photos, track, timesKey }), [peopleKey, mosaic.photos, track, timesKey]);
   const exports = useShowExport({
-    // Only a video moves its light, and not with reduced motion. A picture asks for the still mosaic.
-    frames: (size, forVideo) => (forVideo ? stage.current?.frames(size, !reduced) : stage.current?.frames(size)) ?? null,
+    frames: (size, forVideo) => {
+      // A picture asks for the still mosaic.
+      if (!forVideo) return stage.current?.frames(size) ?? null;
+      // Only a video moves its light, and not with reduced motion. It ends with the PixdeX card.
+      const source = stage.current?.frames(size, !reduced);
+      if (!source) return null;
+      return withCards(source, { showMs: videoDuration(cast.people.length, player.get().holds), endMs: CARD_MS });
+    },
     time: () => player.get().t,
-    video: () => ({ faces: cast.people.length, holds: player.get().holds }),
-    sound: track === null ? undefined : (composer) => composer.show(track, cast.people.length, player.get().holds),
+    video: () => ({ faces: cast.people.length, holds: longerEnd(player.get().holds, CARD_MS) }),
+    sound:
+      track === null
+        ? undefined
+        : (composer) => composer.show(track, cast.people.length, longerEnd(player.get().holds, CARD_MS)),
     changes,
   });
   const { video, making, choice, cancelVideo, saving, failed: failedExport } = exports;

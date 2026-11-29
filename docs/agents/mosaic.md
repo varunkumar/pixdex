@@ -29,6 +29,7 @@ of the ones before it.
 | `src/mosaic/pictures.ts` | Thumbnail and portrait loading, 12 at a time |
 | `src/mosaic/renderer.ts`, `shader.ts` | WebGPU drawing: one instanced quad per tile, 20 by 20 picture atlas with 4 mip levels. `snapshot` draws outside the page |
 | `src/mosaic/capture.ts` | Frame source, file names, file save and the PNG picture (4000 px) |
+| `src/mosaic/cards.ts` | The PixdeX cards of a video, drawn on a 2D canvas over a frame source |
 | `src/mosaic/videoStore.ts` | The video file in browser storage. No library import |
 | `src/mosaic/video.ts` | MP4 with WebCodecs and `mediabunny`, loaded with `import()` on download |
 | `src/mosaic/support.ts` | `hasWebGpu` and `videoChoice`. Keep it apart, so the person page does not load the renderer |
@@ -88,8 +89,10 @@ of the ones before it.
 - A stored video holds photos. The page removes it at its next visit and before the next video. Do not remove it right
   after the save: the browser can still read it.
 - Phones and tablets wait 25 ms after each frame. The stage is `locked` while a video is made: screen and music stop.
+- The video ends with the PixdeX card of 1.5 s (`cards.ts`): `longerEnd` adds the time to the last face, so the
+  music covers it. A picture and the screen have no card.
 - Download makes an MP4 (H.264, with the picked track as AAC) of 2160 px at 60 fps, else 1080 px. The button is hidden if the browser
-  cannot encode either. It holds the intro and each face once, and ends on the last face. Full motion, also with
+  cannot encode either. It holds the intro and each face once, ends on the last face and then shows the card. Full motion, also with
   reduced motion.
 - The video loop waits only for the encoder, and on a phone for its pause. Do not add another wait for a timer or an
   animation frame: on a computer it must run in a hidden tab. Close, "Cancel" and a change of people, photos, track or
