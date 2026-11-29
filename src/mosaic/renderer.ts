@@ -3,12 +3,14 @@ import { focusScale, lensCells, type Board } from './board';
 import type { MoveKind } from './frames';
 import { TILE_PX } from './pictures';
 import { ATLAS_SIDE, KIND, SHADER, TILE_FLOATS, UNIFORM_FLOATS } from './shader';
+import { NO_SHIMMER, type Shimmer } from './shimmer';
 
 /** One movement of the tiles and the place in it. */
 export interface MosaicFrames {
   /** `data` comes from `buildMove`. */
   setMove(data: Float32Array<ArrayBuffer>, kind: MoveKind): void;
-  draw(progress: number): void;
+  /** Without a shimmer, the tiles have no light. */
+  draw(progress: number, shimmer?: Shimmer): void;
 }
 
 /** A picture of the mosaic outside the page, at a square size. */
@@ -118,12 +120,14 @@ export async function createRenderer(canvas: HTMLCanvasElement, side: number, on
         board: Board,
         progress: number,
         lens: typeof NO_LENS,
-        background: number[]
+        background: number[],
+        shimmer: Shimmer
       ) {
         if (!depth) return;
         uniforms.set([
           view.width, view.height, board.x, board.y, board.size, side, progress, kind,
           lens.x, lens.y, lens.amount, lens.focus, TINT, lensCells(side), focusScale(side),
+          shimmer.amount, shimmer.clock, shimmer.sweep,
         ]);
         device.queue.writeBuffer(uniformBuffer, 0, uniforms);
         const encoder = device.createCommandEncoder();
@@ -152,6 +156,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, side: number, on
   let view = { width: 1, height: 1 };
   let board: Board = { x: 0, y: 0, size: side };
   let progress = 1;
+  let light = NO_SHIMMER;
   let lens = { ...NO_LENS, target: 0 };
   let frame = 0;
   let last = 0;
@@ -162,7 +167,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, side: number, on
     if (destroyed) return;
     const step = last ? Math.min(1, (now - last) / LENS_MS) : 1;
     lens.amount += Math.sign(lens.target - lens.amount) * Math.min(step, Math.abs(lens.target - lens.amount));
-    screen.render(context, view, board, progress, lens, CLEAR);
+    screen.render(context, view, board, progress, lens, CLEAR, light);
     const moving = lens.amount !== lens.target;
     last = moving ? now : 0;
     if (moving) schedule();
@@ -211,9 +216,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, side: number, on
       schedule();
     },
 
-    draw(next) {
+    draw(next, shimmer = NO_SHIMMER) {
       if (destroyed) return;
       progress = next;
+      light = shimmer;
       schedule();
     },
 
@@ -239,8 +245,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, side: number, on
         setMove: (data, kind) => {
           if (!destroyed) still.setMove(data, kind);
         },
-        draw: (at) => {
-          if (!destroyed) still.render(target, square, inside, at, NO_LENS, BACKGROUND);
+        draw: (at, shimmer = NO_SHIMMER) => {
+          if (!destroyed) still.render(target, square, inside, at, NO_LENS, BACKGROUND, shimmer);
         },
         destroy: () => {
           still.destroy();

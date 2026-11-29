@@ -3,10 +3,14 @@ export const ATLAS_SIDE = 20;
 /** Floats for each tile: from and to cell (4), from tint (3), to tint (3), from and to photo (2), delay and curve (2). */
 export const TILE_FLOATS = 14;
 /** Floats of the uniform block, in the order of `Uniforms`. */
-export const UNIFORM_FLOATS = 16;
+export const UNIFORM_FLOATS = 18;
 /** The share of a transition that the delays use. */
 export const SPREAD = 0.35;
 export const KIND = { intro: 0, morph: 1, fade: 2 } as const;
+/** The share of tiles that twinkle, and how far a twinkle and the sweep go toward white. */
+const TWINKLE_SHARE = 0.12;
+const TWINKLE = 0.3;
+const SWEEP = 0.22;
 /** The share of a cell that stays empty, so every output size looks the same. */
 const GAP = 0.06;
 
@@ -28,7 +32,9 @@ struct Uniforms {
   tintAmount: f32,
   lensCells: f32,
   focusScale: f32,
-  pad0: f32,
+  light: f32,
+  clock: f32,
+  sweep: f32,
 }
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -51,9 +57,28 @@ struct Varyings {
   @location(3) @interpolate(flat) blend: f32,
   @location(4) @interpolate(flat) tintAmount: f32,
   @location(5) @interpolate(flat) ring: f32,
+  @location(6) @interpolate(flat) glint: f32,
 }
 
 const PI = 3.14159265;
+
+// A fixed number from 0 to 1 for each cell.
+fn chance(cell: vec2f, salt: f32) -> f32 {
+  return fract(sin(dot(cell, vec2f(12.9898, 78.233)) + salt) * 43758.5453);
+}
+
+// The light of a still face: some tiles brighten, each at its own pace, and one soft band crosses the diagonal.
+fn glintOf(cell: vec2f) -> f32 {
+  let beat = fract(u.clock / (2.5 + 2.5 * chance(cell, 1.0)) + chance(cell, 2.0));
+  let flare = max(0.0, 1.0 - abs(beat - 0.5) * 6.0);
+  let twinkle = select(0.0, flare * flare, chance(cell, 3.0) > ${1 - TWINKLE_SHARE});
+  var band = 0.0;
+  if (u.sweep >= 0.0) {
+    let away = (cell.x + cell.y) / (2.0 * u.side) - mix(-0.2, 1.2, u.sweep);
+    band = exp(-away * away / 0.006);
+  }
+  return u.light * (twinkle * ${TWINKLE} + band * ${SWEEP});
+}
 
 // No jerk at the start or the end.
 fn ease(p: f32) -> f32 {
@@ -105,6 +130,8 @@ fn vertex(tile: Tile, @builtin(vertex_index) index: u32) -> Varyings {
   out.blend = moved;
   out.tintAmount = u.tintAmount * (1.0 - near);
   out.ring = select(0.0, 1.5 / size, focused > 0.5);
+  // The lens takes the light away.
+  out.glint = glintOf(end) * (1.0 - u.lensAmount);
   return out;
 }
 
@@ -122,6 +149,7 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
   let shown = mix(mix(in.tint, first.rgb, first.a), mix(in.tint, second.rgb, second.a), in.blend);
   var colour = mix(shown, in.tint, in.tintAmount);
   let edge = min(min(in.uv.x, in.uv.y), min(1.0 - in.uv.x, 1.0 - in.uv.y));
+  colour += (vec3f(1.0) - colour) * in.glint;
   if (edge < in.ring) { colour = vec3f(1.0); }
   return vec4f(colour, 1.0);
 }

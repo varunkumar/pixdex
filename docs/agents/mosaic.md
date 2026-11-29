@@ -5,7 +5,8 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the 
 Design: [`2026-11-28-living-mosaic-design.md`](../superpowers/specs/2026-11-28-living-mosaic-design.md), then
 [`2026-11-29-mosaic-player-design.md`](../superpowers/specs/2026-11-29-mosaic-player-design.md), then
 [`2026-11-29-mosaic-morph-design.md`](../superpowers/specs/2026-11-29-mosaic-morph-design.md), then
-[`2026-11-29-mosaic-music-design.md`](../superpowers/specs/2026-11-29-mosaic-music-design.md). Each one replaces parts
+[`2026-11-29-mosaic-music-design.md`](../superpowers/specs/2026-11-29-mosaic-music-design.md), then
+[`2026-11-29-mosaic-shimmer-design.md`](../superpowers/specs/2026-11-29-mosaic-shimmer-design.md). Each one replaces parts
 of the ones before it.
 
 ## Parts
@@ -24,12 +25,13 @@ of the ones before it.
 | `src/mosaic/music/score.ts`, `synth.ts` | Notes of each part, and samples from notes. Pure. `synth.ts` runs only in the worker |
 | `src/mosaic/music/composer.ts`, `worker.ts` | The Web Worker that composes the sound |
 | `src/mosaic/music/soundtrack.ts` | Playback with Web Audio. The player owns the time |
+| `src/mosaic/shimmer.ts` | The light on a still face, as a function of seconds. Pure |
 | `src/mosaic/pictures.ts` | Thumbnail and portrait loading, 12 at a time |
 | `src/mosaic/renderer.ts`, `shader.ts` | WebGPU drawing: one instanced quad per tile, 20 by 20 picture atlas with 4 mip levels. `snapshot` draws outside the page |
 | `src/mosaic/capture.ts` | Frame source, file names, file save and the PNG picture (4000 px) |
 | `src/mosaic/video.ts` | MP4 with WebCodecs and `mediabunny`, loaded with `import()` on download |
 | `src/mosaic/support.ts` | `hasWebGpu` and `videoChoice`. Keep it apart, so the person page does not load the renderer |
-| `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `PlayerBar`, `ShowControls`, `SavedList`, `TileCard`, `MosaicControls` |
+| `src/components/mosaic/` | `MosaicPage` (lazy route), `MosaicStage`, `PlayerBar`, `ShowControls`, `VideoProgress`, `SavedList`, `TileCard`, `MosaicControls` |
 
 ## Behaviour
 
@@ -87,7 +89,12 @@ of the ones before it.
 - Privacy: each viewer who can see a mosaic can save its picture and video, also a viewer of a shared album. The
   files stay after a share ends.
 - A picture and a video use `StageHandle.frames`: the same layouts and `buildMove` as the screen, on the timeline only.
-- Reduced motion: no music button, no time button and a silent video.
+- Shimmer: the screen drives it with the wall clock, so it goes on in pause. A video drives it with the show time
+  (`frames(size, true)`). A picture has none. The draw loop runs while a face shimmers, and stops with the card open.
+- The size of the WGSL `Uniforms` block must equal `UNIFORM_FLOATS`. A wrong size makes the mosaic blank;
+  `shader.test.ts` pins it.
+- The video panel shows the stage, percent, time left (after 1.5 s and 5% of the frames) and "Cancel".
+- Reduced motion: no music button, no time button, no shimmer and a silent video.
 - Reduced motion: no intro and no play. The page shows finished faces and cross-fades a jump. No play button. The
   player turns each time in the intro or a movement into the hold of the face that it names.
 - Back state (`useHistoryState`): `mosaic-time:<page person>` (saved on pause and before the photo page opens) and
@@ -148,6 +155,9 @@ Music (2026-11-29, no change to Worker, D1 or requests; no audio files):
 - Video in Chrome (2 people, 3 s, 2160 px): 10.5 s, 37 MB, made in 4.9 s, with an AAC track.
 - Estimate for 4 people at 15 s: about 69 s and 250 MB. Not measured.
 - Bundle: the worker is 7 kB.
+
+Shimmer (2026-11-29), Chrome, Apple GPU, mock data, 2 people: median frame 16.7 ms, longest 18.8 ms, in play and in
+pause. Battery use of a paused page is not measured.
 
 Not measured: music on a real phone, live D1 rows, live Worker CPU, live originals, real photos (they change the file sizes), a real phone,
 a video in a real hidden tab (checked only with animation frames off and timers at 1 s), and thumbnail reuse from the
