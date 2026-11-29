@@ -1,7 +1,7 @@
-import { Group } from '@mantine/core';
+import { Group, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
-import { MdClose, MdFullscreen, MdFullscreenExit } from 'react-icons/md';
+import { MdClose, MdDownload, MdFullscreen, MdFullscreenExit, MdPhotoCamera } from 'react-icons/md';
 import { useNavigate } from 'react-router-dom';
 import { HOME, type Camera } from '../../galaxy/camera';
 import { findGroups } from '../../galaxy/groups';
@@ -9,20 +9,39 @@ import { layoutGalaxy } from '../../galaxy/layout';
 import { closest, yearsOf } from '../../galaxy/model';
 import type { Hit } from '../../galaxy/pick';
 import type { Selection } from '../../galaxy/scene';
-import { momentOf, playerHolds, showMs, stepYear, YEAR_MS } from '../../galaxy/timeline';
+import { readGalaxyShow, writeGalaxyShow, type GalaxyShow as Choices } from '../../galaxy/settings';
+import {
+  CARD_MS, galaxySpans, momentOf, playerHolds, showMs, stepYear, videoHolds, videoMs, YEAR_MS,
+} from '../../galaxy/timeline';
 import { useHistoryState } from '../../hooks/useHistoryState';
+import { withCards } from '../../mosaic/cards';
+import { createSoundtrack, type Soundtrack } from '../../mosaic/music/soundtrack';
 import { createPlayer } from '../../mosaic/player';
+import { INTRO_MS } from '../../mosaic/timeline';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import type { GalaxyData, PersonSummary } from '../../types/api';
 import { Control } from '../mosaic/MosaicControls';
 import type { Picked } from '../mosaic/MosaicStage';
+import { MusicPanel } from '../mosaic/ShowControls';
 import TileCard from '../mosaic/TileCard';
 import { useFullView } from '../mosaic/useFullView';
+import { useShowExport } from '../mosaic/useShowExport';
+import VideoProgress from '../mosaic/VideoProgress';
+import GalaxyBar from './GalaxyBar';
 import GalaxyStage, { type GalaxyStageHandle } from './GalaxyStage';
 import LinkView from './LinkView';
 import PersonCard from './PersonCard';
 
 const NOBODY: Selection = { kind: 'none' };
+const NO_CHOICES: Choices = { track: null, yearMs: YEAR_MS };
+/** The year in the top left corner of a picture or video. */
+const drawYear = (year: number) => (context: OffscreenCanvasRenderingContext2D, size: number) => {
+  context.textAlign = 'left';
+  context.textBaseline = 'top';
+  context.fillStyle = '#fff';
+  context.font = `700 ${Math.round(size * 0.08)}px 'Bricolage Grotesque', system-ui, sans-serif`;
+  context.fillText(String(year), size * 0.05, size * 0.05);
+};
 
 /** The running galaxy: it exists from the first data until the page closes or fails. */
 export default function GalaxyShow(props: {
@@ -52,7 +71,9 @@ export default function GalaxyShow(props: {
       })),
     [data, props.people, nameOf]
   );
-  const yearMs = YEAR_MS;
+  /** The music and the time for each year, saved for this viewer. */
+  const [choices, setChoices] = useState<Choices>(() => (viewer && readGalaxyShow(viewer)) || NO_CHOICES);
+  const { yearMs } = choices;
   const [timeBefore, setTime] = useHistoryState<number | null>('galaxy:time', null);
   const [pausedBefore, setPaused] = useHistoryState('galaxy:paused', initial !== null);
   const [selection, setSelection] = useHistoryState<Selection>(
@@ -78,10 +99,54 @@ export default function GalaxyShow(props: {
   );
 
   const [picked, setPicked] = useState<Picked | null>(null);
-  const [, setReady] = useState(false);
+  /** Every face picture is there, so the galaxy can be saved. */
+  const [ready, setReady] = useState(false);
   const stage = useRef<GalaxyStageHandle>(null);
   const showElement = useRef<HTMLDivElement>(null);
   const view = useFullView(showElement);
+
+  // Reduced motion has no timed show, so no music.
+  const track = reduced ? null : choices.track;
+  const soundtrack = useRef<Soundtrack | null>(null);
+  useEffect(() => {
+    // One hold holds all years, so the parts of the music come from its length.
+    const made = createSoundtrack(player, { spans: (state) => galaxySpans(INTRO_MS + state.holds[0]) });
+    soundtrack.current = made;
+    return () => made.destroy();
+  }, [player]);
+  useEffect(() => soundtrack.current!.setTrack(track), [track, player]);
+  const choose = (next: Choices) => {
+    // In the tap itself: a browser allows sound only then.
+    soundtrack.current!.setTrack(next.track);
+    player.setHolds(playerHolds(years.length, next.yearMs), Date.now());
+    setChoices(next);
+    if (viewer) writeGalaxyShow(viewer, next);
+  };
+
+  const changes = useMemo(() => ({ data, track, yearMs }), [data, track, yearMs]);
+  const total = showMs(years.length, yearMs);
+  const exports = useShowExport({
+    frames: (size, forVideo) => {
+      const source = stage.current?.frames(size, forVideo);
+      if (!source) return null;
+      const over = (context: OffscreenCanvasRenderingContext2D, t: number, side: number) => {
+        const moment = momentOf(t, years.length, yearMs);
+        if (moment.kind === 'year' && !(reduced && !forVideo)) drawYear(years[moment.index])(context, side);
+      };
+      // Only a video has the cards.
+      const cards = forVideo ? { introMs: CARD_MS, endMs: CARD_MS, subtitle: 'People Galaxy' } : {};
+      return withCards(source, { showMs: total, ...cards, over });
+    },
+    time: () => player.get().t,
+    video: () => ({ faces: 1, holds: videoHolds(years.length, yearMs) }),
+    sound:
+      track === null
+        ? undefined
+        : (composer) => composer.spans(track, galaxySpans(videoMs(total)), videoMs(total)),
+    prefix: 'pixdex-galaxy',
+    changes,
+  });
+  const { video, making, choice } = exports;
 
   const select = (hit: Hit | null) => {
     if (hit && !player.get().paused) player.toggle(Date.now());
@@ -161,7 +226,7 @@ export default function GalaxyShow(props: {
         player={player}
         selection={selection}
         camera={camera}
-        locked={picked !== null}
+        locked={picked !== null || making}
         full={view.full}
         quiet={view.quiet}
         reduced={reduced}
@@ -201,6 +266,47 @@ export default function GalaxyShow(props: {
           onSeeAll={() => navigate(`/timeline?people=${encodeURIComponent(link.a)},${encodeURIComponent(link.b)}`)}
           onClose={() => select(null)}
         />
+      )}
+      <GalaxyBar
+        player={player}
+        years={years}
+        yearMs={yearMs}
+        people={cast.map((p) => ({ ...p, photos: photosOf(p.id) }))}
+        onSelect={(id) => select({ kind: 'person', id })}
+        onYearMs={(ms) => choose({ ...choices, yearMs: ms })}
+        actions={
+          <>
+            {!reduced && <MusicPanel track={choices.track} onChange={(next) => choose({ ...choices, track: next })} />}
+            {ready && (
+              <>
+                <Control label="Save picture" onClick={() => void exports.savePicture()} loading={exports.saving}>
+                  <MdPhotoCamera size={22} />
+                </Control>
+                {choice && !making && (
+                  <Control label="Download video" onClick={() => void exports.downloadVideo(choice)}>
+                    <MdDownload size={24} />
+                  </Control>
+                )}
+              </>
+            )}
+          </>
+        }
+      />
+      {video && (
+        <VideoProgress
+          job={video}
+          onCancel={exports.cancelVideo}
+          onClose={exports.closeVideo}
+          onDownload={exports.download}
+          onShare={exports.share}
+        />
+      )}
+      {exports.failed && (
+        <Group className="pdx-mosaic-warning">
+          <Text role="alert" size="sm">
+            {exports.failed}
+          </Text>
+        </Group>
       )}
       <TileCard picked={picked} onClose={() => setPicked(null)} onOpen={(id) => void open(id)} />
     </div>
