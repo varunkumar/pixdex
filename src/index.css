@@ -748,6 +748,22 @@ body {
   color: #fff;
   transform: translateX(-50%);
 }
+/* In full screen the controls go while nothing happens. The tap or movement that brings them back shows them at once. */
+.pdx-mosaic-show:fullscreen {
+  background: #05060a;
+}
+.pdx-mosaic-toolbar,
+.pdx-mosaic-bar {
+  transition: opacity 0.3s;
+}
+.pdx-mosaic-show[data-quiet] .pdx-mosaic-toolbar,
+.pdx-mosaic-show[data-quiet] .pdx-mosaic-bar {
+  opacity: 0;
+  pointer-events: none;
+}
+.pdx-mosaic-show[data-quiet] .pdx-mosaic-stage {
+  cursor: none;
+}
 .pdx-mosaic-warning {
   position: absolute;
   top: 12px;

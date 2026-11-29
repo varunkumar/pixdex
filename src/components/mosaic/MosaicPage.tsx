@@ -42,6 +42,7 @@ import PlayerBar from './PlayerBar';
 import SavedList from './SavedList';
 import ShowControls from './ShowControls';
 import TileCard from './TileCard';
+import { useFullView } from './useFullView';
 import VideoProgress, { type VideoJob } from './VideoProgress';
 
 /** The person of the page and the people they can add. */
@@ -154,6 +155,8 @@ function MosaicShow(props: {
   const started = useSyncExternalStore(player.subscribe, () => player.get().started);
   const [picked, setPicked] = useState<Picked | null>(null);
   const stage = useRef<StageHandle>(null);
+  const showElement = useRef<HTMLDivElement>(null);
+  const view = useFullView(showElement);
   /** Every photo and portrait is on screen, so the mosaic can be saved. */
   const [complete, setComplete] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -297,6 +300,11 @@ function MosaicShow(props: {
     const onKeyDown = (event: KeyboardEvent) => {
       if (picked || event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target as Element;
+      // Escape leaves the full screen first. A list has closed itself by now.
+      if (event.key === 'Escape' && view.full && !event.defaultPrevented) {
+        event.preventDefault();
+        view.leave();
+      }
       // A list has its own keys. The timeline passes its keys on.
       if (target.closest('[role="menu"], .pdx-mosaic-list, input:not([type="range"])')) return;
       // Space on a button presses that button.
@@ -314,7 +322,7 @@ function MosaicShow(props: {
   });
 
   return (
-    <div className="pdx-mosaic-show">
+    <div ref={showElement} className="pdx-mosaic-show" data-quiet={view.quiet || undefined}>
       {/* While a video is made, the screen holds still and the music stops, to leave its memory for the video. */}
       <MosaicStage
         ref={stage}
@@ -323,6 +331,8 @@ function MosaicShow(props: {
         photos={cast.photos}
         player={player}
         locked={picked !== null || making}
+        full={view.full}
+        quiet={view.quiet}
         label={`Mosaic of ${name}`}
         onPick={setPicked}
         onError={props.onError}
@@ -336,6 +346,8 @@ function MosaicShow(props: {
       )}
       <MosaicToolbar
         {...props.toolbar}
+        full={view.full}
+        onFull={view.toggle}
         onRegenerate={
           props.toolbar.onRegenerate &&
           (() => {
