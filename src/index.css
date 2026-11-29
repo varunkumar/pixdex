@@ -864,3 +864,19 @@ body {
     animation: none;
   }
 }
+
+.pdx-leave {
+  width: min(360px, calc(100% - 32px));
+  border: 1px solid #373a40;
+  border-radius: 12px;
+  padding: 20px;
+  background: #1a1b1e;
+  color: #f8f9fa;
+}
+.pdx-leave::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+.pdx-leave h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}

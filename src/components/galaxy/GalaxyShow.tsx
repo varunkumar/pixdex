@@ -25,6 +25,7 @@ import type { Picked } from '../mosaic/MosaicStage';
 import { MusicPanel } from '../mosaic/ShowControls';
 import TileCard from '../mosaic/TileCard';
 import { useFullView } from '../mosaic/useFullView';
+import LeaveDialog from '../mosaic/LeaveDialog';
 import { useShowExport } from '../mosaic/useShowExport';
 import VideoProgress from '../mosaic/VideoProgress';
 import GalaxyBar from './GalaxyBar';
@@ -196,7 +197,7 @@ export default function GalaxyShow(props: {
   // On the window: the focus can be on the dialog, outside this component.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (picked || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (picked || exports.guard.asking || event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target as Element;
       // Escape goes back one level: the selection, then full screen, then the page. A list has closed itself by now.
       if (event.key === 'Escape') {
@@ -296,7 +297,7 @@ export default function GalaxyShow(props: {
                   <MdPhotoCamera size={22} />
                 </Control>
                 {choice && !making && (
-                  <Control label="Download video" onClick={() => void exports.downloadVideo(choice)}>
+                  <Control label="Download video" onClick={() => exports.downloadVideo(choice)}>
                     <MdDownload size={24} />
                   </Control>
                 )}
@@ -322,6 +323,7 @@ export default function GalaxyShow(props: {
         </Group>
       )}
       <TileCard picked={picked} onClose={() => setPicked(null)} onOpen={(id) => void open(id)} />
+      <LeaveDialog guard={exports.guard} />
     </div>
   );
 }

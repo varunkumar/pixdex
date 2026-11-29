@@ -4,6 +4,7 @@ import { createComposer, type SpanComposer } from '../../mosaic/music/composer';
 import type { Sound } from '../../mosaic/music/synth';
 import { videoChoice, type VideoChoice } from '../../mosaic/support';
 import { removeVideoFiles } from '../../mosaic/videoStore';
+import { useLeaveGuard } from './useLeaveGuard';
 import type { VideoJob } from './VideoProgress';
 
 /** The time left shows after this much time and this share of the frames, so that it is not a wild guess. */
@@ -17,8 +18,8 @@ const isPhone = () => window.matchMedia('(pointer: coarse)').matches;
 const videoFile = (file: { blob: Blob; name: string }) => new File([file.blob], file.name, { type: 'video/mp4' });
 
 /**
- * The picture and the video of a show: save, progress, cancel, share and download. The Mosaic and the People Galaxy
- * use it.
+ * The picture and the video of a show: save, progress, cancel, share and download. It asks before an unsaved video is
+ * lost, with `guard`: the show must render a `LeaveDialog`. The Mosaic and the People Galaxy use it.
  */
 export function useShowExport(o: {
   /** The show at any time, drawn at a square size. Null while it is not ready. */
@@ -75,6 +76,16 @@ export function useShowExport(o: {
   }, []);
   // Close ends the video too.
   useEffect(() => cancelVideo, [o.changes, cancelVideo]);
+  const discard = useCallback(() => {
+    cancelVideo();
+    setVideo(null);
+  }, [cancelVideo]);
+  // A video is unsaved while it is made, and while it waits for a download or a share.
+  const unsaved = making || (video?.file !== undefined && !video.file.started && !video.file.kept);
+  const guard = useLeaveGuard(unsaved, discard);
+  /** Marks this video as saved. A newer one keeps its state. */
+  const keep = (blob: Blob) =>
+    setVideo((now) => (now?.file?.blob === blob ? { ...now, file: { ...now.file, kept: true } } : now));
 
   const downloadVideo = async (chosen: VideoChoice) => {
     const abort = new AbortController();
@@ -142,6 +153,7 @@ export function useShowExport(o: {
     setFailed(null);
     try {
       await navigator.share({ files: [videoFile(file)] });
+      keep(file.blob);
     } catch (error) {
       // The viewer closed the sheet: that is not a failure.
       if ((error as Error).name !== 'AbortError') setFailed('Could not share the video. Select Download.');
@@ -157,10 +169,15 @@ export function useShowExport(o: {
     choice,
     video,
     making,
-    downloadVideo,
+    /** A new video replaces an unsaved one, so it asks first. */
+    downloadVideo: (chosen: VideoChoice) => guard.confirm(() => void downloadVideo(chosen)),
     cancelVideo,
-    closeVideo: () => setVideo(null),
-    download: () => saveBlob(ready!.blob, ready!.name),
+    closeVideo: () => guard.confirm(() => setVideo(null)),
+    download: () => {
+      saveBlob(ready!.blob, ready!.name);
+      keep(ready!.blob);
+    },
+    guard,
     share: canShare ? () => void shareVideo(ready) : undefined,
     failed,
   };
