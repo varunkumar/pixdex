@@ -26,3 +26,10 @@ simple = { limit = 5, period = 60 }
 name = "MOSAIC_LIMITER"
 namespace_id = "7410062"
 simple = { limit = 5, period = 60 }
+
+# Galaxy calculation rate limit: 5 per 60 s per viewer (key = viewer email). A cached answer does not count.
+# namespace_id: change it only if the account already has a rate limiter with that id.
+[[ratelimits]]
+name = "GALAXY_LIMITER"
+namespace_id = "7410063"
+simple = { limit = 5, period = 60 }

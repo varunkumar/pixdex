@@ -53,6 +53,7 @@ const ALLOWED_PATHS = [
   /^people\/ignored$/,
   /^people\/review-queue$/,
   /^people\/mosaic$/,
+  /^people\/galaxy$/,
   /^people\/[^/]+\/auto-faces$/,
   /^people\/[^/]+\/faces$/,
   /^photos\/[^/]+\/faces$/,

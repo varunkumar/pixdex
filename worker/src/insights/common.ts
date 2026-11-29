@@ -41,6 +41,31 @@ export function periodStart(today: string, offset: number): string {
   return new Date((day - into) * DAY_MS).toISOString().slice(0, 10);
 }
 
+const UPSERT_SQL = `INSERT INTO insights_cache (email, topic, day, version, data, computed_at) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(email, topic) DO UPDATE SET day = excluded.day, version = excluded.version, data = excluded.data, computed_at = excluded.computed_at`;
+
+/**
+ * The cached text for (user, topic) when it was built for `key` with `version`, else `build()`, which then replaces
+ * the row. The text is not parsed. One primary-key read; one upsert on a miss.
+ */
+export async function cachedText(
+  db: D1Database,
+  email: string,
+  topic: string,
+  key: string,
+  version: number,
+  build: () => Promise<string>
+): Promise<string> {
+  const row = await db
+    .prepare('SELECT data FROM insights_cache WHERE email = ? AND topic = ? AND day = ? AND version = ?')
+    .bind(email, topic, key, version)
+    .first<{ data: string }>();
+  if (row) return row.data;
+  const data = await build();
+  await db.prepare(UPSERT_SQL).bind(email, topic, key, version, data, new Date().toISOString()).run();
+  return data;
+}
+
 /**
  * The cached value for (user, topic) when it was built for `period` with the current version, else `build()`, which
  * then replaces the row. A value that `isEmpty` accepts is kept for `today` only (stored as `empty:<today>`), so a
@@ -63,10 +88,7 @@ export async function cached<T>(
   if (row) return JSON.parse(row.data) as T;
   const value = await build();
   await db
-    .prepare(
-      `INSERT INTO insights_cache (email, topic, day, version, data, computed_at) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(email, topic) DO UPDATE SET day = excluded.day, version = excluded.version, data = excluded.data, computed_at = excluded.computed_at`
-    )
+    .prepare(UPSERT_SQL)
     .bind(email, topic, isEmpty(value) ? `empty:${today}` : period, INSIGHTS_VERSION, JSON.stringify(value), new Date().toISOString())
     .run();
   return value;
