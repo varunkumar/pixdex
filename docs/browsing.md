@@ -67,7 +67,7 @@ Many photos fly in and form the face of a person.
 - The browser keeps the track and the time for each group of people.
 - Select the camera icon to save a picture of the moment that you see.
 - Select the download icon to save a video of the show, with the picked track. A panel shows the progress and the time
-  that is left. The mosaic holds still during this work. A phone or tablet saves a smaller video (1080 pixels). Select "Cancel" there to stop. The browser must be able to make H.264 video. If it cannot make AAC
+  that is left. The mosaic holds still during this work. A phone or tablet works more slowly, to save memory. Select "Cancel" there to stop. The browser must be able to make H.264 video. If it cannot make AAC
   sound, the video has no sound.
 - The camera and download icons show after all photos are loaded.
 - A saved picture or video holds photos from your mosaic. It stays with you if a shared album is no longer shared.
