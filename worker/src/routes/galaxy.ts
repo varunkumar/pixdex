@@ -2,7 +2,7 @@ import type { Context } from 'hono';
 import { userOf, type User } from '../access';
 import { COMBINED_SCORE_SQL } from '../db/rating';
 import { scopeFor, visibleAlbumsSql } from '../db/visibility';
-import { cachedText, CAMERA_OFFSET_MINUTES, indiaDate } from '../insights/common';
+import { cachedText, indiaDate } from '../insights/common';
 import type { Env } from '../types';
 
 /** Raise this when the shape or a rule of the answer changes: cached answers are then calculated again. */
@@ -16,7 +16,7 @@ export const MAX_TOGETHER_PHOTOS = 12;
 
 /** The camera year of `column`, or NULL for a date that cannot be believed. Binds today. */
 const yearSql = (column: string, today: string) => `(SELECT CAST(substr(t, 1, 4) AS INTEGER)
-       FROM (SELECT datetime(${column}, '+${CAMERA_OFFSET_MINUTES} minutes') AS t)
+       FROM (SELECT datetime(${column}) AS t)
        WHERE t >= '1990-01-01' AND t < date(${today}, '+2 days'))`;
 
 /**

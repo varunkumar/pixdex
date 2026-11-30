@@ -17,6 +17,9 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the 
   per batch of up to 500 not-yet-checked checksums made of every photo that arrived since the previous batch (the first batch is one
   folder, later ones are large because indexing is slower than listing): the same rows read in total, at most about `photos / 500`
   plus a handful of extra Worker requests compared with one global call.
+- Photo date (`extractExifData`, `exif.ts`): `DateTimeOriginal`, else `CreateDate`, read as text (`reviveValues: false`)
+  and sent as `YYYY-MM-DDTHH:MM:SS`. Never turn it into a `Date` in local time or add a zone. `0000:00:00` and dates that
+  do not exist send no date.
 - `index-drive` log lines (for measuring throughput): every line starts with an ISO-8601 UTC timestamp (added in `driveCli.ts`). An `Indexed:` line
   carries the album, folder path, file size, download / index / total time, per-stage seconds (`StageTimings` from `processFile`: exif, analyze, rate, caption, hashtags, thumbnail, species, ingest, faces; stages that did not run are left out) and the running `#N`; `Skipping` and `Failed` lines carry the folder path
   and size. A `Progress:` line every 5 minutes and a final `Summary:` line give indexed / skipped / failed counts, photos per minute overall and over

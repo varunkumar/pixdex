@@ -1,22 +1,19 @@
 /** Raise this when a fact definition or a cached shape changes: older cache rows are then recalculated. */
-export const INSIGHTS_VERSION = 3;
+export const INSIGHTS_VERSION = 4;
 /** A tile topic is calculated again when its cycle of this many India days ends. */
 export const CYCLE_DAYS = 30;
 const DAY_MS = 86_400_000;
-/**
- * `date_time` holds the camera clock read as India time and saved as UTC (all indexing used a machine set to
- * India time), so adding this gives the camera clock again.
- */
-export const CAMERA_OFFSET_MINUTES = 330;
 /**
  * A photo with this combined score or more is a "hit". Chosen from the live library on 2026-11-28: 16% of 15,742
  * photos score 7 or more (only 2.9% score 8 or more). The frontend writes "7+" in factText.ts: change both.
  */
 export const HIT_SCORE = 7;
 
-/** The India date (YYYY-MM-DD) at `now`. */
+const INDIA_OFFSET_MINUTES = 330;
+
+/** Today's date in India: the date that the app calls "today". */
 export function indiaDate(now: Date): string {
-  return new Date(now.getTime() + CAMERA_OFFSET_MINUTES * 60_000).toISOString().slice(0, 10);
+  return new Date(now.getTime() + INDIA_OFFSET_MINUTES * 60_000).toISOString().slice(0, 10);
 }
 
 /** `column` (a photos album column) is one of the albums the user owns. Binds the email. Shared albums do not count. */
@@ -28,7 +25,7 @@ export const ownedSql = (column: string): string => `${column} IN (SELECT name F
  * so such rows fail both bounds. Binds the owner email, then today's India date.
  */
 export const datedCte = (columns: string): string =>
-  `WITH o AS (SELECT ${columns}, datetime(date_time, '+${CAMERA_OFFSET_MINUTES} minutes') AS t FROM photos WHERE ${ownedSql('album')}),
+  `WITH o AS (SELECT ${columns}, datetime(date_time) AS t FROM photos WHERE ${ownedSql('album')}),
 d AS (SELECT * FROM o WHERE t >= '1990-01-01' AND t < date(?, '+2 days'))`;
 
 /**

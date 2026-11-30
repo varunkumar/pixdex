@@ -86,6 +86,9 @@ Notes:
 - Migration `0024_insights_cache.sql` (the empty `insights_cache` table) is additive and auto-applies on merge.
 - Migration `0025_photo_place.sql` (the nullable `photos.place` column) is additive and auto-applies on merge. Then run
   `backfill-places` on the agent computer (see [indexing](indexing.md)).
+- Migration `0026_camera_local_time.sql` changes data: it rewrites each `photos.date_time` from UTC to camera time. Before
+  you merge, pause the indexer and take a Time Travel bookmark (`cd worker && npx wrangler d1 time-travel info DB`).
+  Until the new code is live, the old code can show some times 5.5 hours late. Update the agent before you index again.
 - The agent is not deployed; it runs on your Mac.
 
 ### After deploying the browser-stored album hero

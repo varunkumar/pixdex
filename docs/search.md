@@ -31,9 +31,9 @@ as chips that you can remove.
 - You can type dates: `lion june 2025`, `2025`, `jun 2025` or `2025-06-14`. The
   date becomes a filter and leaves the text.
 
-Dates use UTC, not local time. In India, a photo from 00:00 to 05:29 shows on the
-day before. Thus "Today" can omit early photos. See
-[Architecture](architecture.md).
+PixdeX uses the date and time of the camera clock. It has no time zone. Thus a photo
+shows on the day on which you took it, in every country. The camera clock must be correct
+for the place. See [Architecture](architecture.md).
 
 ## AI Search
 
