@@ -74,7 +74,7 @@ beforeEach(async () => {
 
 describe('GET /people/galaxy', () => {
   it('counts each person once for each photo, with years in camera time', async () => {
-    await together(['a', 'b'], 4, '2019-12-31T20:00:00.000Z'); // 2020 on the camera clock
+    await together(['a', 'b'], 4, '2020-01-01T00:00:00'); // the first instant of 2020
     const double = await addPhoto('2021-06-01T10:00:00.000Z');
     await addFace(double, 'a');
     await addFace(double, 'a');

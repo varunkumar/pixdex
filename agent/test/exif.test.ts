@@ -56,6 +56,31 @@ describe('extractExifData', () => {
     expect(result.camera.cameraModel).toBe('NIKON Z 8');
   });
 
+  const dated = async (name: string, value: string) => {
+    const file = path.join(dir, name);
+    await sharp({ create: { width: 100, height: 100, channels: 3, background: { r: 1, g: 2, b: 3 } } })
+      .withExif({ IFD2: { DateTimeOriginal: value } })
+      .jpeg()
+      .toFile(file);
+    return file;
+  };
+
+  it.each(['Asia/Kolkata', 'America/Los_Angeles', 'UTC'])('reads the camera date and time as written (computer in %s)', async (zone) => {
+    const before = process.env.TZ;
+    process.env.TZ = zone;
+    try {
+      const file = await dated('dated.jpg', '2020:09:27 00:10:05');
+      expect((await extractExifData(file)).dateTime).toBe('2020-09-27T00:10:05');
+    } finally {
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
+    }
+  });
+
+  it.each(['0000:00:00 00:00:00', '2021:02:30 10:00:00', 'unknown'])('ignores the unusable date "%s"', async (value) => {
+    expect((await extractExifData(await dated('bad.jpg', value))).dateTime).toBeUndefined();
+  });
+
   it('leaves camera fields undefined when the file has none', async () => {
     const result = await extractExifData(filePath);
     expect(result.camera).toEqual({

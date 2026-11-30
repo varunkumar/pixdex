@@ -1,12 +1,9 @@
 import { Anchor, Card, Image, Stack, Text, Title } from '@mantine/core';
 import { Link } from 'react-router-dom';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
+import { formatPhotoDate } from '../../services/exif';
 import { shortDescription } from '../../services/text';
 import type { OnThisDayResponse } from '../../types/api';
-
-/** `date_time` is the camera clock read as India time (see the Worker's insights), so shift it back to show the day. */
-const cameraDay = (dateTime: string) =>
-  new Date(Date.parse(dateTime) + 330 * 60_000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 const OnThisDay = ({ data }: { data: OnThisDayResponse }) => {
   const current = Number(data.date.slice(0, 4));
@@ -35,7 +32,7 @@ const OnThisDay = ({ data }: { data: OnThisDayResponse }) => {
                   />
                   {photo.dateTime && (
                     <Text size="xs" c="dimmed" mt={2}>
-                      {cameraDay(photo.dateTime)}
+                      {formatPhotoDate(photo.dateTime, { day: 'numeric', month: 'short' }, 'en-GB')}
                     </Text>
                   )}
                 </Anchor>

@@ -567,7 +567,7 @@ function onThisDay(date: string) {
   const [year, rest] = [Number(date.slice(0, 4)), date.slice(4)];
   const pick = (back: number, from: number, count: number) => ({
     year: year - back,
-    photos: LIBRARY.slice(from, from + count).map((m) => ({ ...m.photo, dateTime: `${year - back}${rest}T06:00:00.000Z` })),
+    photos: LIBRARY.slice(from, from + count).map((m) => ({ ...m.photo, dateTime: `${year - back}${rest}T06:00:00` })),
   });
   return { date, years: [pick(2, 0, 7), pick(6, 8, 4)] };
 }

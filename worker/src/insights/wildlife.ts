@@ -1,4 +1,4 @@
-import { CAMERA_OFFSET_MINUTES, ownedSql } from './common';
+import { ownedSql } from './common';
 import type { Fact, TopicBuilder } from './types';
 
 const MIN_SPECIES = 5;
@@ -11,7 +11,7 @@ const ENTRIES = (column: string) => `json_each(CASE WHEN json_valid(${column}) T
 const NAME = `CASE WHEN j.type = 'object' THEN json_extract(j.value, '$.common') END`;
 
 /** The camera time of a photo. */
-const CAMERA_TIME = `datetime(date_time, '+${CAMERA_OFFSET_MINUTES} minutes')`;
+const CAMERA_TIME = `datetime(date_time)`;
 
 /**
  * One row for each species, month and 2-hour slot (month and slot are NULL for photos with no believable date).

@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import * as z from 'zod/mini';
 import type { Env } from '../types';
+import { cameraTime } from '../db/cameraTime';
 import { buildPrimaryText, buildSearchText, effectiveText, ingestPhotoSchema, speciesWords, type PhotoRow } from '../db/photos';
 
 export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
@@ -106,7 +107,7 @@ export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
     )
       .bind(
         p.id, p.contentHash, p.source, p.path ?? null, p.driveFileId ?? null, p.filename,
-        p.dateTime ?? null, p.width ?? null, p.height ?? null, p.format ?? null, p.fileSize ?? null,
+        p.dateTime ? cameraTime(p.dateTime) : null, p.width ?? null, p.height ?? null, p.format ?? null, p.fileSize ?? null,
         JSON.stringify(p.subjects), JSON.stringify(p.colors), JSON.stringify(p.patterns), JSON.stringify(p.tags),
         p.season ?? null, p.environment ?? null, p.album ?? null, p.description,
         p.suggestedCaption, JSON.stringify(p.suggestedHashtags), p.modelProvider, p.modelName,

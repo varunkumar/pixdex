@@ -30,8 +30,9 @@ npm run dev -- index-status [--json]            # progress, time left and errors
 For each photo, the agent:
 
 1. Calculates a hash. It skips a photo that is already in the index.
-2. Reads the EXIF data (camera, lens, exposure, GPS) and makes an upright
-   thumbnail.
+2. Reads the EXIF data (date, camera, lens, exposure, GPS) and makes an upright
+   thumbnail. The date is the date and time of the camera clock, with no time
+   zone.
 3. Asks the vision model for subjects, colors, patterns, tags, season,
    environment and watermark. Then it asks for a score (1 to 10) and a short
    title, and then a caption and hashtags.

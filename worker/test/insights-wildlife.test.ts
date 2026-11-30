@@ -7,7 +7,7 @@ const TODAY = '2026-11-28';
 const run = () => wildlifeFacts(env.DB, 'owner@example.com', TODAY);
 const fact = async (id: string) => (await run()).find((f) => f.id === id)?.data as any;
 const of = (...names: string[]) => JSON.stringify(names.map((common) => ({ common, scientific: `${common} sp.`, score: 0.9 })));
-const at = (day: string, time = '06:00:00') => `${day}T${time}.000Z`;
+const at = (day: string, time = '11:30:00') => `${day}T${time}`;
 
 describe('wildlife facts', () => {
   beforeEach(clearInsights);
@@ -37,10 +37,10 @@ describe('wildlife facts', () => {
   });
 
   it('finds the month and slot of the most photographed species from 30 photos', async () => {
-    await seedMany(20, () => ({ species: of('Tiger'), dt: at('2025-03-05', '01:00:00') })); // 06:30
-    await seedMany(9, () => ({ species: of('Tiger', 'Deer'), dt: at('2025-05-05', '10:00:00') })); // 15:30
+    await seedMany(20, () => ({ species: of('Tiger'), dt: at('2025-03-05', '06:30:00') }));
+    await seedMany(9, () => ({ species: of('Tiger', 'Deer'), dt: at('2025-05-05', '15:30:00') }));
     expect(await fact('best-chance')).toBeUndefined();
-    await seedPhoto({ species: of('Tiger', 'Tiger'), dt: at('2024-03-05', '05:00:00') }); // 10:30
+    await seedPhoto({ species: of('Tiger', 'Tiger'), dt: at('2024-03-05', '10:30:00') });
     expect(await fact('best-chance')).toEqual({
       species: 'Tiger',
       photos: 30,

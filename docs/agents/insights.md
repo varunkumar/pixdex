@@ -20,10 +20,8 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the 
   the album column of a topic query. `worker/test/insights-isolation.test.ts` adds a second user and fails on a changed
   answer, a table scan or more rows read. "On this day" starts from the caller's albums for the same reason: do not
   drive it from `idx_photos_date_time`, which reads every user's photos of those dates.
-- **Camera time:** `date_time` is the camera clock read as India time and saved as UTC. Add
-  `CAMERA_OFFSET_MINUTES` (330) before you group by day, weekday or hour. `datedCte` does this and drops junk dates
-  (before 1990, after tomorrow, or not readable).
-- The Timeline and the `onThisDay` search still group by the stored value. This is a known problem.
+- **Camera time:** `date_time` is the camera clock, with no time zone. Do not add an offset. `datedCte` reads it and
+  drops junk dates (before 1990, after tomorrow, or not readable). Only `indiaDate` ("today") uses India time.
 - **Cache:** `insights_cache` (migration `0024`) has one row for each user and cached part. A row is valid for one
   `day` key and one `INSIGHTS_VERSION`. Raise the version when a definition or a cached shape changes. The GET writes
   only the caller's own rows.
