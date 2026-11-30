@@ -1,5 +1,5 @@
 import { PERSON_NAME_SQL, nameBinds } from '../db/faces';
-import { CAMERA_OFFSET_MINUTES, ownedSql } from './common';
+import { ownedSql } from './common';
 import type { Fact, TopicBuilder } from './types';
 
 const MIN_PAIR_PHOTOS = 10;
@@ -22,7 +22,7 @@ const OWN_FACES = `FROM persons p CROSS JOIN faces f ON f.person_id = p.id AND f
 export const PEOPLE_SQL = `WITH s AS MATERIALIZED (
   SELECT people, COUNT(*) AS photos, MAX(day) AS last FROM (
     SELECT x.people AS people,
-      (SELECT date(t) FROM (SELECT datetime(ph.date_time, '+${CAMERA_OFFSET_MINUTES} minutes') AS t) WHERE t >= '1990-01-01' AND t < date(?, '+2 days')) AS day
+      (SELECT date(t) FROM (SELECT datetime(ph.date_time) AS t) WHERE t >= '1990-01-01' AND t < date(?, '+2 days')) AS day
     FROM (
       SELECT f.photo_id AS photo, json_group_array(DISTINCT f.person_id) AS people
       ${OWN_FACES}

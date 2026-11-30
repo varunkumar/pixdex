@@ -1,5 +1,5 @@
 import { COMBINED_SCORE_SQL } from '../db/rating';
-import { CAMERA_OFFSET_MINUTES, datedCte, HIT_SCORE, ownedSql } from './common';
+import { datedCte, HIT_SCORE, ownedSql } from './common';
 import type { Fact, FocalGroup, TopicBuilder } from './types';
 
 const MIN_TOP_LENS_HITS = 20;
@@ -21,7 +21,7 @@ SELECT CAST(strftime('%w', t) AS INTEGER) AS weekday, CAST(strftime('%H', t) AS 
   COUNT(*) AS photos, SUM(${HIT_SQL}) AS hits
 FROM d WHERE focal_length > 0 GROUP BY weekday, slot, focal`;
 
-const CAMERA_TIME = `datetime(date_time, '+${CAMERA_OFFSET_MINUTES} minutes')`;
+const CAMERA_TIME = `datetime(date_time)`;
 
 /**
  * One row for each lens, camera and year (year NULL for photos with no believable date): the base of every gear fact

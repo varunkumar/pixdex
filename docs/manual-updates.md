@@ -27,18 +27,9 @@ For photos whose files carry no capture date (exports, edited PNGs, scans).
 
 ### Which value to store
 
-`photos.date_time` is an ISO 8601 UTC string, for example `2022-07-07T04:03:25.000Z`.
-Date search and "On this day" compare that stored UTC string
-(`worker/src/db/dateFilter.ts`), while the browser shows the date in the viewer's
-time zone. For 29 Aug 2021:
-
-| Meaning | Stored value | Shown in IST | Date search and "On this day" |
-| --- | --- | --- | --- |
-| Midnight IST | `2021-08-28T18:30:00.000Z` | 29 Aug | 28 Aug |
-| Midnight UTC (05:30 IST) | `2021-08-29T00:00:00.000Z` | 29 Aug | 29 Aug |
-
-Use midnight UTC when only the day matters. Use midnight IST only if that exact instant
-is wanted.
+`photos.date_time` is the date and time of the camera clock, with no time zone, for
+example `2022-07-07T09:33:25`. When only the day matters, use midnight:
+`2021-08-29T00:00:00`. Do not add `Z` or an offset.
 
 ### Steps
 
@@ -54,7 +45,7 @@ is wanted.
 
    ```bash
    npx wrangler d1 execute DB --remote --json --command \
-     "UPDATE photos SET date_time = '2021-08-29T00:00:00.000Z'
+     "UPDATE photos SET date_time = '2021-08-29T00:00:00'
       WHERE album = '<album name>' AND date_time IS NULL
       RETURNING id, filename, date_time"
    ```

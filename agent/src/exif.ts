@@ -78,16 +78,30 @@ function uprightDimensions(metadata: { width?: number; height?: number; orientat
   return (metadata.orientation ?? 1) >= 5 ? { width: height, height: width } : { width, height };
 }
 
+const EXIF_DATE = /^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})/;
+
+/**
+ * An EXIF date text as `YYYY-MM-DDTHH:MM:SS`: the date and time of the camera clock, with no time zone. The time zone of
+ * this computer has no effect. Empty camera values (`0000:00:00`) and dates that do not exist give undefined.
+ */
+function cameraTime(value: unknown): string | undefined {
+  const match = typeof value === 'string' ? EXIF_DATE.exec(value) : null;
+  if (!match) return undefined;
+  const [, year, month, day, hour, minute, second] = match;
+  const result = `${year}-${month}-${day}T${hour}:${minute}:${second}`;
+  // A date that does not exist does not come back unchanged.
+  const check = new Date(`${result}Z`);
+  return Number(year) > 0 && !Number.isNaN(check.getTime()) && check.toISOString().startsWith(result) ? result : undefined;
+}
+
 export async function extractExifData(filePath: string): Promise<PhotoExifData> {
   const metadata = await sharp(filePath).metadata();
 
   let dateTime: string | undefined;
   try {
-    const parsed = await exifr.parse(filePath, ['DateTimeOriginal', 'CreateDate']);
-    const raw = parsed?.DateTimeOriginal ?? parsed?.CreateDate;
-    if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
-      dateTime = raw.toISOString();
-    }
+    // reviveValues: false keeps the date as text. exifr would else read it in the time zone of this computer.
+    const parsed = await exifr.parse(filePath, { pick: ['DateTimeOriginal', 'CreateDate'], reviveValues: false });
+    dateTime = cameraTime(parsed?.DateTimeOriginal ?? parsed?.CreateDate);
   } catch {
     // No readable EXIF — dateTime stays undefined; caller may fall back to filesystem mtime.
   }

@@ -208,18 +208,16 @@ candidate). It returns 404 if no photo qualifies.
   (`MM-DD`, Feb 29 allowed, matches that month and day in any year). Invalid
   values, `to` before `from`, or `onThisDay` combined with `from`/`to` return
   400 with `{ error }`; `/timeline` also returns 400 for a bad `zoom` or `groups`.
-- Dates are UTC, not the local date taken (known limitation). The agent reads
-  the EXIF capture time (which has no offset) as local time on the indexing
-  machine and stores `toISOString()`, so `photos.date_time` is the UTC instant
-  and its `YYYY-MM-DD` prefix is the UTC date. Day groups, month and year groups,
-  the scrubber buckets, `from`/`to` and `onThisDay` all compare that UTC prefix.
-  For an owner in IST (UTC+05:30), a photo taken between 00:00 and 05:29 local
-  time lands on the previous day, so a 00:30 photo on 1 January is grouped under
-  31 December of the year before; west of UTC, evening photos move to the next
-  day instead. The Search "Today" chip builds its range from the browser's local
-  date, so it can miss this morning's early photos. A follow-up should either
-  store the local wall-clock time in the agent or add an owner UTC offset that
-  the Worker applies before grouping and filtering.
+- `photos.date_time` is the date and time of the camera clock,
+  `YYYY-MM-DDTHH:MM:SS`, with no time zone. A photo from the US or Dubai keeps
+  its local date. The agent reads the EXIF text directly, so the time zone of the
+  indexing computer has no effect. Empty camera values (`0000:00:00`) and dates
+  that do not exist give no date. `POST /ingest/photo` converts a `Z` value from
+  an older agent (`db/cameraTime.ts`, plus 330 minutes). Day groups, month and
+  year groups, the scrubber buckets, `from`/`to`, `onThisDay` and the insights
+  use the stored value. The UI shows the stored day in every browser time zone.
+  "Today" for the insights is the India date. The Search "Today" chip uses the
+  local date of the browser.
 - `routes/search.ts` + `search/synonyms.ts` - FTS5 search (optional `people=<id>,<id>` "together" filter, max 5, all must appear via auto/confirmed faces; optional `known=<Qid>,<Qid>` known-personality filter, AND, sharing the cap of 5 with `people`, also on `/timeline` and `/timeline/buckets`) with query-time
   synonym expansion; no re-index is needed to change it. Category words
   (`search/wildlife-synonyms.json`, e.g. "big cat" -> leopard, tiger) and

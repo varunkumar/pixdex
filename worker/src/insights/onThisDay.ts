@@ -1,5 +1,4 @@
 import { COMBINED_SCORE_SQL } from '../db/rating';
-import { CAMERA_OFFSET_MINUTES } from './common';
 
 export const ON_THIS_DAY_SPREAD = 2;
 export const ON_THIS_DAY_PER_YEAR = 12;
@@ -8,14 +7,14 @@ const FIRST_YEAR = 1990;
 export interface DayRange {
   /** The year of the middle date, which labels the window. */
   year: number;
-  /** Inclusive and exclusive `date_time` bounds (UTC, as stored). */
+  /** Inclusive and exclusive `date_time` bounds (camera time, as stored). */
   from: string;
   to: string;
 }
 
-/** The UTC instant of camera midnight `days` after (year, month, day), without a zone suffix. */
+/** Camera midnight `days` after (year, month, day). */
 const cameraMidnight = (year: number, month: number, day: number, days: number) =>
-  new Date(Date.UTC(year, month - 1, day + days) - CAMERA_OFFSET_MINUTES * 60_000).toISOString().slice(0, 19);
+  new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 19);
 
 /** The year, month and day of `date` (YYYY-MM-DD). 29 February counts as the 28th. */
 function middle(date: string): [number, number, number] {
@@ -57,7 +56,7 @@ export function blockStart(date: string): string {
 export const ON_THIS_DAY_SQL = `SELECT day, id FROM (
   SELECT day, id, date_time, score,
     ROW_NUMBER() OVER (PARTITION BY day ORDER BY score IS NULL, score DESC, date_time DESC, id) AS rn FROM (
-    SELECT date(photos.date_time, '+${CAMERA_OFFSET_MINUTES} minutes') AS day, photos.id AS id, photos.date_time AS date_time,
+    SELECT date(photos.date_time) AS day, photos.id AS id, photos.date_time AS date_time,
       ${COMBINED_SCORE_SQL} AS score
     FROM albums AS a
     CROSS JOIN json_each(?) AS r

@@ -173,7 +173,7 @@ Rules for the facts:
 - "On this day" changes each day. A new photo can take up to 7 days to show there.
 - A fact shows only when it has enough photos.
 - A high-scoring photo has a score of 7 or more. See "Rate and correct".
-- PixdeX reads camera times as India time. A camera clock that was not changed for a trip keeps its own time.
+- Dates and times are those of the camera clock. A camera clock that was not changed for a trip keeps its own time.
 
 ## Daily pick
 
