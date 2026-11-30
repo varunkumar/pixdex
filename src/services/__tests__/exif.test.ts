@@ -28,6 +28,21 @@ describe('formatPhotoDate / mapsUrl', () => {
     expect(formatPhotoDate('2026-09-12T12:29:23.000Z')).toMatch(/2026/);
   });
 
+  it('shows the stored camera date, whatever the time zone of the browser', () => {
+    const before = process.env.TZ;
+    try {
+      for (const zone of ['Asia/Kolkata', 'America/Los_Angeles']) {
+        process.env.TZ = zone;
+        for (const value of ['2020-09-27T00:00:00', '2020-09-27T23:50:00', '2020-09-27T23:50:00.000Z']) {
+          expect(formatPhotoDate(value)).toContain('27');
+        }
+      }
+    } finally {
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
+    }
+  });
+
   it('builds a maps link only when both coordinates exist', () => {
     expect(mapsUrl({ latitude: 11.67, longitude: 76.63 })).toBe('https://www.google.com/maps?q=11.67,76.63');
     expect(mapsUrl({ latitude: 11.67, longitude: null })).toBeNull();

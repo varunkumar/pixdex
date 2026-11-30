@@ -7,8 +7,7 @@ const TODAY = '2026-11-28';
 const run = () => timeFacts(env.DB, 'owner@example.com', TODAY);
 const fact = async (id: string) => (await run()).find((f) => f.id === id)?.data as any;
 const pad = (n: number) => String(n).padStart(2, '0');
-/** 06:00 UTC is 11:30 in camera time. */
-const at = (day: string) => `${day}T06:00:00.000Z`;
+const at = (day: string) => `${day}T11:30:00`;
 
 describe('time facts', () => {
   beforeEach(clearInsights);
@@ -28,8 +27,8 @@ describe('time facts', () => {
   });
 
   it('counts in camera time and skips junk dates', async () => {
-    await seedMany(100, () => ({ dt: '2025-03-29T23:30:00.000Z' })); // 05:00 on Sunday 30 March
-    for (const dt of ['1899-11-29T18:38:50.000Z', '2027-03-01T06:00:00.000Z', '2025:03:30 05:00:00', null]) await seedPhoto({ dt });
+    await seedMany(100, () => ({ dt: '2025-03-30T05:00:00' })); // Sunday
+    for (const dt of ['1899-11-30T00:08:50', '2027-03-01T11:30:00', '2025:03:30 05:00:00', null]) await seedPhoto({ dt });
     expect((await fact('top-weekday')).counts[0]).toBe(100);
     expect((await fact('top-month')).total).toBe(100);
   });

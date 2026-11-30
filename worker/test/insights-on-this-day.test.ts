@@ -7,8 +7,8 @@ import { clearInsights, getJson, seedPhoto } from './insights-helpers';
 const today = indiaDate(new Date());
 const Y = Number(today.slice(0, 4));
 const MD = today.slice(4) === '-02-29' ? '-02-28' : today.slice(4);
-/** Today's month and day, `back` years ago. 06:30 UTC is noon in camera time. */
-const ago = (back: number) => `${Y - back}${MD}T06:30:00.000Z`;
+/** Today's month and day, `back` years ago, at noon. */
+const ago = (back: number) => `${Y - back}${MD}T12:00:00`;
 const shift = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const get = (date = today) => getJson(`/insights/on-this-day?date=${date}`);
 const ids = (body: any): string[] => body.years.flatMap((y: any) => y.photos.map((p: any) => p.id));
@@ -16,13 +16,13 @@ const ids = (body: any): string[] => body.years.flatMap((y: any) => y.photos.map
 describe('on this day windows', () => {
   it('builds one window for each earlier year, in camera time', () => {
     const r = onThisDayRanges('2026-11-28').find((x) => x.year === 2025)!;
-    expect(r).toEqual({ year: 2025, from: '2025-11-25T18:30:00', to: '2025-11-30T18:30:00' });
+    expect(r).toEqual({ year: 2025, from: '2025-11-26T00:00:00', to: '2025-12-01T00:00:00' });
     expect(onThisDayRanges('2026-11-28').map((x) => x.year)).not.toContain(2026);
   });
 
   it('crosses New Year and treats 29 February as 28 February', () => {
-    expect(onThisDayRanges('2027-01-01').find((x) => x.year === 2026)!.from).toBe('2025-12-29T18:30:00');
-    expect(onThisDayRanges('2028-02-29').find((x) => x.year === 2027)!.to).toBe('2027-03-02T18:30:00');
+    expect(onThisDayRanges('2027-01-01').find((x) => x.year === 2026)!.from).toBe('2025-12-30T00:00:00');
+    expect(onThisDayRanges('2028-02-29').find((x) => x.year === 2027)!.to).toBe('2027-03-03T00:00:00');
   });
 
   it('gives the India date of an instant', () => {
@@ -44,7 +44,7 @@ describe('seven-day block', () => {
 
   // Worker CPU: a date text costs much more than a day number. Build only the texts that the query binds.
   it.each(['2026-11-28', '2026-12-31'])('builds few date texts for the block of %s', async (date) => {
-    await seedPhoto({ dt: '2025-11-28T06:30:00.000Z' });
+    await seedPhoto({ dt: '2025-11-28T12:00:00' });
     const spy = vi.spyOn(Date.prototype, 'toISOString');
     try {
       await onThisDayBlock(env.DB, 'owner@example.com', blockStart(date));
@@ -91,8 +91,8 @@ describe('GET /insights/on-this-day', () => {
   beforeEach(clearInsights);
 
   it('reads the window in camera time', async () => {
-    const inside = await seedPhoto({ dt: '2025-11-25T23:30:00.000Z' }); // 05:00 on 26 November
-    await seedPhoto({ dt: '2025-11-25T18:00:00.000Z' }); // 23:30 on 25 November
+    const inside = await seedPhoto({ dt: '2025-11-26T00:00:00' }); // the first instant of the window
+    await seedPhoto({ dt: '2025-11-25T23:59:59' }); // one second before it
     expect(await onThisDayIds(env.DB, 'owner@example.com', '2026-11-28')).toEqual([{ year: 2025, ids: [inside] }]);
   });
 
@@ -108,7 +108,7 @@ describe('GET /insights/on-this-day', () => {
   });
 
   it('skips junk dates and the current year', async () => {
-    await seedPhoto({ dt: `1899${MD}T06:30:00.000Z` });
+    await seedPhoto({ dt: `1899${MD}T12:00:00` });
     await seedPhoto({ dt: `${Y - 1}:${MD.slice(1, 3)}:${MD.slice(4)}` });
     await seedPhoto({ dt: null });
     await seedPhoto({ dt: ago(0) });

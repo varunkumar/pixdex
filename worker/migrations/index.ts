@@ -275,6 +275,19 @@ SELECT person_id, face_id FROM (
   )
 ) WHERE pick <= 30`;
 
+// Mirrors the data statements of 0026_camera_local_time.sql, exported so a test can run them on seeded rows. The file
+// also drops the albums_photo_au_new trigger around them and creates it again: a uniform shift keeps the order of the
+// photos, so only albums.latest_date changes, and one statement writes it. With the trigger, each photo would
+// recalculate its album.
+export const CAMERA_LOCAL_TIME_STATEMENTS = [
+  'DROP TRIGGER IF EXISTS albums_photo_au_new',
+  `UPDATE photos SET date_time = strftime('%Y-%m-%dT%H:%M:%S', date_time, '+330 minutes')
+WHERE date_time GLOB '????-??-??T??:??:??*Z' AND strftime('%s', date_time) IS NOT NULL`,
+  `UPDATE albums SET latest_date = (SELECT MAX(date_time) FROM photos WHERE photos.album = albums.name)
+WHERE latest_date GLOB '*Z'`,
+  ALBUMS_TRIGGER_STATEMENTS.find((s) => s.includes('albums_photo_au_new'))!,
+];
+
 // Mirrors 0003_search_text_fields.sql. Exported so a test can run it against seeded rows;
 // it is deliberately not part of PHOTOS_MIGRATION_STATEMENTS (the test DB starts empty).
 export const SEARCH_TEXT_BACKFILL_SQL = `UPDATE photos SET search_text = trim(

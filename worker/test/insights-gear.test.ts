@@ -6,8 +6,7 @@ import { clearInsights, getJson, seedMany, seedPhoto } from './insights-helpers'
 const TODAY = '2026-11-28';
 const run = () => gearFacts(env.DB, 'owner@example.com', TODAY);
 const fact = async (id: string) => (await run()).find((f) => f.id === id)?.data as any;
-/** 06:00 UTC is 11:30 in camera time. */
-const at = (day: string, time = '06:00:00') => `${day}T${time}.000Z`;
+const at = (day: string, time = '11:30:00') => `${day}T${time}`;
 const lens = (count: number, name: string, score: number | null, extra: Record<string, unknown> = {}) =>
   seedMany(count, () => ({ score, lens_model: name, ...extra }));
 
@@ -47,7 +46,7 @@ describe('gear facts', () => {
   });
 
   it('finds the best weekday, slot and focal group of 50 photos', async () => {
-    const good = { dt: at('2025-06-01', '01:00:00'), focal_length: 500, score: 9 }; // Sunday 06:30 camera time
+    const good = { dt: at('2025-06-01', '06:30:00'), focal_length: 500, score: 9 }; // Sunday
     await seedMany(49, () => good);
     await seedMany(60, () => ({ dt: at('2025-06-04'), focal_length: 50, score: 2 }));
     expect(await fact('recipe')).toBeUndefined();

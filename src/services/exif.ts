@@ -28,11 +28,20 @@ export function exifSummary(photo: ExifPhoto): string[] {
   );
 }
 
-export function formatPhotoDate(dateTime: string | null | undefined): string | null {
-  if (!dateTime) return null;
-  const date = new Date(dateTime);
+/**
+ * The date of a stored camera time (`YYYY-MM-DDTHH:MM:SS`, no time zone). It formats the stored day in UTC, so every
+ * browser shows the same date.
+ */
+export function formatPhotoDate(
+  dateTime: string | null | undefined,
+  options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' },
+  locale?: string
+): string | null {
+  const day = dateTime?.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+  if (!day) return null;
+  const date = new Date(`${day}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  return date.toLocaleDateString(locale, { ...options, timeZone: 'UTC' });
 }
 
 export function mapsUrl(photo: Pick<SerializedPhoto, 'latitude' | 'longitude'>): string | null {
