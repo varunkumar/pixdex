@@ -38,15 +38,21 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the 
   `*_AME`, `allresources`, `*.collagefactoryfree`) plus any `--exclude <glob>` (never a Processed folder), skips already-indexed photos by Drive's `sha256Checksum` (equals `sha256ContentHash`) with one batched
   `check-hashes` before any download (files without a checksum are downloaded and checked as before), skips in-run duplicate content,
   retries 429, rate-limit 403, 5xx and network resets (`withDriveRetry`), and on `invalid_grant` deletes `agent/.google-token.json`
-  and exits 1. Local storage (`google/staging.ts`): the current photo plus the prefetched next one (at most two) staged in `<tmpdir>/pixdex-drive-staging`, each deleted after its photo
+  and exits 1. Local storage (`google/staging.ts`): the photos in progress plus as many prefetched ones (at most `2 * INDEX_PARALLEL`) staged in `<tmpdir>/pixdex-drive-staging`, each deleted after its photo
   A file over `DRIVE_STAGING_MAX_MB` (optional env, default 1024) is refused before download (listing `size`) and again after
   (actual size); `pixdex-drive-*` files older than 1 hour are swept at the start of each run (orphans of a killed run). Agent-only: no Worker route, CPU or D1 change (the Worker sees the same `POST /ingest/photo`; fewer `check-hashes`
   calls per file, now one per 500 photos plus one per checksum-less file).
+- Parallel `index-drive` (`INDEX_PARALLEL`, 1 to 8, default 1): one `running` set for the whole run holds at most that many `indexOne` tasks.
+  One more download starts only after a slot is free. `indexOne` never rejects. It claims the content hash (`seenThisRun.add`) before any await, so keep that order.
+  A `finally` waits for the tasks in progress before an error leaves the loop. Log lines come in completion order.
+  `OllamaClient` uses `fetch` of `undici`, because `fetch` of Node stops after 5 minutes. `OLLAMA_TIMEOUT_SECONDS` (default 300) applies to every model request.
+  Each sidecar runs one inference at a time. The client limits (face 60 s, species 120 s) include the queue wait.
+  Performance: each photo makes the same Worker requests and D1 reads and writes, only closer together. No change to Worker CPU per request.
 - Indexing overlap (`processFile.ts`, `google/indexGoogleDriveFolder.ts`): the face and species sidecar calls start right after EXIF and run while the
   vision model works (they need only the picture and the region; `detectSpecies` is the sidecar half of `identifySpecies`, `decideSpecies` runs after
   `analyze` because its animal cue needs the model's subjects; `scanFaces` takes the started `detection` promise). Their stage seconds overlap
-  `analyze`, so the stage times on an `Indexed:` line can add up to more than the total. `index-drive` also downloads and hashes the next photo of the
-  batch while the current one is indexed (the `download` seconds are then hidden behind the previous photo; `total` is the wall time from taking the photo
+  `analyze`, so the stage times on an `Indexed:` line can add up to more than the total. `index-drive` also downloads and hashes the next `INDEX_PARALLEL` photos of the
+  batch while the photos in progress are indexed (the `download` seconds are then hidden behind an earlier photo; `total` is the wall time from taking the photo
   to finishing it). A failed prefetch is reported against its own photo. Agent-only: no Worker route, CPU or D1 change; the sidecars now share the
   machine with Ollama while it works, so `analyze` can run a little slower.
 - Thinking levels: `analyzeImage` sends `think: true`, `ratePhoto` sends `think: 'low'`, and `generateText` sends `think: false`. Do not set the
