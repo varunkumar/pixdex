@@ -11,7 +11,7 @@ struct ContentView: View {
     @State private var busy = false
     @State private var selected: [PHAsset] = []
     @State private var faceStatus = ""
-    @State private var hasReport = FileManager.default.fileExists(atPath: FaceRun.reportFile.path)
+    @State private var hasReport = FileManager.default.fileExists(atPath: TestRun.reportFile.path)
 
     var body: some View {
         NavigationStack {
@@ -43,16 +43,16 @@ struct ContentView: View {
                     Button("Count photos") { Task { await count() } }.disabled(busy)
                     Text(status)
                 }
-                Section("Face test") {
-                    if !FaceRun.modelsPresent {
-                        Text("The face models are not on this iPhone yet.")
+                Section("Face and species test") {
+                    if !TestRun.modelsPresent {
+                        Text("The models are not on this iPhone yet.")
                     } else if selected.isEmpty {
                         Text("Count photos first.")
                     } else if !busy {
-                        Button("Find faces in \(min(selected.count, FaceRun.limit)) photos") { Task { await findFaces() } }
+                        Button("Index \(min(selected.count, TestRun.limit)) photos") { Task { await index() } }
                     }
                     if !faceStatus.isEmpty { Text(faceStatus) }
-                    if hasReport && !busy { ShareLink("Share the report", item: FaceRun.reportFile) }
+                    if hasReport && !busy { ShareLink("Share the report", item: TestRun.reportFile) }
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -108,16 +108,16 @@ struct ContentView: View {
         selected = selection.assets
     }
 
-    private func findFaces() async {
+    private func index() async {
         busy = true
         UIApplication.shared.isIdleTimerDisabled = true
         defer {
             busy = false
             UIApplication.shared.isIdleTimerDisabled = false
         }
-        faceStatus = "Loading the models..."
+        faceStatus = "Loading the models. The first time can take minutes."
         do {
-            let report = try await FaceRun.run(selected) { done, total, faces in
+            let report = try await TestRun.run(selected) { done, total, faces in
                 await MainActor.run { faceStatus = "\(done) of \(total) photos, \(faces) faces" }
             }
             let done = report.photos.filter { $0.error == nil }
@@ -126,6 +126,8 @@ struct ContentView: View {
             \(done.count) photos, \(done.map(\.faces.count).reduce(0, +)) faces.
             \(String(format: "%.2f", each)) s for each photo. Peak memory \(Int(report.peakMemoryMB)) MB.
             \(report.photos.count - done.count) photos failed.
+            \(String(format: "%.2f", done.map(\.speciesSeconds).reduce(0, +) / Double(max(done.count, 1)))) s for species. \
+            \(done.compactMap(\.species).reduce(0) { $0 + $1.boxes.count }) bird boxes.
             """
             hasReport = true
         } catch {

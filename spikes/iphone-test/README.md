@@ -29,13 +29,15 @@ With a free Apple ID, the app stops after 7 days. Install it again to continue.
 ## State
 
 The app counts the photos that match a source (favourites, all photos or an album) and two optional filters.
-It can create a `PixdeX` album. Then it finds faces in up to 100 of those photos.
+It can create a `PixdeX` album. Then it finds faces and species in up to 100 of those photos.
 
-## Face test
+## Face and species test
 
 1. Run `python3 convert/faces.py models` (needs coremltools, torch, onnx, onnx2torch, onnxruntime).
-2. Check on the Mac: `python3 compare/faces.py models <work folder> <images>` (needs InsightFace).
-3. Install the app, then copy each model to the phone:
+2. Run `convert/bioclip.py` and `convert/owlv2.py` (fp16). Each file shows its usage.
+3. Run `python3 convert/regions.py <agent>/.index-state/species-regions data/regions IN IN-KA`.
+4. Check on the Mac with `compare/faces.py` and `compare/species.py`. Each file shows its usage.
+5. Install the app. Copy the four models to `Documents/models/` and `data/regions` to `Documents/species`:
 
    ```
    xcrun devicectl device copy to --device <id> --domain-type appDataContainer \
@@ -43,8 +45,8 @@ It can create a `PixdeX` album. Then it finds faces in up to 100 of those photos
      --destination Documents/models/FaceDetector.mlpackage
    ```
 
-4. In the app, tap **Count photos**, then **Find faces**.
-
-The app keeps `report-faces.json` and the 1280 px copies that it read (`compare/`) in its own folder.
+6. In the app, tap **Count photos**, then **Index**.
+7. Copy `report.json`, `compare/` and `compare-species/` from `Documents` to `data/phone/`.
+8. Run `compare/phone.py data/phone` and `compare/species.py --report`.
 
 `app/make-assets.swift` draws the app icon from the PixdeX mark. The logo comes from `docs/`.

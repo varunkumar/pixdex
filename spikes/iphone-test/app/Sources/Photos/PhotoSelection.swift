@@ -82,12 +82,23 @@ enum PhotoLibrary {
 
     /// The original file bytes. Downloads from iCloud when the phone holds only a small copy.
     static func originalData(_ asset: PHAsset) async -> Data? {
+        await original(asset).data
+    }
+
+    /// The bytes and their type, or the reason why Photos gave no bytes.
+    static func original(_ asset: PHAsset) async -> (data: Data?, type: String?, reason: String?) {
         let options = PHImageRequestOptions()
         options.isNetworkAccessAllowed = true
         options.version = .original
         return await withCheckedContinuation { continuation in
-            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, _ in
-                continuation.resume(returning: data)
+            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, type, _, info in
+                var reason: String?
+                if data == nil {
+                    let error = info?[PHImageErrorKey] as? NSError
+                    let inCloud = info?[PHImageResultIsInCloudKey] as? Bool ?? false
+                    reason = "no file from Photos: \(error?.domain ?? "no error") \(error?.code ?? 0), in iCloud: \(inCloud)"
+                }
+                continuation.resume(returning: (data, type, reason))
             }
         }
     }
