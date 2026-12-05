@@ -4,6 +4,9 @@ options:
   bundleIdPrefix: app.pixdex
   deploymentTarget:
     iOS: "27.0"
+configFiles:
+  Debug: Signing.xcconfig
+  Release: Signing.xcconfig
 settings:
   base:
     SWIFT_VERSION: "5.0"
