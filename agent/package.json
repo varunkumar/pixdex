@@ -14,6 +14,7 @@
     "googleapis": "^189.0.0",
     "mime-types": "^2.1.35",
     "sharp": "^0.35.5",
+    "undici": "^7.30.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
