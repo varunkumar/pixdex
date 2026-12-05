@@ -748,6 +748,46 @@ body {
   color: #fff;
   transform: translateX(-50%);
 }
+/* The carousel: one photo whole on the dark page, with a short cross-fade. */
+.pdx-carousel-stage {
+  position: absolute;
+  inset: 0;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+.pdx-carousel-layer,
+.pdx-carousel-layer img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pdx-carousel-layer {
+    animation: pdx-carousel-in 0.5s ease both;
+  }
+  .pdx-carousel-layer[data-leaving] {
+    animation: pdx-carousel-out 0.5s ease both;
+  }
+}
+.pdx-carousel-layer[data-leaving] {
+  opacity: 0;
+}
+@keyframes pdx-carousel-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes pdx-carousel-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.pdx-mosaic-bar.pdx-carousel-bar {
+  width: auto;
+  justify-content: center;
+  white-space: nowrap;
+}
+
 /* In full screen the controls go while nothing happens. The tap or movement that brings them back shows them at once. */
 .pdx-mosaic-show:fullscreen {
   background: #05060a;
