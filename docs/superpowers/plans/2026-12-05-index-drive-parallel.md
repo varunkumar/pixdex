@@ -136,5 +136,7 @@ running.add(task);
 - [ ] **Step 3:** In `pixdex-originals`, read `INDEX_PARALLEL` from `agent/.env`. When it is set, start Ollama with
   `OLLAMA_NUM_PARALLEL` set to it. When Ollama already runs and the value is more than 1, print a restart hint.
   Verify with `zsh -n ~/.aliases`. Do not start the function.
+- [ ] **Step 3b:** Add both settings to the real `agent/.env` of the main checkout: `INDEX_PARALLEL=2` and
+  `OLLAMA_TIMEOUT_SECONDS=300`. `agent/.env` is the only place for these values.
 - [ ] **Step 4:** Run `npm test && npm run typecheck` in `agent/`, then `graphify update .`.
 - [ ] **Step 5:** Commit the docs, push the branch and open the pull request. Do not merge.

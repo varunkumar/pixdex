@@ -15,6 +15,11 @@ const configSchema = z.object({
   // Drive indexing stages one photo at a time in a temp folder; a photo bigger than this many MB is refused
   // before download. Unset means 1024 (1 GB).
   DRIVE_STAGING_MAX_MB: z.coerce.number().positive().optional(),
+  // Photos that `index-drive` processes at once. Unset means 1. `pixdex-originals` gives the same value to Ollama
+  // as OLLAMA_NUM_PARALLEL.
+  INDEX_PARALLEL: z.coerce.number().int().min(1).max(8).optional(),
+  // Time limit for each model request, including the wait in the Ollama queue. Unset means 300.
+  OLLAMA_TIMEOUT_SECONDS: z.coerce.number().positive().optional(),
   ORIGINALS_PORT: z.coerce.number().int().positive().default(8787),
   ORIGINALS_TOKEN: z.string().min(1).optional(),
   FACE_SIDECAR_URL: z
