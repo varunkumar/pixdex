@@ -1,0 +1,26 @@
+# THROWAWAY spike. Generate the Xcode project with: xcodegen generate
+name: PixdexTest
+options:
+  bundleIdPrefix: app.pixdex
+  deploymentTarget:
+    iOS: "27.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  PixdexTest:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: PixdeX Test
+        UILaunchScreen: {}
+        UIFileSharingEnabled: true
+        NSPhotoLibraryUsageDescription: Reads your favourite photos to test indexing on this iPhone. Nothing is uploaded.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.pixdex.iphonetest
+        CODE_SIGN_STYLE: Automatic
