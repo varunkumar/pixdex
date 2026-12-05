@@ -6,7 +6,7 @@ import { river } from './river';
 import { table } from './table';
 import { SHORT_SIDE, type Frame, type Look } from './types';
 
-/** The photos that a moment can show: those of its scene and of the scenes beside it. At most 30. */
+/** The photos that a moment can show: those of its scene and of the scenes beside it. At most 12. */
 export function visiblePhotos(t: number, scenes: number, photos: number): number[] {
   const current = sceneAt(t, scenes).index;
   return near({ current, scenes } as Moment).flatMap((scene) => photosOf(scene, photos));

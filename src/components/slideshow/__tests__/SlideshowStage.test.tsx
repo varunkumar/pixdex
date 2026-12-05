@@ -42,14 +42,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 function show(o: { quiet?: boolean; still?: number | null } = {}) {
-  const player = createPlayer({ faces: 1, t: 0, paused: true, reduced: false, holds: [24_000] });
+  const player = createPlayer({ faces: 1, t: 0, paused: true, reduced: false, holds: [60_000] });
   const calls = { onPick: vi.fn(), onStep: vi.fn(), onReady: vi.fn(), onError: vi.fn() };
   const ref = createRef<SlideshowStageHandle>();
   render(
     <SlideshowStage
       ref={ref}
-      thumbnails={Array.from({ length: 40 }, (_, i) => `/thumbnails/${i}`)}
-      look="table" seed={1} scenes={4} player={player} still={o.still === undefined ? 9000 : o.still}
+      thumbnails={Array.from({ length: 20 }, (_, i) => `/thumbnails/${i}`)}
+      look="table" seed={1} scenes={5} player={player} still={o.still === undefined ? 9000 : o.still}
       locked={false} full={false} quiet={o.quiet} label="Slideshow of Trip" {...calls}
     />
   );
@@ -65,7 +65,7 @@ describe('SlideshowStage', () => {
   it('loads the first scenes, draws and starts the player', async () => {
     const { onReady, player } = show();
     await waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true));
-    expect(screenView.photos.size).toBe(30);
+    expect(screenView.photos.size).toBe(8);
     await waitFor(() => expect(screenView.draw).toHaveBeenCalled());
     expect(player.get().started).toBe(true);
   });
@@ -92,8 +92,8 @@ describe('SlideshowStage', () => {
     expect(onStep.mock.calls).toEqual([[1], [-1]]);
     drag([500, 200], [500, 320]); // down: no swipe and no tap
     expect(onPick).not.toHaveBeenCalled();
-    // The middle prints of the table lie on top.
-    drag([307, 265], [307, 265]);
+    // A print of the table lies at this place.
+    drag([260, 146], [260, 146]);
     expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ index: expect.any(Number), size: expect.any(Number) }));
   });
 
@@ -101,7 +101,7 @@ describe('SlideshowStage', () => {
     const { onStep, onPick, onReady } = show({ quiet: true });
     await waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true));
     drag([500, 200], [300, 200]);
-    drag([307, 265], [307, 265]);
+    drag([260, 146], [260, 146]);
     expect(onStep).not.toHaveBeenCalled();
     expect(onPick).not.toHaveBeenCalled();
   });
@@ -111,9 +111,9 @@ describe('SlideshowStage', () => {
     expect(ref.current!.frames(3840, 2160, true)).toBeNull();
     await waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true));
     const source = ref.current!.frames(3840, 2160, true)!;
-    await act(() => source.prepare!(2500 + 3.5 * 6000));
-    expect([...still.photos].sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, i) => i + 20));
-    source.draw(2500 + 3.5 * 6000);
+    await act(() => source.prepare!(2500 + 3.5 * 12_000));
+    expect([...still.photos].sort((a, b) => a - b)).toEqual(Array.from({ length: 12 }, (_, i) => i + 8));
+    source.draw(2500 + 3.5 * 12_000);
     expect(still.draw.mock.calls[0][0]).toMatchObject({ width: 1920, height: 1080 });
   });
 });

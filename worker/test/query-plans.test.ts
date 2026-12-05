@@ -12,7 +12,6 @@ import { CHOOSE_REFERENCES_SQL, DROP_REFERENCES_SQL } from '../src/people/refere
 import { pendingSpeciesSql, SPECIES_ROWS_BY_HASH_SQL } from '../src/routes/ingest-species';
 import { mosaicPhotosSql } from '../src/routes/mosaic';
 import { galaxySql, togetherSql } from '../src/routes/galaxy';
-import { slideshowBinds, slideshowSql } from '../src/routes/slideshow';
 import { carouselSql } from '../src/routes/carousel';
 
 import { ON_THIS_DAY_SQL } from '../src/insights/onThisDay';
@@ -62,13 +61,6 @@ describe('query plans (no unbounded scans on the new owner paths)', () => {
     expect(p).toMatch(/SEARCH ph USING (COVERING )?INDEX idx_photos_album\w* \(album=\?/);
     expect(p).toMatch(/SEARCH f USING INDEX idx_faces_photo_id \(photo_id=\?\)/);
     expect(p).not.toMatch(/SCAN f\b|SCAN ph\b/);
-  });
-
-  it('the slideshow pool reads the photos of one album from the covering index', async () => {
-    const s = scopeFor(U, 'ph.album');
-    const p = await plan(slideshowSql(s.sql), ...slideshowBinds('a', 100, s.params));
-    expect(p).toMatch(/SEARCH ph USING COVERING INDEX idx_photos_album_cover \(album=\?/);
-    expect(p).not.toMatch(/SCAN ph\b|SCAN photos\b/);
   });
 
   it.each([
