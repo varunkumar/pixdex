@@ -87,3 +87,18 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...base, SPECIES_SIDECAR_URL: 'http://192.168.1.5:8800' })).toThrow(/loopback/);
   });
 });
+
+describe('loadConfig parallel settings', () => {
+  const base = { CLOUDFLARE_API_BASE_URL: 'https://example.workers.dev', INGEST_TOKEN: 'secret-token' };
+
+  it('reads INDEX_PARALLEL and OLLAMA_TIMEOUT_SECONDS as numbers, unset by default', () => {
+    expect(loadConfig(base).INDEX_PARALLEL).toBeUndefined();
+    expect(loadConfig(base).OLLAMA_TIMEOUT_SECONDS).toBeUndefined();
+    const config = loadConfig({ ...base, INDEX_PARALLEL: '4', OLLAMA_TIMEOUT_SECONDS: '900' });
+    expect([config.INDEX_PARALLEL, config.OLLAMA_TIMEOUT_SECONDS]).toEqual([4, 900]);
+  });
+
+  it.each(['0', '9', '2.5', 'abc'])('refuses INDEX_PARALLEL=%s', (value) => {
+    expect(() => loadConfig({ ...base, INDEX_PARALLEL: value })).toThrow('INDEX_PARALLEL');
+  });
+});
