@@ -52,7 +52,7 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the 
   vision model works (they need only the picture and the region; `detectSpecies` is the sidecar half of `identifySpecies`, `decideSpecies` runs after
   `analyze` because its animal cue needs the model's subjects; `scanFaces` takes the started `detection` promise). Their stage seconds overlap
   `analyze`, so the stage times on an `Indexed:` line can add up to more than the total. `index-drive` also downloads and hashes the next photo of the
-  batch while the current one is indexed (the `download` seconds are then hidden behind the previous photo; `total` is the wall time from taking the photo
+  batch while the photos in progress are indexed (the `download` seconds are then hidden behind an earlier photo; `total` is the wall time from taking the photo
   to finishing it). A failed prefetch is reported against its own photo. Agent-only: no Worker route, CPU or D1 change; the sidecars now share the
   machine with Ollama while it works, so `analyze` can run a little slower.
 - Thinking levels: `analyzeImage` sends `think: true`, `ratePhoto` sends `think: 'low'`, and `generateText` sends `think: false`. Do not set the
