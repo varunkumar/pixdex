@@ -5,10 +5,10 @@ index photos.
 
 ## Set up
 
-1. Install [Ollama](https://ollama.com).
-2. Pull the model: `ollama pull qwen3.8:27b-mlx`.
+1. Install [Ollama](https://ollama.com), version 0.40.21 or later.
+2. Pull the model: `ollama pull qwen4:35b-a3b-nvfp4` (36 GB download).
 3. Copy `agent/.env.example` to `agent/.env`.
-4. Set `OLLAMA_MODEL=qwen3.8:27b-mlx`.
+4. Set `OLLAMA_MODEL=qwen4:35b-a3b-nvfp4`.
 5. Set `CLOUDFLARE_API_BASE_URL`.
 6. Set `INGEST_TOKEN` to the value of the Worker secret.
 7. Set `OWNER_EMAIL` to your Google sign-in email.
@@ -69,13 +69,28 @@ your computer. No position goes to an outside service. The list is
 
 | Task | Model | Notes |
 |---|---|---|
-| Description and score | `qwen3.8:27b-mlx` | Runs in Ollama (`OLLAMA_BASE_URL`, default `http://localhost:11434`). |
+| Description and score | `qwen4:35b-a3b-nvfp4` | Runs in Ollama (`OLLAMA_BASE_URL`, default `http://localhost:11434`). Uses about 26 GB of memory. |
 | Faces (optional) | InsightFace `buffalo_l` | CoreML or CPU. For personal, non-commercial use only. |
 | Species (optional) | BioCLIP 2.5 Huge (fp16) and OWLv2 | Local sidecar. |
 
 If you do not set `OLLAMA_MODEL`, the agent uses `qwen3.5:27b-mlx`. Each photo
 records its model. A model change does not index old photos again, so a library
 can have more than one model.
+
+The agent sets the thinking level of the model for each step:
+
+| Step | Thinking |
+|---|---|
+| Image analysis | On (the default level of the model) |
+| Score and short caption | `low` |
+| Suggested caption and hashtags | Off |
+
+Do not turn thinking off for the score. Without it, `qwen4:35b-a3b-nvfp4` gave
+the same photo scores that differed by up to 6 points.
+
+On an M1 Max (64 GB), one photo took about 50 seconds with `qwen4:35b-a3b-nvfp4`
+and about 85 seconds with `qwen3.8:27b-mlx`. The 50 seconds is an estimate from
+separate step times on 20 photos.
 
 ## Google Drive
 
