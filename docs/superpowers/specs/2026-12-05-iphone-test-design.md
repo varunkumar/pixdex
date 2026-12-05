@@ -67,7 +67,7 @@ A SwiftUI app in `spikes/iphone-test/` on branch `spike/iphone-test`. It does no
 
 | Step | Model on the phone | Same as the Mac? |
 |---|---|---|
-| Faces | `buffalo_l` (`det_10g`, `w600k_r50`) with ONNX Runtime | Same weights |
+| Faces | `buffalo_l` (`det_10g`, `w600k_r50`) converted to Core ML | Same weights |
 | Species | BioCLIP 2.5 Huge image encoder, converted to Core ML, fp16 | Same weights. Reuses the cached `IN` text embeddings. |
 | Bird boxes | OWLv2 base, converted to Core ML | Same weights, if the conversion works |
 | Description A | Qwen3.5 small, 4-bit, MLX Swift: 2B, then 4B if memory permits | Smaller than the Mac's 27B |
@@ -140,3 +140,7 @@ Model conversion on the Mac (2026-12-05), compared with PyTorch on the same inpu
 
 These results come from Core ML on the Mac, not from the phone. Speed and memory on the phone are not measured.
 The scripts are in `spikes/iphone-test/convert/`. The converted models are not in git.
+
+Faces (2026-12-06). The plan was ONNX Runtime on the phone. Its iOS package left GitHub in November 2026,
+so the test converts the two models to Core ML. On the Mac, the app's face code and InsightFace gave on one
+sample image: 6 and 6 faces, box difference under 1 px, embedding cosine 0.9977 or more.

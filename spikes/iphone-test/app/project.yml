@@ -10,6 +10,8 @@ configFiles:
 settings:
   base:
     SWIFT_VERSION: "5.0"
+    # The image loops in Pipeline are far too slow without optimization.
+    SWIFT_OPTIMIZATION_LEVEL: -O
     TARGETED_DEVICE_FAMILY: "1"
 targets:
   PixdeXTest:
