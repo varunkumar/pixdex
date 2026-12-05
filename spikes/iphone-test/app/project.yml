@@ -21,6 +21,11 @@ targets:
       properties:
         CFBundleDisplayName: PixdeXTest
         UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         UIFileSharingEnabled: true
         NSPhotoLibraryUsageDescription: Reads your favourite photos to test indexing on this iPhone. Nothing is uploaded.
     settings:
