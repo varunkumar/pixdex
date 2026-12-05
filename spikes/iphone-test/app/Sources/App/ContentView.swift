@@ -9,6 +9,9 @@ struct ContentView: View {
     @State private var hasAccess = false
     @State private var status = "Tap Count photos."
     @State private var busy = false
+    @State private var selected: [PHAsset] = []
+    @State private var faceStatus = ""
+    @State private var hasReport = FileManager.default.fileExists(atPath: FaceRun.reportFile.path)
 
     var body: some View {
         NavigationStack {
@@ -39,6 +42,17 @@ struct ContentView: View {
                 Section {
                     Button("Count photos") { Task { await count() } }.disabled(busy)
                     Text(status)
+                }
+                Section("Face test") {
+                    if !FaceRun.modelsPresent {
+                        Text("The face models are not on this iPhone yet.")
+                    } else if selected.isEmpty {
+                        Text("Count photos first.")
+                    } else if !busy {
+                        Button("Find faces in \(min(selected.count, FaceRun.limit)) photos") { Task { await findFaces() } }
+                    }
+                    if !faceStatus.isEmpty { Text(faceStatus) }
+                    if hasReport && !busy { ShareLink("Share the report", item: FaceRun.reportFile) }
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -80,6 +94,7 @@ struct ContentView: View {
         UIApplication.shared.isIdleTimerDisabled = true
         let filters = PhotoFilters(source: source, fromYear: from2025 ? 2025 : nil, iPhoneOnly: iPhoneOnly)
         status = "Searching..."
+        selected = []
         let selection = await PhotoLibrary.select(filters) { done, total in
             await MainActor.run { status = "Reading camera model: \(done) of \(total)" }
         }
@@ -90,5 +105,31 @@ struct ContentView: View {
             lines.append("Access is limited to selected photos.")
         }
         status = lines.joined(separator: "\n")
+        selected = selection.assets
+    }
+
+    private func findFaces() async {
+        busy = true
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer {
+            busy = false
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        faceStatus = "Loading the models..."
+        do {
+            let report = try await FaceRun.run(selected) { done, total, faces in
+                await MainActor.run { faceStatus = "\(done) of \(total) photos, \(faces) faces" }
+            }
+            let done = report.photos.filter { $0.error == nil }
+            let each = done.map(\.faceSeconds).reduce(0, +) / Double(max(done.count, 1))
+            faceStatus = """
+            \(done.count) photos, \(done.map(\.faces.count).reduce(0, +)) faces.
+            \(String(format: "%.2f", each)) s for each photo. Peak memory \(Int(report.peakMemoryMB)) MB.
+            \(report.photos.count - done.count) photos failed.
+            """
+            hasReport = true
+        } catch {
+            faceStatus = "Failed: \(error.localizedDescription)"
+        }
     }
 }
