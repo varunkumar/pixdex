@@ -86,6 +86,19 @@ A moving collage of the photos of one album.
 - The slideshow uses small preview pictures, so a large photo looks a little soft. Your computer can be off.
 - With reduced motion, the show does not play. Use "Previous" and "Next".
 
+## Album carousel
+
+All photos of one album, one after another, in date order. It works in every browser. There is no video.
+
+- Each photo stays for 5 seconds after its original shows. The preview picture shows first.
+- Play or pause, or select "Previous photo" and "Next photo". Swipe, or press left or right, to step.
+- Space plays or pauses. Escape leaves full screen, then closes the carousel.
+- The carousel stops at the last photo. Select play to start again.
+- If an original does not load (for example the originals computer is off), the preview picture stays.
+- Select the full screen icon for a larger photo. Move or tap to show the controls.
+- "Back" returns to the same photo. The screen stays awake while the carousel plays.
+- With reduced motion, the carousel starts paused and has no cross-fade.
+
 ## Shared videos and pictures
 
 > [!NOTE]

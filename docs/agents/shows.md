@@ -23,6 +23,20 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the 
 The Galaxy and the slideshow use the player, `music/` (`Span`, `renderSpans`, the `spans` option), `capture.ts`,
 `cards.ts`, `video.ts`, `useShowExport`, `LeaveDialog` and `TileCard` (not the Galaxy bar).
 
+## Album carousel
+
+`src/components/carousel/` shows all photos of an album at `/albums/:name/carousel`. It uses `useFullView`,
+`Control`, `keepAwake`, `ShowDialog.tsx` (with the slideshow) and the `.pdx-mosaic*` classes. It has no player,
+music, video or WebGPU. The list is [`/albums/carousel`](albums.md).
+
+- `useOriginals` loads the originals of the current and next photo only, after the photo stays 250 ms. It cancels the
+  others. Do not preload more: each one is a request through the originals server.
+- The 5 s of a photo start when its original is decoded or has failed. An original with no answer fails after 30 s.
+- The thumbnail is always below the original, so a photo is never blank.
+- The page asks for the next page of the list 20 photos before the end. Back state is `carousel:index` and
+  `carousel:paused`.
+- Cost: one original for each photo seen (a browser cache of 1 hour applies). No list request for each photo.
+
 ## Rules
 
 - Check all three show pages after a change to a shared part.

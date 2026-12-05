@@ -1,15 +1,13 @@
-import { Button, Group, Loader, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { MdClose } from 'react-icons/md';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { useCloseShow } from '../../hooks/useCloseShow';
 import { useMe } from '../../hooks/useMe';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { hasWebGpu } from '../../mosaic/support';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { MIN_SLIDESHOW_PHOTOS } from '../../slideshow/timeline';
-import { keepOpen } from '../mosaic/keepOpen';
-import { Control } from '../mosaic/MosaicControls';
+import ShowDialog, { ShowLoading, ShowNotice } from '../ShowDialog';
 import SlideshowShow from './SlideshowShow';
 
 type Failure = 'pictures' | 'device';
@@ -19,21 +17,12 @@ const FAILURES: Record<Failure, string> = {
 };
 const status = (error: unknown) => (error as { status?: number } | null)?.status;
 
-/** A message in the middle of the dark page. */
-const Notice = ({ children, onRetry }: { children: ReactNode; onRetry?: () => void }) => (
-  <Stack className="pdx-mosaic-notice" align="center" justify="center">
-    <Text role="alert">{children}</Text>
-    {onRetry && <Button onClick={onRetry}>Retry</Button>}
-  </Stack>
-);
-
 /** The full-screen slideshow of one album. */
 export default function SlideshowPage() {
   const { name = '' } = useParams();
   const title = `Slideshow of ${name}`;
   usePageTitle(title);
-  const navigate = useNavigate();
-  const location = useLocation();
+  const close = useCloseShow(name);
   const me = useMe();
   const [supported] = useState(hasWebGpu);
   const [attempt, setAttempt] = useState(0);
@@ -47,19 +36,6 @@ export default function SlideshowPage() {
     retry: false,
   });
 
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
-    element.focus();
-    return () => element.close();
-  }, []);
-
-  const close = () => {
-    // Back keeps the state of the album page, if the viewer came from there.
-    if ((location.state as { fromApp?: boolean } | null)?.fromApp) navigate(-1);
-    else navigate(`/albums/${encodeURIComponent(name)}`, { replace: true });
-  };
   const fail = useCallback((what: Failure) => setFailure(what), []);
 
   const photos = pool.data?.photos;
@@ -84,44 +60,21 @@ export default function SlideshowPage() {
             }
           : null;
 
-  const closeOnly = (
-    <Group className="pdx-mosaic-toolbar">
-      <Control label="Close slideshow" onClick={close}>
-        <MdClose size={26} />
-      </Control>
-    </Group>
-  );
+  const closing = { label: 'Close slideshow', onClick: close };
 
   return (
-    <dialog
-      ref={dialog}
-      className="pdx-mosaic"
-      aria-label="Slideshow"
-      tabIndex={-1}
-      onClose={keepOpen}
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-    >
-      <VisuallyHidden>
-        <h1>{title}</h1>
-      </VisuallyHidden>
+    <ShowDialog label="Slideshow" title={title} onClose={close}>
       {problem ? (
-        <>
-          <Notice onRetry={problem.onRetry}>{problem.text}</Notice>
-          {closeOnly}
-        </>
+        <ShowNotice
+          text={problem.text}
+          actions={problem.onRetry ? [{ label: 'Retry', onClick: problem.onRetry }] : []}
+          close={closing}
+        />
       ) : photos && !me.loading ? (
         <SlideshowShow key={`${attempt}:${name}`} album={name} pool={photos} viewer={me.email} onClose={close} onError={fail} />
       ) : (
-        <>
-          <Stack className="pdx-mosaic-notice" align="center" justify="center">
-            <Loader color="gray" aria-label="Loading the slideshow" />
-          </Stack>
-          {closeOnly}
-        </>
+        <ShowLoading label="Loading the slideshow" close={closing} />
       )}
-    </dialog>
+    </ShowDialog>
   );
 }
