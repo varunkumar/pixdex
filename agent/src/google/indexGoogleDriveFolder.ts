@@ -88,10 +88,12 @@ export async function indexGoogleDriveFolder(
   deps: IndexGoogleDriveFolderDeps
 ): Promise<IndexGoogleDriveFolderResult> {
   const { cloudflareClient, ollamaClient, config, faceSidecar, species, knownGallery, gazetteer, onProgress, tempDir = defaultStagingDir(), retry } = deps;
-  // Disk use is bounded: one photo is staged at a time and removed right after it is processed
-  // (success, skip or failure), a photo bigger than the limit is refused before it is downloaded,
-  // and leftovers from a killed earlier run are swept now.
+  // Disk use is bounded: at most INDEX_PARALLEL photos in progress plus one download ahead are staged,
+  // each is removed right after it is processed (success, skip or failure), a photo bigger than the
+  // limit is refused before it is downloaded, and leftovers from a killed earlier run are swept now.
   const maxBytes = stagingLimitBytes(config.DRIVE_STAGING_MAX_MB);
+  const parallel = config.INDEX_PARALLEL ?? 1;
+  if (parallel > 1) reportProgress(onProgress, `Indexing ${parallel} photos at a time`);
   const swept = await sweepStaleStaging(tempDir);
   if (swept.removed > 0) {
     reportProgress(onProgress, `Removed ${swept.removed} stale download(s) (${Math.round(swept.bytes / 1048576)} MB) from ${tempDir}`);
@@ -203,117 +205,134 @@ export async function indexGoogleDriveFolder(
     }
   };
 
-  for (;;) {
-    absorbAll(scanner.drain());
-    if (pending.length === 0) {
-      const result = await scanner.next();
-      if (!result) break;
-      absorbAll([result]);
-      continue;
-    }
+  /** Indexes one photo from its staged download. It never rejects: a failure is counted and reported. */
+  const indexOne = async (image: DriveImageRef, fetching: Promise<StagedPhoto> | undefined): Promise<void> => {
+    let tempPath: string | undefined;
+    const photoStart = now();
+    const where = `${image.folderPath.join(' / ')} | ${formatMB(image.size)}`;
+    try {
+      if (image.sha256 && alreadyIndexed.has(image.sha256)) {
+        skipped++;
+        reportProgress(onProgress, `Skipping already-indexed: ${image.name} | ${where}`);
+        onFile({ file: image.name, outcome: 'skipped' });
+        return;
+      }
 
-    const batch = pending.splice(0, CHECK_HASHES_BATCH);
-    const fresh = [...new Set(batch.flatMap((i) => (i.sha256 && !checked.has(i.sha256) ? [i.sha256] : [])))];
-    if (fresh.length > 0) {
-      for (const hash of await cloudflareClient.checkHashes(fresh)) alreadyIndexed.add(hash);
-      fresh.forEach((hash) => checked.add(hash));
-    }
+      if (image.size !== undefined && image.size > maxBytes) {
+        throw new Error(`file is ${Math.round(image.size / 1048576)} MB, over the ${Math.round(maxBytes / 1048576)} MB staging limit (DRIVE_STAGING_MAX_MB)`);
+      }
+      const staged = await fetching!;
+      tempPath = staged.tempPath;
+      const { contentHash, downloadMs } = staged;
+      const processStart = now();
 
-    // The next photo is downloaded and hashed while the current one is indexed (the model work is slow,
-    // the download is not), so at most two files are staged at once: the current and the next.
-    const startFetch = (image: DriveImageRef | undefined): Promise<StagedPhoto> | undefined => {
-      if (!image) return undefined;
-      if (image.sha256 && alreadyIndexed.has(image.sha256)) return undefined; // skipped without a download
-      if (image.size !== undefined && image.size > maxBytes) return undefined; // refused below, before any download
-      const fetching = stagePhoto(image);
-      fetching.catch(() => {}); // the failure is reported where the photo is consumed
-      return fetching;
-    };
-    let fetching = startFetch(batch[0]);
+      if (seenThisRun.has(contentHash)) {
+        skipped++;
+        reportProgress(onProgress, `Skipping duplicate content in this run: ${image.name} | ${where}`);
+        onFile({ file: image.name, outcome: 'skipped' });
+        return;
+      }
+      // Claim the content before any await: another photo in progress can hold the same bytes.
+      seenThisRun.add(contentHash);
+      // Without an advertised checksum the hash is only known after the download.
+      const knownHashes = image.sha256 ? alreadyIndexed : await cloudflareClient.checkHashes([contentHash]);
+      if (knownHashes.has(contentHash)) {
+        skipped++;
+        reportProgress(onProgress, `Skipping already-indexed: ${image.name} | ${where}`);
+        onFile({ file: image.name, outcome: 'skipped' });
+        return;
+      }
 
-    for (const [position, image] of batch.entries()) {
-      // Keep absorbing folders as they finish while photos are being indexed (cheap, no waiting).
-      absorbAll(scanner.drain());
-      const current = fetching;
-      fetching = startFetch(batch[position + 1]);
-      let tempPath: string | undefined;
-
-      const photoStart = now();
-      const where = `${image.folderPath.join(' / ')} | ${formatMB(image.size)}`;
+      const stages = await processFile(
+        {
+          localPath: staged.tempPath,
+          contentHash,
+          source: 'google_drive',
+          driveFileId: image.id,
+          filename: image.name,
+          album: albumFromDrivePath(image.folderPath),
+        },
+        { cloudflareClient, ollamaClient, config, faceSidecar, species, knownGallery, gazetteer }
+      );
+      indexed++;
+      const finishedAt = now();
+      indexedAt.push(finishedAt);
+      reportProgress(
+        onProgress,
+        `Indexed: ${image.name} | album ${albumFromDrivePath(image.folderPath)} | ${where} | download ${formatDuration(downloadMs)}, index ${formatDuration(finishedAt - processStart)}, total ${formatDuration(finishedAt - photoStart)} | ${formatStages(stages)} | #${indexed}`
+      );
+      onFile({ file: image.name, outcome: 'indexed' });
+    } catch (error) {
+      failed++;
+      const message = error instanceof Error ? error.message : String(error);
+      reportProgress(onProgress, `Failed: ${image.name} | ${where} (${message}) after ${formatDuration(now() - photoStart)}`);
+      onFile({ file: image.name, outcome: 'failed', reason: message });
+    } finally {
+      // Best-effort cleanup: a locked file, AV scanner, or read-only temp
+      // dir can make `rm` reject even with `force: true` (which only
+      // suppresses ENOENT). A cleanup failure must never abort the rest of
+      // the folder, so it is swallowed here rather than propagated.
+      if (now() - lastSummary >= SUMMARY_LOG_INTERVAL_MS) summary('Progress');
       try {
-        if (image.sha256 && alreadyIndexed.has(image.sha256)) {
-          skipped++;
-          reportProgress(onProgress, `Skipping already-indexed: ${image.name} | ${where}`);
-          onFile({ file: image.name, outcome: 'skipped' });
-          continue;
-        }
-
-        if (image.size !== undefined && image.size > maxBytes) {
-          throw new Error(`file is ${Math.round(image.size / 1048576)} MB, over the ${Math.round(maxBytes / 1048576)} MB staging limit (DRIVE_STAGING_MAX_MB)`);
-        }
-        const staged = await current!;
-        tempPath = staged.tempPath;
-        const { contentHash, downloadMs } = staged;
-        const processStart = now();
-
-        if (seenThisRun.has(contentHash)) {
-          skipped++;
-          reportProgress(onProgress, `Skipping duplicate content in this run: ${image.name} | ${where}`);
-          onFile({ file: image.name, outcome: 'skipped' });
-          continue;
-        }
-        // Without an advertised checksum the hash is only known after the download.
-        const knownHashes = image.sha256 ? alreadyIndexed : await cloudflareClient.checkHashes([contentHash]);
-        if (knownHashes.has(contentHash)) {
-          skipped++;
-          reportProgress(onProgress, `Skipping already-indexed: ${image.name} | ${where}`);
-          onFile({ file: image.name, outcome: 'skipped' });
-          continue;
-        }
-        seenThisRun.add(contentHash);
-
-        const stages = await processFile(
-          {
-            localPath: staged.tempPath,
-            contentHash,
-            source: 'google_drive',
-            driveFileId: image.id,
-            filename: image.name,
-            album: albumFromDrivePath(image.folderPath),
-          },
-          { cloudflareClient, ollamaClient, config, faceSidecar, species, knownGallery, gazetteer }
-        );
-        indexed++;
-        const finishedAt = now();
-        indexedAt.push(finishedAt);
+        if (tempPath) await rm(tempPath, { force: true });
+      } catch (cleanupError) {
         reportProgress(
           onProgress,
-          `Indexed: ${image.name} | album ${albumFromDrivePath(image.folderPath)} | ${where} | download ${formatDuration(downloadMs)}, index ${formatDuration(finishedAt - processStart)}, total ${formatDuration(finishedAt - photoStart)} | ${formatStages(stages)} | #${indexed}`
+          `Cleanup failed for ${image.name} (${
+            cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
+          })`
         );
-        onFile({ file: image.name, outcome: 'indexed' });
-      } catch (error) {
-        failed++;
-        const message = error instanceof Error ? error.message : String(error);
-        reportProgress(onProgress, `Failed: ${image.name} | ${where} (${message}) after ${formatDuration(now() - photoStart)}`);
-        onFile({ file: image.name, outcome: 'failed', reason: message });
-      } finally {
-        // Best-effort cleanup: a locked file, AV scanner, or read-only temp
-        // dir can make `rm` reject even with `force: true` (which only
-        // suppresses ENOENT). A cleanup failure must never abort the rest of
-        // the folder, so it is swallowed here rather than propagated.
-        if (now() - lastSummary >= SUMMARY_LOG_INTERVAL_MS) summary('Progress');
-        try {
-          if (tempPath) await rm(tempPath, { force: true });
-        } catch (cleanupError) {
-          reportProgress(
-            onProgress,
-            `Cleanup failed for ${image.name} (${
-              cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
-            })`
-          );
-        }
       }
     }
+  };
+
+  /** Photos in progress, at most `parallel`. One set for the whole run, so a batch boundary does not wait. */
+  const running = new Set<Promise<void>>();
+
+  try {
+    for (;;) {
+      absorbAll(scanner.drain());
+      if (pending.length === 0) {
+        const result = await scanner.next();
+        if (!result) break;
+        absorbAll([result]);
+        continue;
+      }
+
+      const batch = pending.splice(0, CHECK_HASHES_BATCH);
+      const fresh = [...new Set(batch.flatMap((i) => (i.sha256 && !checked.has(i.sha256) ? [i.sha256] : [])))];
+      if (fresh.length > 0) {
+        for (const hash of await cloudflareClient.checkHashes(fresh)) alreadyIndexed.add(hash);
+        fresh.forEach((hash) => checked.add(hash));
+      }
+
+      // The next `parallel` photos are downloaded and hashed while others are indexed (the model work is slow,
+      // the download is not), so at most `2 * parallel` files are staged at once.
+      const startFetch = (image: DriveImageRef | undefined): Promise<StagedPhoto> | undefined => {
+        if (!image) return undefined;
+        if (image.sha256 && alreadyIndexed.has(image.sha256)) return undefined; // skipped without a download
+        if (image.size !== undefined && image.size > maxBytes) return undefined; // refused below, before any download
+        const fetching = stagePhoto(image);
+        fetching.catch(() => {}); // the failure is reported where the photo is consumed
+        return fetching;
+      };
+      /** Downloads for the next `parallel` photos, in batch order. */
+      const ahead = batch.slice(0, parallel).map(startFetch);
+
+      for (const [position, image] of batch.entries()) {
+        // Keep absorbing folders as they finish while photos are being indexed (cheap, no waiting).
+        absorbAll(scanner.drain());
+        // Wait for a free slot before one more download starts.
+        while (running.size >= parallel) await Promise.race(running);
+        const current = ahead.shift();
+        ahead.push(startFetch(batch[position + parallel]));
+        const task: Promise<void> = indexOne(image, current).finally(() => running.delete(task));
+        running.add(task);
+      }
+    }
+  } finally {
+    // Photos in progress finish and remove their staged files, also when the loop throws.
+    await Promise.all(running);
   }
 
   summary('Summary');
