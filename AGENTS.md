@@ -29,10 +29,14 @@ touches two areas, read both.
 
 | File | Read it before you change |
 |---|---|
-| [frontend](docs/agents/frontend.md) | UI layout, photo grids, Back navigation, search box, people filter |
+| [frontend](docs/agents/frontend.md) | UI layout, photo grids, Back navigation, URL state |
+| [search](docs/agents/search.md) | Search box, people filter, timeline, dates, AI Search |
+| [database](docs/agents/database.md) | Derived tables, triggers, owner review, D1 read rules |
 | [albums](docs/agents/albums.md) | Album cover banner, framing, People and Species tabs, `/albums/contents`, `species=` |
 | [access](docs/agents/access.md) | Access model, sharing, roles, write authorization, invites, `functions/` |
-| [people](docs/agents/people.md) | People, faces, names, ignore, matching, auto-match review, face queries and indexes |
+| [people](docs/agents/people.md) | People, faces, names, ignore, covers, face queries and indexes |
+| [matching](docs/agents/matching.md) | Face matching and auto-match review |
+| [shows](docs/agents/shows.md) | Shared show player, music, video export, full screen |
 | [galaxy](docs/agents/galaxy.md) | People Galaxy, `/people/galaxy`, `/people/together`, their cache, limits and renderer |
 | [slideshow](docs/agents/slideshow.md) | Album slideshow, `/albums/slideshow`, its looks, video and renderer |
 | [mosaic](docs/agents/mosaic.md) | Face mosaic show, `/people/mosaic`, its saved lists, rate limit and WebGPU renderer |
@@ -45,7 +49,8 @@ touches two areas, read both.
 
 Root, `worker/`, and `agent/` are separate npm packages.
 
-- Frontend: `npm run dev` (`PIXDEX_MOCK=1 npm run dev` serves dummy data from `dev/mockApi.ts`: dev only, needs no `.env` or secrets, never in the build), `npm test`, `npm run lint`, `npm run build`
+- Frontend: `npm run dev` (`PIXDEX_MOCK=1 npm run dev` serves dummy data from `dev/mockApi.ts`: dev only, needs no
+  `.env` or secrets, never in the build), `npm test`, `npm run lint`, `npm run build`
 - Worker: `cd worker && npm test && npm run typecheck`
 - Agent: `cd agent && npm test && npm run typecheck`
 - Face sidecar (Python, optional): `pip install -r agent/sidecar/requirements.txt`, then
@@ -65,7 +70,7 @@ Pushing to `main` deploys both the frontend (Pages) and the Worker via
 Cloudflare's GitHub integration. There is no CI test gate, so verify locally first.
 The Worker build deploy command is `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy`,
 so pending D1 migrations are applied automatically on merge, before the new code goes live.
-Keep them additive; for a destructive one, take a Time Travel bookmark first. Details in `docs/development.md`.
+Keep them additive; for a destructive one, take a Time Travel bookmark first. Details in `docs/deployment.md`.
 
 ## Rules
 
@@ -90,7 +95,7 @@ Keep them additive; for a destructive one, take a Time Travel bookmark first. De
   `worker/scripts/backfill-owner.mjs` write the first two; only `PUT /albums/framing` writes `cover_framing`.
 - After every feature or change, update the applicable files in the same commit: the guide in `docs/`, the notes
   in `docs/agents/`, and `README.md` only if its overview or quick setup changes. Change this file only for a new
-  area, command or core rule. Write all docs in ASD-STE100.
+  area, command or core rule. Follow [`docs/style.md`](docs/style.md): one home for each fact, and size limits.
 - Do not commit `.env`, `credentials/`, or `agent/.index-state/`.
 
 ### Invariants
@@ -99,7 +104,8 @@ Do not break these. The feature notes give the reasons and the full rules.
 
 Access and privacy:
 - Scope every read to the viewer. An album that the viewer cannot see gives 404. A write by a viewer gives 403.
-- Each non-ingest write checks authorization in its handler and uses `guardedWrite`. `POST /enroll` is the only exception.
+- Each non-ingest write checks authorization in its handler and uses `guardedWrite`. `POST /enroll` is the only
+  exception.
 - Store emails in lowercase and compare them exactly. There is no default owner and no special user.
 - The Cloudflare Access group `pixdex-approved` is the only login gate. Album sharing does not give login access.
 - Keep `CF_API_TOKEN` in Worker secrets only.
@@ -124,12 +130,10 @@ Frontend:
 ## Writing style
 
 - Use [ASD-STE100 Simplified Technical English](https://en.wikipedia.org/wiki/Simplified_Technical_English) for all text:
-  replies, docs, comments, commit messages and pull request descriptions. Do not change code, identifiers or quoted text.
-- Use active voice and simple tenses. Put one idea in each sentence, and one instruction in each step.
-- Use at most 20 words in an instruction sentence and 25 words in a descriptive sentence. Use one term for one thing.
+  replies, docs, comments, commit messages and pull request descriptions. Do not change code, identifiers or quoted
+  text.
 - Do not use em dashes.
-- Keep the README short: overview, features, quick setup and links. Put details in the guides in `docs/`, and link to them.
-- Do not put implementation details in the opening description of the README.
+- [`docs/style.md`](docs/style.md) has the sentence rules, the limits and the home of each fact.
 
 ## Performance review is mandatory (CPU and DB)
 
@@ -160,12 +164,15 @@ The pre-commit hook enforces the limit. Do not raise it, and do not join lines t
 
 ## Docs
 
+- [Documentation style](docs/style.md): read before you write a document
 - [Architecture](docs/architecture.md): components, data flow, config and secrets
-- [Development guide](docs/development.md): commands, hooks, deploys, conventions
-- [Manual data updates](docs/manual-updates.md): safe one-off fixes to production D1 (for example album dates); read it before changing live data by hand
+- [Development guide](docs/development.md): commands, hooks, conventions
+- [Deployment](docs/deployment.md): deploys, migrations, secrets, first rollout
+- [Manual data updates](docs/manual-updates.md): safe one-off fixes to production D1 (for example album dates); read it
+  before changing live data by hand
 - [README](README.md): short overview and quick setup; details go in the guides below, not in the README
-- Guides: [browse and review](docs/browsing.md), [search](docs/search.md), [indexing](docs/indexing.md),
-  [people](docs/people.md), [sharing, access and originals](docs/sharing.md)
+- Guides: [browse and review](docs/browsing.md), [shows](docs/shows.md), [search](docs/search.md),
+  [indexing](docs/indexing.md), [people](docs/people.md), [sharing, access and originals](docs/sharing.md)
 - Agent notes: `docs/agents/` (see "Feature notes")
 - [Original design spec](docs/superpowers/specs/2026-09-18-pixdex-local-cloud-redesign-design.md)
 
@@ -176,9 +183,17 @@ This project has a knowledge graph at graphify-out/ with god nodes, community st
 When the user types `/graphify`, use the installed graphify skill or instructions before doing anything else.
 
 Rules:
-- When graphify-out/graph.json exists, run `graphify query "<question>"` before your first grep, search or source-file read for a codebase question, and put this rule in every subagent prompt that explores code. Read raw files only for lines the graph or an earlier read already located. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
-- Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
+- When graphify-out/graph.json exists, run `graphify query "<question>"` before your first grep, search or source-file
+  read for a codebase question, and put this rule in every subagent prompt that explores code. Read raw files only for
+  lines the graph or an earlier read already located. Use `graphify path "<A>" "<B>"` for relationships and `graphify
+  explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md
+  or raw grep output.
+- Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip
+  graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to
+  use it.
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
-- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough
+  context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
-- A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
+- A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is
+  expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.

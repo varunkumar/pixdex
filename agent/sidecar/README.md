@@ -1,45 +1,39 @@
-# Face sidecar
+# Sidecars
 
-Local HTTP service that detects faces and computes embeddings with InsightFace
-(`buffalo_l`). The Node agent calls it during indexing. It uses only the Python
-standard library `http.server` (no web framework).
+Two local Python services help the Node agent. Both listen on `127.0.0.1` only and use the standard library
+`http.server`. Use Python 3.11 or 3.12 with pip, and no virtualenv. The packages go into that Python.
 
-## Setup
+## Face sidecar
 
-Needs Python 3.11 or 3.12 with pip (the pinned `insightface` builds a small C extension, so
-the Xcode command line tools must be installed). No virtualenv: from the repo root,
+Detects faces and computes embeddings with InsightFace (`buffalo_l`).
+
+> [!IMPORTANT]
+> The InsightFace weights are for non-commercial research use only. Use this sidecar for personal use only.
+
+### Set up and run
+
+Run from the repository root. On macOS, install the Xcode command line tools first.
 
 ```sh
 pip install -r agent/sidecar/requirements.txt
-```
-
-This installs into that Python, so use one you are happy to add `numpy`, `onnxruntime`,
-`opencv-python-headless` and `insightface` to.
-
-The first run downloads the `buffalo_l` weights to `~/.insightface/models/`.
-
-## Run
-
-```sh
 python3 agent/sidecar/server.py
 ```
 
-Listens on `127.0.0.1` only (never exposed on the network). Port comes from
-`PIXDEX_SIDECAR_PORT` (default `8799`). CoreML is used when available, with a
-CPU fallback.
+- The first run downloads the weights to `~/.insightface/models/`.
+- Set `FACE_SIDECAR_URL=http://127.0.0.1:8799` in `agent/.env`. `PIXDEX_SIDECAR_PORT` changes the port.
+- It uses CoreML if available, else the CPU.
 
-## Endpoints
+### Endpoints
 
-- `GET /health` returns `{"ok": true, "model": "buffalo_l"}`.
-- `POST /faces` with a JPEG as the raw body returns
-  `{"model", "width", "height", "faces": [{"bbox": [x1, y1, x2, y2], "detScore", "embedding"}]}`.
-  `bbox` is in pixels of the image received; `width`/`height` are that image's
-  size. `embedding` is base64 of 512 little-endian float32 values,
-  L2-normalised (2732 characters). An undecodable body returns 400.
+| Endpoint | Result |
+|---|---|
+| `GET /health` | `{"ok": true, "model": "buffalo_l"}` |
+| `POST /faces`, JPEG as raw body | `{"model", "width", "height", "faces": [{"bbox": [x1, y1, x2, y2], "detScore", "embedding"}]}` |
 
-EXIF orientation is not applied: send an already rotated image. Downscaling
-large originals (for example to 1280px on the long side) before posting is
-faster.
+- `bbox`, `width` and `height` are in pixels of the image that you send.
+- `embedding` is base64 of 512 little-endian float32 values, L2-normalised (2732 characters).
+- A body that it cannot decode gives 400.
+- It does not apply EXIF orientation. Send a rotated image. A smaller image (long side 1280 px) is faster.
 
 Quick check:
 
@@ -49,64 +43,51 @@ curl -s --data-binary @photo.jpg localhost:8799/faces \
   | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d['faces']), len(d['faces'][0]['embedding']))"
 ```
 
-## Licence
+## Species sidecar
 
-The InsightFace pretrained weights are licensed for non-commercial research
-use only. This sidecar is for personal use only.
+`species_server.py` identifies species with
+[BioCLIP 2.5 Huge](https://huggingface.co/imageomics/bioclip-2.5-vith14) on the whole photo, and an OWLv2 detector on
+each bird. It is a separate service, so its packages do not conflict with the face sidecar.
 
-# Species sidecar
+BioCLIP 2.5 has the MIT licence. OWLv2 has its own. Check both before a use that is not personal.
 
-A second local HTTP service, `species_server.py`, identifies the species in a photo with
-[BioCLIP 2.5 Huge](https://huggingface.co/imageomics/bioclip-2.5-vith14) (whole frame) and an OWLv2 bird
-detector (each bird, so a second bird or a myna on a deer is found). The Node agent calls it during indexing and
-from `backfill-species`. Like the face sidecar it uses only the standard library `http.server`, listens on
-`127.0.0.1` only and runs one inference at a time. It is separate so its heavy dependencies (torch) never
-clash with the face sidecar's.
-
-It is built to share the machine with Ollama and the face sidecar: the model runs in fp16 (about 2 GB of weights,
-about 3 GB resident in total; the official weights are 3.9 GB fp32 and there is no official quantised build).
-
-## Setup
-
-Python 3.11 or 3.12, no virtualenv (this installs into that Python and may upgrade its `torch`):
+### Set up and run
 
 ```sh
-pip install -r agent/sidecar/requirements-species.txt
-cd agent && npm run dev -- build-species-regions   # species lists per region, from GBIF (only region names are sent)
+pip install -r agent/sidecar/requirements-species.txt   # can upgrade torch
+cd agent && npm run dev -- build-species-regions        # species lists from GBIF
+cd .. && python3 agent/sidecar/species_server.py
 ```
 
-The first run downloads the BioCLIP 2.5 weights (3.9 GB) and the OWLv2 weights to the Hugging Face cache (later runs
-work offline), then builds each region's species text embeddings once (a few minutes: the model's text encoder
-runs over the region's species and every reptile) and caches them next to the region list as
-`<region>.bioclip-2.5.v2.npz`. The build also asks GBIF for older names of species the model's taxonomy lists
-under a former name (for example `Ardea ibis`, found as `Bubulcus ibis`); only species names are sent. If GBIF
-is unreachable the embeddings are used for that run but not cached. Embeddings for every `*.json` region are
-built or loaded before the server starts listening, so the first photo is not a multi-minute request.
+Then set `SPECIES_SIDECAR_URL=http://127.0.0.1:8800` in `agent/.env`.
 
-An expired Hugging Face login on the machine makes the hub answer 401 for public repos; the sidecar goes
-anonymous (`HF_HUB_DISABLE_IMPLICIT_TOKEN`). Regions are defined in `agent/species/regions.json` (`IN` and
-`IN-KA` to start; each photo's region comes from its EXIF position or its album name, else the default). Without a
-list for a photo's region the sidecar answers 400 and tells you to build it.
+- The first run downloads the BioCLIP weights (3.9 GB) and the OWLv2 weights. Later runs work offline.
+- It builds the text embeddings of each region once (a few minutes) and caches them as
+  `<region>.bioclip-2.5.v2.npz`. It does this before it listens.
+- Only region names and species names go to GBIF. If GBIF is not reachable, the embeddings are not cached.
+- With an expired Hugging Face login, the hub answers 401 for public models. The sidecar connects with no login.
+- The model uses about 3 GB of memory. One photo takes about 3 seconds on the owner's Mac.
 
-## Run
+| Setting | Default |
+|---|---|
+| `PIXDEX_SPECIES_SIDECAR_PORT` | `8800` |
+| `SPECIES_REGIONS_DIR` | `agent/.index-state/species-regions` |
 
-```sh
-python3 agent/sidecar/species_server.py
+Regions are in `agent/species/regions.json` (`IN` and `IN-KA`). The region of a photo comes from its GPS position or
+album name, else the default. With no list for a region, the sidecar answers 400.
+
+### Endpoints
+
+| Endpoint | Result |
+|---|---|
+| `GET /health` | `{"ok": true, "model": "bioclip-2.5"}` |
+| `POST /species?region=<name>`, JPEG body (rotated, about 1600 px) | Raw candidates, see below |
+
+```
+{"model", "whole": [[common, scientific, class, score] x3],
+ "boxes": [{"box": [x0, y0, x1, y1], "det", "kind": "bird", "preds": [...]}]}
 ```
 
-Port from `PIXDEX_SPECIES_SIDECAR_PORT` (default `8800`); lists from `SPECIES_REGIONS_DIR` (default
-`agent/.index-state/species-regions`). Then set `SPECIES_SIDECAR_URL=http://127.0.0.1:8800` in `agent/.env`.
-About 3 seconds per photo on this Mac.
-
-## Endpoints
-
-- `GET /health` returns `{"ok": true, "model": "bioclip-2.5"}`. The model name is stored on each photo, so
-  photos scanned with another model are scanned again by `backfill-species`.
-- `POST /species?region=<name>` with a JPEG body (already EXIF-rotated, about 1600 px) returns
-  `{"model", "whole": [[common, scientific, class, score] x3], "boxes": [{"box": [x0, y0, x1, y1], "det", "kind": "bird", "preds": [...]}]}`.
-  Raw candidates only: the agent's `decideSpecies` (`agent/src/species/decide.ts`) chooses what to keep. Its 0.5
-  thresholds were tuned on BioCLIP 2 scores, not re-tuned for 2.5.
-
-## Licence
-
-BioCLIP 2.5 is MIT; OWLv2 has its own licence. Check both before any use beyond personal.
+- `decideSpecies` (`agent/src/species/decide.ts`) selects what to keep. Its thresholds (0.5) were tuned on BioCLIP 2,
+  not on 2.5.
+- The model name is stored on each photo. `backfill-species` scans photos with another model again.

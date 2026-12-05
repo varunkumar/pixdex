@@ -1,75 +1,136 @@
 # Agent: indexing, Google Drive and originals
 
-Agent notes. Read this file before you change this area. Update it with each change.
-The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the repository root.
+Read this file before you change the indexer, Drive, thumbnails, logs or the originals server. The user guide is
+[indexing](../indexing.md). [Species](species.md) and [known personalities](known.md) have their own notes.
+The core rules are in [`AGENTS.md`](../../AGENTS.md).
 
-- `agent/` - local Node/TS indexing CLI, originals server, and the `move-album` script. The originals server serves
-  local files and Google Drive files (`openDriveFileStream` in `google/driveFiles.ts`, agent's stored OAuth token, lazily built, piped
-  with no staging; Drive's `Content-Type` and `Content-Length` are passed on, read from the client's `Headers` object with `get()`, and the album hero accepts only `image/*`; a missing/invalid token or Drive failure is a 404; no Range support yet); the frontend uses `/api/originals/:id`
-  for both sources (`src/services/originals.ts`) and the photo page shows "Open in Google Drive" via `getDriveUrl` (owner only).
-  Agent-only: no Worker CPU or D1 change, one Drive API call per original view
-- Drive listing (`google/driveScan.ts`, `DriveScanner`): folders are listed 6 at a time (`concurrency`), 1000 entries per `files.list` page
-  (the API maximum; the default is 100), and each folder's photos are handed to `indexGoogleDriveFolder` as soon as that folder is
-  listed, so indexing starts after the first list call and listing overlaps with the slow Ollama work (nothing needs the whole tree:
-  the Processed rule needs one folder's full listing, `check-hashes` needs a batch, in-run dedup needs a growing set). A subfolder that
-  cannot be listed (after retries) is reported (`Failed listing ...`, counted in `failed`) and the walk continues; a failing root
-  throws. Progress lines: `Listing: N folders, M photos found so far` (every 5 s) and `Listing finished: ...`. `check-hashes` is sent
-  per batch of up to 500 not-yet-checked checksums made of every photo that arrived since the previous batch (the first batch is one
-  folder, later ones are large because indexing is slower than listing): the same rows read in total, at most about `photos / 500`
-  plus a handful of extra Worker requests compared with one global call.
-- Photo date (`extractExifData`, `exif.ts`): `DateTimeOriginal`, else `CreateDate`, read as text (`reviveValues: false`)
-  and sent as `YYYY-MM-DDTHH:MM:SS`. Never turn it into a `Date` in local time or add a zone. `0000:00:00` and dates that
-  do not exist send no date.
-- `index-drive` log lines (for measuring throughput): every line starts with an ISO-8601 UTC timestamp (added in `driveCli.ts`). An `Indexed:` line
-  carries the album, folder path, file size, download / index / total time, per-stage seconds (`StageTimings` from `processFile`: exif, analyze, rate, caption, hashtags, thumbnail, species, ingest, faces; stages that did not run are left out) and the running `#N`; `Skipping` and `Failed` lines carry the folder path
-  and size. A `Progress:` line every 5 minutes and a final `Summary:` line give indexed / skipped / failed counts, photos per minute overall and over
-  the last 20 indexed, queued vs found photos, folders listed, elapsed time and an upper-bound ETA for the queued photos (some will be skipped, and
-  the listing may still be running). Agent-only: no Worker CPU or D1 change.
-- Drive selection rules (`scanDriveFolder` in `google/driveScan.ts`, per folder, after all its listing pages): a folder with a `Processed`
-  subfolder (case-insensitive) contributes only that subfolder (its own photos and other subfolders are ignored), otherwise its own photos
-  plus every subfolder, recursively; camera RAW (`isRawFile`: extension list or `image/x-<vendor>` mime) is always ignored. The
-  `index-drive` folder search shows each result's parent name (one `get` per distinct parent, at most 50, failures only lose the hint).
-- `index-drive --dry-run` (`google/dryRunDriveFolder.ts`): directory-tree report with per-folder counts and what was ignored, no download, no Ollama, no sidecar, no writes; one
-  read-only `check-hashes` per 500 advertised checksums (a failure only warns). Worker CPU and D1: no change beyond those reads.
-- Google Drive indexing (`agent/src/google/`, `agent/src/driveCli.ts`, command `index-drive [--dry-run] [--folder <id-or-url>]...`): recursive over
-  subfolders, includes shared drives (`corpora: 'allDrives'`, `supportsAllDrives`), album from `albumFromDrivePath`
-  (the first folder under the picked one, so deep trees with generic leaf names like "001" or "FB" do not merge albums; differs from local
-  `albumFromPath`), skips folders matching `DEFAULT_EXCLUDED_FOLDERS` (`*.lrdata`, `*.aep`, `Adobe After Effects Auto-Save`, `(Footage)`,
-  `*_AME`, `allresources`, `*.collagefactoryfree`) plus any `--exclude <glob>` (never a Processed folder), skips already-indexed photos by Drive's `sha256Checksum` (equals `sha256ContentHash`) with one batched
-  `check-hashes` before any download (files without a checksum are downloaded and checked as before), skips in-run duplicate content,
-  retries 429, rate-limit 403, 5xx and network resets (`withDriveRetry`), and on `invalid_grant` deletes `agent/.google-token.json`
-  and exits 1. Local storage (`google/staging.ts`): the photos in progress plus as many prefetched ones (at most `2 * INDEX_PARALLEL`) staged in `<tmpdir>/pixdex-drive-staging`, each deleted after its photo
-  A file over `DRIVE_STAGING_MAX_MB` (optional env, default 1024) is refused before download (listing `size`) and again after
-  (actual size); `pixdex-drive-*` files older than 1 hour are swept at the start of each run (orphans of a killed run). Agent-only: no Worker route, CPU or D1 change (the Worker sees the same `POST /ingest/photo`; fewer `check-hashes`
-  calls per file, now one per 500 photos plus one per checksum-less file).
-- Parallel `index-drive` (`INDEX_PARALLEL`, 1 to 8, default 1): one `running` set for the whole run holds at most that many `indexOne` tasks.
-  One more download starts only after a slot is free. `indexOne` never rejects. It claims the content hash (`seenThisRun.add`) before any await, so keep that order.
-  A `finally` waits for the tasks in progress before an error leaves the loop. Log lines come in completion order.
-  `OllamaClient` uses `fetch` of `undici`, because `fetch` of Node stops after 5 minutes. `OLLAMA_TIMEOUT_SECONDS` (default 300) applies to every model request.
-  Each sidecar runs one inference at a time. The client limits (face 60 s, species 120 s) include the queue wait.
-  Performance: each photo makes the same Worker requests and D1 reads and writes, only closer together. No change to Worker CPU per request.
-- Indexing overlap (`processFile.ts`, `google/indexGoogleDriveFolder.ts`): the face and species sidecar calls start right after EXIF and run while the
-  vision model works (they need only the picture and the region; `detectSpecies` is the sidecar half of `identifySpecies`, `decideSpecies` runs after
-  `analyze` because its animal cue needs the model's subjects; `scanFaces` takes the started `detection` promise). Their stage seconds overlap
-  `analyze`, so the stage times on an `Indexed:` line can add up to more than the total. `index-drive` also downloads and hashes the next `INDEX_PARALLEL` photos of the
-  batch while the photos in progress are indexed (the `download` seconds are then hidden behind an earlier photo; `total` is the wall time from taking the photo
-  to finishing it). A failed prefetch is reported against its own photo. Agent-only: no Worker route, CPU or D1 change; the sidecars now share the
-  machine with Ollama while it works, so `analyze` can run a little slower.
-- Thinking levels: `analyzeImage` sends `think: true`, `ratePhoto` sends `think: 'low'`, and `generateText` sends `think: false`. Do not set the
-  rating to `false`: on 20 photos, `qwen4:35b-a3b-nvfp4` then changed a score by up to 6 points between identical runs (mean range 1.45 over 3
-  runs, 0.55 with `'low'`). Do not set temperature 0: the retry for a caption over 4 words needs a different answer. `'low'` makes the rate stage
-  about 10 s (3 s without thinking). Agent-only: no Worker route, CPU or D1 change.
-- Thumbnail orientation (`agent/src/thumbnail.ts`): new thumbnails are stored upright (`.rotate()` applies the EXIF orientation, sharp drops the tag),
-  so phone photos are no longer sideways. Thumbnails indexed before this change are still in the raw sensor frame and are left as they are. Face boxes
-  must be in the same frame as the photo's thumbnail (the UI draws them over it): `scanFaces(..., { boxFrame })` is `upright` from `processFile` and `raw`
-  (the default) from `backfill-faces`, so a post-change photo whose scan was missed at index time gets raw boxes from `backfill-faces` (wrong for a rotated
-  photo; re-index it instead). Agent-only: no Worker route, CPU or D1 change; one extra in-memory rotate per thumbnail.
-- Photo places (migration `0025_photo_place.sql`, `photos.place`: NULL until resolved, `''` when no town is near, not
-  searchable). Ingest-token routes, out of the proxy allowlist: `POST /ingest/places/pending` (`{ cursor?, limit }`,
-  at most 100, photos with GPS and `place IS NULL`, rowid paging) and `POST /ingest/places` (up to 100 by content hash).
-  `POST /ingest/photo` takes an optional `place`; absent keeps it only while the GPS position is the same.
-  `POST /ingest/exif` clears it when the position changes. Performance: one full `pending` pass reads each photo row
-  once; each stored place is one row write plus the FTS rewrite of that photo.
-  Agent: `places/gazetteer.ts` reads `agent/.index-state/geonames/cities500.txt` (or `GEONAMES_FILE`), 50 km at most.
-  `processFile` sends `place` only when the list is loaded and the photo has GPS. `backfill-places [--dry-run]`
-  (`backfillPlaces.ts`) is driven by D1 and opens no photo file.
+## Parts
+
+| Part | Contents |
+|---|---|
+| `agent/src/cli.ts` | Commands: `index-local`, `index-drive`, `index-batch`, `index-status`, `backfill-*`, `serve-originals` |
+| `agent/src/processFile.ts` | The pipeline of one photo |
+| `agent/src/batch/` | Resumable multi-folder indexing. State in `agent/.index-state/` |
+| `agent/scripts/install-launchd.sh` | Runs the batch at login (macOS) |
+| `agent/src/google/`, `driveCli.ts` | `index-drive`: OAuth (read only), listing, staging |
+| `agent/src/originals/`, `agent/cloudflared/` | Originals server and tunnel |
+| `agent/src/exif.ts`, `thumbnail.ts` | Photo date and thumbnail |
+| `agent/src/places/`, `backfillPlaces.ts` | Town names from GPS |
+| `agent/src/moveAlbumCli.ts` | `npm run move-album`: moves an album folder and calls `POST /ingest/relocate` |
+
+Pipeline: hash the content, skip if indexed (`check-hashes`), read EXIF, make a thumbnail, ask Ollama for
+description, tags, caption and rating, then send to the Worker.
+
+## Rules
+
+- Never turn the photo date into a local `Date` or add a zone.
+- Keep the claim of a content hash (`seenThisRun.add`) before any await in `indexOne`.
+- Do not set the rating `think` level to `false` or temperature 0.
+- Face boxes must be in the same frame as the photo thumbnail, because the UI draws boxes over it.
+- `/ingest/relocate` rewrites local `path` values by whole path segments, and has a `dryRun`.
+- A face sidecar failure is logged and never fails the photo.
+
+## Behaviour
+
+### Dates and thumbnails
+
+- `extractExifData` takes `DateTimeOriginal`, else `CreateDate`, as text (`reviveValues: false`), sent as
+  `YYYY-MM-DDTHH:MM:SS`. `0000:00:00` and dates that do not exist send no date.
+- Thumbnails are stored upright (`.rotate()` applies EXIF orientation). Older ones stay in the sensor frame.
+- `scanFaces(..., { boxFrame })` is `upright` from `processFile` and `raw` from `backfill-faces`. So a missed scan of a
+  rotated photo gets wrong boxes from `backfill-faces`. Re-index it instead.
+
+### Models and overlap
+
+- `analyzeImage` sends `think: true`, `ratePhoto` `think: 'low'`, `generateText` `think: false`.
+- With rating `false`, 20 photos moved by up to 6 points between identical runs (`qwen4:35b-a3b-nvfp4`, mean range 1.45
+  over 3 runs, 0.55 with `'low'`). `'low'` makes the rate stage about 10 s (3 s without).
+- Temperature 0 would break the retry for a caption over 4 words.
+- Face and species sidecar calls start after EXIF and run during the vision model. `detectSpecies` is the sidecar half
+  of `identifySpecies`; `decideSpecies` runs after `analyze`.
+- So stage times on an `Indexed:` line can add up to more than the total. The sidecars can make `analyze` a little
+  slower.
+- `OllamaClient` uses `fetch` of `undici`, because Node `fetch` stops after 5 minutes.
+  `OLLAMA_TIMEOUT_SECONDS` (default 300) applies to each model request.
+
+### Parallel Drive runs (`INDEX_PARALLEL`, 1 to 8, default 1)
+
+- One `running` set holds at most that many `indexOne` tasks. A new download starts only when a slot is free.
+- `indexOne` never rejects. A `finally` waits for running tasks before an error leaves the loop.
+- Log lines come in completion order. The next photos of the batch download and hash while others are indexed.
+- A failed prefetch is reported against its own photo.
+- Each sidecar runs one inference at a time. Client limits (face 60 s, species 120 s) include the queue wait.
+
+### Faces at index time
+
+- `processFile` posts the image to the sidecar (`FACE_SIDECAR_URL`, `POST /faces`) and sends boxes, scores, 512-d
+  embeddings and model to `/ingest/faces`. Known matching: see [known](known.md).
+- `backfill-faces` follows D1, not folders: `POST /ingest/faces/unscanned` pages (by rowid) the local photos not
+  scanned with this model, with an optional path prefix. Missing files are counted and tried again later.
+- `--recrop` (`missingCrops`) re-scans photos that have a face without a crop. See [people](people.md).
+
+### Drive selection (`scanDriveFolder`, per folder)
+
+- A folder with a `Processed` subfolder (any case) gives only that subfolder. Else its photos plus all subfolders.
+- Camera RAW files (`isRawFile`: extension list or `image/x-<vendor>` mime) are always ignored.
+- Folders in `DEFAULT_EXCLUDED_FOLDERS` (`*.lrdata`, `*.aep`, `Adobe After Effects Auto-Save`, `(Footage)`, `*_AME`,
+  `allresources`, `*.collagefactoryfree`) and `--exclude <glob>` are skipped. A Processed folder is never skipped.
+- The album is the first folder under the picked one (`albumFromDrivePath`), so deep trees with names like "001" do
+  not merge albums. This differs from local `albumFromPath`.
+- Shared drives are included (`corpora: 'allDrives'`, `supportsAllDrives`).
+- The folder search shows each result's parent (one `get` per parent, 50 at most; a failure only loses the hint).
+
+### Drive listing, skip and retry
+
+- Listing: 6 folders at a time (`concurrency`), 1,000 entries per page (default is 100). Each folder is indexed as soon
+  as it is listed.
+- A subfolder that fails after retries is reported (`Failed listing ...`) and counted. A failing root throws.
+- Known photos are skipped by `sha256Checksum` before any download. Files with no checksum are downloaded and checked.
+- `check-hashes` goes per batch of up to 500 new checksums: at most about `photos / 500` plus a few extra requests.
+- 429, rate-limit 403, 5xx and network resets are retried (`withDriveRetry`).
+- On `invalid_grant`, the run deletes `agent/.google-token.json` and exits 1.
+
+### Staging (`google/staging.ts`)
+
+- Photos in progress and prefetched ones (at most `2 * INDEX_PARALLEL`) are in `<tmpdir>/pixdex-drive-staging`, each
+  deleted after use.
+- A file over `DRIVE_STAGING_MAX_MB` (default 1024) is refused before and after download.
+- `pixdex-drive-*` files older than 1 hour are removed at the start of a run.
+
+### Dry run (`index-drive --dry-run`)
+
+- Prints a folder tree with counts and ignored items. No download, Ollama, sidecar or writes.
+- One read-only `check-hashes` per 500 checksums. A failure only warns.
+
+### Log lines
+
+- Each line starts with an ISO-8601 UTC time. `Indexed:` has album, folder path, size, download, index and total times,
+  stage seconds (`StageTimings`) and a running `#N`. `Skipping` and `Failed` have path and size.
+- `Listing:` every 5 s, then `Listing finished:`. `Progress:` every 5 minutes, and a final `Summary:`: counts, photos
+  per minute (overall and last 20), queued against found, folders listed, elapsed time and an upper-bound ETA.
+
+### Places (migration `0025_photo_place.sql`)
+
+- `photos.place` is NULL until resolved, `''` when no town is near (not searchable).
+- `places/gazetteer.ts` reads `agent/.index-state/geonames/cities500.txt` (or `GEONAMES_FILE`), 50 km at most.
+- `processFile` sends `place` only when the list is loaded and the photo has GPS. `backfill-places [--dry-run]`
+  follows D1.
+- `POST /ingest/places/pending` (`{ cursor?, limit }`, 100 at most) and `POST /ingest/places` (100 by content hash).
+- `POST /ingest/photo` takes an optional `place`; absent keeps it only for the same GPS position.
+  `POST /ingest/exif` clears it when the position changes.
+
+### Originals
+
+- The server serves local files, and Drive files through `openDriveFileStream` (stored token, built lazily, piped with
+  no staging). It passes Drive `Content-Type` and `Content-Length`. A bad token or Drive failure gives 404. No Range.
+- The browser uses `/api/originals/:id` for both sources. The album hero accepts only `image/*`.
+- The photo page shows "Open in Google Drive" (`getDriveUrl`), for the owner only.
+- Setup: [tunnel guide](../../agent/cloudflared/README.md). If the server or tunnel is off, local originals fail to load.
+
+## Costs
+
+- Drive indexing, originals, thumbnails and logs change nothing in Worker or D1, except fewer `check-hashes` calls.
+- Parallel runs make the same Worker requests and D1 writes, only closer together.
+- Places: one full `pending` pass reads each photo row once. Each stored place is one row write plus an FTS rewrite.
+- An original view costs one access check, and one Drive API call for a Drive photo.
+- A thumbnail rotate is one extra in-memory step per photo.

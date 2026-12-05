@@ -1,48 +1,119 @@
 # Albums: cover banner, People and Species tabs
 
-Agent notes. Read this file before you change this area. Update it with each change.
-The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the repository root.
+Read this note before you change the album page, the cover banner, framing, album tabs, `/albums/contents` or
+`species=`. The slideshow icon opens the [slideshow](slideshow.md).
 
-- The slideshow icon of the album header row opens the album slideshow: read [slideshow](slideshow.md).
-- Album hero cover (`src/components/AlbumHero.tsx`, `HeroFraming.tsx`, `src/services/heroImage.ts`, `heroStore.ts`, `framing.ts`,
-  styles `pdx-hero*` in `src/index.css`): when the album summary has a `coverThumbnailUrl`, the album page shows a banner under
-  "All albums" on every tab (340px tall, 220px below 576px, radius 8px, cover cropped, name in the heading font and the album's
-  `photoCount` in white bottom left over a gradient). The title then leaves the row below (avatars, Share, "Shared by", sort,
-  columns), and that row shows a count only while a filter is active; without a cover thumbnail (or until the summary loads) the old
-  header stays. The blurred thumbnail shows until the hero image does, and stays, with no error text, when there is none.
-- Hero image storage (browser only, nothing on Cloudflare): the image is the cover's original file exactly as served (no resizing,
-  re-encoding or size cap; the browser applies EXIF orientation, transparent areas show the blurred thumbnail behind), kept in IndexedDB
-  database `pixdex`, store `heroes`, key: album name, record `{ album, contentHash, status, image?, updatedAt }` (content hash taken
-  from the thumbnail URL), so one record per album and an old cover is overwritten. A record for the current cover with status
-  `ready` is shown with no hero request. `unavailable` (network error, any non-OK status, a content type that is not `image/*`, or a
-  download that goes 30 s without a byte; a refused response's body is cancelled) is tried again on every album page visit, with no
-  back-off. A stored image the banner cannot show is hidden and its record rewritten as `unavailable` without the image
-  (`markHeroUnavailable`, one transaction, another cover's record untouched), so the next visit fetches it again. `undecodable` (an image this
-  browser cannot decode, such as HEIC in Chrome) is not tried again until the cover changes. No record, or another cover's:
-  `GET /api/originals/:coverId` with `cache: 'no-store'`, for the owner and viewers alike. Each IndexedDB operation is bounded at
-  3 s; IndexedDB missing, blocked, full or cleared (browsers may evict it) never shows an error, the image is just fetched again.
-  Two mounts at once share one attempt; the query `['album-hero', name, hash]` has `staleTime` Infinity, `gcTime` 0 and
-  `retry: false`. Storage grows by about one original per album visited; records of renamed or deleted albums are not cleared. A
-  stored copy stays in that browser after access is revoked (the album page, the only thing that shows it, no longer loads for that
-  user) until site data is cleared or the browser evicts it.
-- Reposition and zoom (owner only, `canEdit`): "Reposition" appears once the sharp image shows. Edit mode: drag (mouse or touch),
-  slider or pinch zoom 1x to 3x, arrows move 1% (10% with Shift), `+` and `-` zoom, "Reset" (centre, 1x), "Cancel", "Save"; the title
-  is hidden, a failed save stays in edit mode with the error (a 409 also refreshes `['album-summary', album]`), and a cover change ends it without saving. Framing is `{ x, y, zoom }`
-  (x, y 0 to 100), rendered as `object-fit: cover`, `object-position`, `transform-origin` and `scale` (`frameStyle`), the blurred
-  thumbnail too. It is saved in `albums.cover_framing` (migration `0022_album_framing.sql`, JSON `{ hash, x, y, zoom }`, NULL for the
-  centre at 1x) and applies only while `hash` is the current cover, so a new cover shows centred; going back restores it unless
-  another cover was framed in between. It is lost if the album empties and its row is removed. `PUT /albums/framing`
-  (`worker/src/routes/framing.ts`, `guardedWrite`; body `{ album, contentHash, x, y, zoom }`; 400 invalid or out of range, 404 not
-  visible, 403 viewer, 409 not the current cover; in the Pages proxy PUT allowlist, JSON). The paged `GET /albums` returns
-  `coverFraming: { x, y, zoom } | null` to owners and viewers. `dev/mockApi.ts` keeps framing in memory and serves originals as the
-  generated SVG.
-- Album hero performance (not measured on real Worker or D1, check with `wrangler tail`): a stored hero costs no request. Making one is
-  one original view (the Function's access check, about 2 D1 rows, and one Drive call for a Drive photo), once per browser and cover;
-  while unavailable that repeats on each album page visit. No image bytes pass through the Worker (the original goes Pages Function to
-  originals tunnel), and the hero uses no R2. `GET /albums` reads one more column, no extra rows, plus a small JSON parse per album
-  row with framing (at most 48). Saving framing is one `albums` primary-key read (`albumRole`) and one row written.
-- Album page People and Species tabs (`src/components/AlbumPhotos.tsx`, tiles `AlbumTiles.tsx`, chip `AlbumFilterChip.tsx`, URL logic `src/services/albumFilter.ts`): tabs Photos, People and Species (the last two only when the album has any); `tab=people|species` (absent is Photos). Picking a tile sets one filter and returns to Photos with the page reset. URL params `people`, `known`, `species`: ONE filter at a time, precedence people, then known, then species, the rest dropped (`parseAlbumFilter`; people and known use the first id, species is one scientific name); a chip above the grid shows and clears it (for a people filter on a person the user created, `canEdit`, the chip also links "View all photos of <name>" to `/people/<id>`; never for known, species, a person the user does not own, or before the contents load). With a filter active and no results the page says "No photos in this album match this filter." ("This album has no photos." only without a filter). Tab content renders inside `Tabs.Panel` (only the active panel is mounted). The filter feeds the existing `GET /search` (`album` plus `people` / `known` / `species`). Species are green (`SPECIES_COLOR` in `chipStyle.ts`, `--pixdex-ink-green` in `index.css`) beside blue own, violet known and teal album. `dev/mockApi.ts` serves `GET /albums/contents` and the `species=` filter.
-- `GET /albums/contents?name=<album>` (`worker/src/routes/album-contents.ts`, READ_TOKEN plus `X-Viewer-Email`, in the Pages proxy allowlist): `{ people: [{id, name, canEdit, photoCount, cover}], known: [{id, name, photoCount, cover}], species: [{scientific, common, photoCount, coverPhotoId, thumbnailUrl}] }`. Each list is capped at 200 (`MAX_TILES`), sorted by `photoCount` descending then name (case-insensitive); `photoCount` is distinct photos in the album. People count only `auto` and `confirmed` faces. Scoped by `scopeFor` (404 for an album the viewer cannot see, 400 for an empty or missing `name`; the name is never trimmed, so a padded album name matches only itself). Name privacy: person names resolve only through `PERSON_NAME_SQL`, so a person the viewer does not own shows the viewer's own label or `null` (the UI shows "Unnamed"), never `persons.name`. Ties in count and name break on the person or known id, so the order is stable. Cover faces come from a window function (one per person or known id, no per-tile query; the inner query keeps only keys and ranking columns and `PERSON_NAME_SQL` runs once per kept cover in the outer SELECT, never per face row); the species cover is the photo with the best score. The viewer's query key is `['album-contents', name]`, `staleTime` 5 minutes, fetched once the photo list has loaded.
-- `species=<scientific name>` on `GET /search` (`worker/src/db/species.ts` `speciesFilterSql`): photos whose `species` JSON lists that scientific name (name always bound, 200 characters at most, blank ignored, the JSON is wrapped in `CASE WHEN json_valid(...) THEN ... ELSE '[]' END` and non-object elements are ignored, so malformed JSON never matches and never errors); it combines with `album` and the other filters by AND, and counts as a filter for the unfiltered-total shortcut.
-- Album contents performance review (UNMEASURED on real D1): one request per album page view (cached 5 minutes in React Query), one `DB.batch` of 6 statements, 0 written. Rows read: the visibility check (albums primary key) plus the album's photos (`idx_photos_album_cover`) and about 4 passes over the album's faces (people counts, known counts, two cover windows; `idx_faces_photo_id`, `persons` / `known_people` primary-key joins; the `person_labels` probe for a person the viewer does not own runs once per people-count row and once per kept cover, at most 400 probes, not once per face row) plus one pass over the album's photo rows for species; `json_each` over `photos.species` runs inside D1, not the Worker. `EXPLAIN QUERY PLAN` (in `worker/test/query-plans.test.ts`) shows no SCAN of `photos` or `faces`. Worker CPU is only mapping at most 200 tiles per list plus at most 400 cover rows. The `species=` filter on `/search` reads the album's photo rows once more for the rows and once more for the COUNT (a `json_each` per candidate photo). Measure after deploy with `wrangler tail` and `wrangler d1 insights` (worst case: an album with thousands of faces, and species filtering in a big album). If big albums are slow, the fallback is a `photo_species (photo_id, scientific, common, score)` table (approach 2 of `docs/superpowers/specs/2026-11-20-album-people-species-design.md`) filled at ingest and the species backfill, so counts and the filter use an index instead of `json_each`.
-- `GET /albums/contents` and the `species=` filter are read-only (no migration, no writes). Person names there come only from `PERSON_NAME_SQL`; never select `p.name` raw. The album page allows one filter at a time (people, known, species).
+## Parts
+
+| Area | Files |
+|---|---|
+| Banner | `src/components/AlbumHero.tsx`, `HeroFraming.tsx`, styles `pdx-hero*` |
+| Banner storage | `src/services/heroImage.ts`, `heroStore.ts`, `framing.ts` |
+| Tabs and filter | `src/components/AlbumPhotos.tsx`, `AlbumTiles.tsx`, `AlbumFilterChip.tsx`, `src/services/albumFilter.ts` |
+| `PUT /albums/framing` | `worker/src/routes/framing.ts`, `worker/src/db/framing.ts` |
+| `GET /albums/contents` | `worker/src/routes/album-contents.ts` |
+| `species=` on `GET /search` | `worker/src/db/species.ts` (`speciesFilterSql`) |
+
+## Rules
+
+- The Worker stores and serves no banner image. The browser keeps the original.
+- Only the owner changes framing (`guardedWrite`). Only `PUT /albums/framing` writes `albums.cover_framing`.
+- Person names in `/albums/contents` come only from `PERSON_NAME_SQL`. Never select `p.name` raw.
+- Both routes are read-only, except `PUT /albums/framing`.
+- The album page has one filter at a time. Precedence is people, then known, then species.
+
+## Behaviour
+
+### Banner
+
+- The banner shows when the album summary has a `coverThumbnailUrl`: 340 px high, 220 px below 576 px.
+- It shows the name and `photoCount`. Without a cover thumbnail, the old header stays.
+- A blurred thumbnail shows until the original does. Without an original, it stays, with no error text.
+- The image is the original file as served: no resize, no re-encoding, no size limit.
+
+### Banner storage
+
+- IndexedDB database `pixdex`, store `heroes`, key: album name. One record for each album.
+- Record: `{ album, contentHash, status, image?, updatedAt }`.
+- The query is `['album-hero', name, hash]`: `staleTime` Infinity, `gcTime` 0, `retry: false`.
+- Each IndexedDB operation has a 3 s limit. A failed, full or cleared store only means that the browser fetches again.
+- A new fetch is one `GET /api/originals/:coverId` with `cache: 'no-store'`, for owners and viewers.
+
+| Record | Result |
+|---|---|
+| `ready` for this cover | Show it. No request |
+| `unavailable` | Try again on each album page visit. Causes: network error, non-OK status, not `image/*`, 30 s with no byte |
+| `undecodable` (for example HEIC in Chrome) | Do not try again until the cover changes |
+| None, or another cover | Fetch |
+
+- A stored image that the banner cannot show becomes `unavailable` (`markHeroUnavailable`).
+- Storage grows by about one original for each album that a person visits. Old album names are not cleared.
+- A stored copy stays after access is removed, but the album page that shows it no longer loads.
+
+### Framing
+
+- Only the owner sees "Reposition", after the sharp image shows.
+- Drag, pinch, slider (1x to 3x), arrows (1%, 10% with Shift), `+`, `-`, "Reset", "Cancel", "Save".
+- A failed save stays in edit mode. A 409 also refreshes `['album-summary', album]`.
+- Framing is `{ x, y, zoom }`, x and y 0 to 100. `frameStyle` renders it with CSS, on the thumbnail also.
+- `albums.cover_framing` (migration `0022_album_framing.sql`) is JSON `{ hash, x, y, zoom }`. NULL is centre at 1x.
+- It applies only while `hash` is the current cover. A new cover shows centred. The old cover gets it back.
+- It is lost if the album becomes empty and its row is removed.
+- `PUT /albums/framing` body `{ album, contentHash, x, y, zoom }`: 400 invalid, 404 not visible, 403 viewer,
+  409 not the current cover (checked in the `UPDATE`).
+- The paged `GET /albums` returns `coverFraming` or `null` to owners and viewers.
+
+### Tabs
+
+- Tabs are Photos, People and Species. The last two show only if the album has entries.
+- `tab=people|species` in the URL. Only the active panel is mounted.
+- A tile sets one filter (`people`, `known` or `species`), returns to Photos and resets the page.
+- The photo grid uses `GET /search` with `album` and the filter.
+- A chip shows and clears the filter. For an own person it also links to "View all photos of <name>".
+- Empty result: "No photos in this album match this filter."
+- Species colour is `SPECIES_COLOR`, beside own (blue), known (violet) and album (teal).
+
+### `GET /albums/contents?name=`
+
+Returns `{ people, known, species }` for one album that the viewer can see.
+
+| List | Item fields |
+|---|---|
+| `people` | `id`, `name`, `canEdit`, `photoCount`, `cover` |
+| `known` | `id`, `name`, `photoCount`, `cover` |
+| `species` | `scientific`, `common`, `photoCount`, `coverPhotoId`, `thumbnailUrl` |
+
+- 400 without `name`. 404 for an album that the viewer cannot see. The name is not trimmed.
+- Each list has 200 items at most (`MAX_TILES`), sorted by `photoCount`, then name, then id.
+- `photoCount` is distinct photos. People count only `auto` and `confirmed` faces.
+- A person that the viewer does not own shows the viewer's label, or `null` ("Unnamed").
+- Face covers come from a window function. The species cover is the photo with the best score.
+- The query key is `['album-contents', name]`, stale time 5 minutes.
+
+### `species=<scientific name>`
+
+- The name is bound, 200 characters at most. A blank value is ignored.
+- Malformed `species` JSON never matches and never fails (`json_valid`).
+- It combines with `album` and other filters with AND, and counts as a filter for the unfiltered-total shortcut.
+
+## Costs
+
+Not measured on real D1. Measure with `wrangler tail` and `wrangler d1 insights`.
+
+| Action | Cost |
+|---|---|
+| Stored banner | No request |
+| New banner | One original view: access check (about 2 rows), one Drive call for a Drive photo. No Worker image bytes, no R2 |
+| `GET /albums` | One more column, no more rows, one small JSON parse for each framed album (48 at most) |
+| Save framing | 1 `albums` primary-key read, 1 row written |
+| `/albums/contents` | One `DB.batch` of 6 statements, 0 written, cached 5 minutes in the browser |
+| `species=` filter | Reads the album's photo rows 2 times (rows and `COUNT`), `json_each` for each photo, in D1 |
+
+- `/albums/contents` reads the album's photos (`idx_photos_album_cover`) and its faces about 4 times
+  (`idx_faces_photo_id`), plus one pass over photo rows for species.
+- The label probe runs once for each people row and cover (400 at most), not once for each face.
+- `worker/test/query-plans.test.ts` shows no scan of `photos` or `faces`.
+- Worker CPU maps at most 200 tiles for each list and 400 cover rows.
+- Worst cases to measure: an album with thousands of faces, and species filtering in a large album.
+- If large albums are slow, add a `photo_species (photo_id, scientific, common, score)` table. See
+  [the design](../superpowers/specs/2026-11-20-album-people-species-design.md).
