@@ -17,16 +17,20 @@ Stage 2 is the Worker changes. Stage 3 is the full app. Each stage gets its own 
 
 ## Which photos the app takes
 
-The app has these filters as settings. They apply to the full app (stage 3).
+The app takes one source and applies two optional filters. These settings apply to the full app (stage 3).
+Changed on 2026-12-06: the owner uses favourites only for now, and also syncs favourites to Google Photos.
 
-| Filter | Default | How the app does it |
+| Setting | Default | How the app does it |
 |---|---|---|
-| Favourites only | On | PhotoKit gives the favourite flag |
-| Taken from 2025 onwards | On | PhotoKit gives the capture date |
-| Taken on an iPhone | On | The app reads the camera make and model from the photo file |
+| Source: favourites, all photos or one album | Favourites | PhotoKit gives the favourite flag and the albums |
+| Taken from 2025 onwards | Off | PhotoKit gives the capture date |
+| Taken on an iPhone | Off | The app reads the camera make and model from the photo file |
 
-A photo that the owner marks as a favourite later goes in at the next run.
-What occurs when the owner removes the mark or deletes the photo is a stage 3 decision.
+PhotoKit gives no custom tags or keywords. To mark photos for PixdeX only, the owner adds them to an album.
+The app can create a `PixdeX` album.
+
+A photo that goes into the source later is taken at the next run.
+What occurs when the owner removes it from the source or deletes it is a stage 3 decision.
 
 ## Approaches
 
