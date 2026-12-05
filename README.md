@@ -12,9 +12,9 @@ PixdeX indexes your photos with AI models on your computer. You can then search
 them from a browser. The cloud stores only metadata and thumbnails. Original
 files stay on your disk or in Google Drive.
 
-![Dashboard with photos from the same days in earlier years and facts about your photos](docs/screenshots/home.png)
+![Dashboard](docs/screenshots/home.png)
 
-*All screenshots use generated images and invented data.*
+*All screenshots and videos use generated images and invented data.*
 
 ## Features
 
@@ -26,19 +26,27 @@ files stay on your disk or in Google Drive.
 - **Daily pick:** See one of your best nature or wildlife photos each day.
 - **Review:** Give 1 to 5 stars. Correct the title, species and tags.
 - **People:** Name face groups. PixdeX then finds more photos of each person.
-- **Galaxy:** See how your people connect through shared photos, year by year.
-- **Mosaic:** Watch photos form the face of a person, and move from face to face.
-- **Slideshow:** Watch an album as a moving collage, with music, and save it as a video.
+- **Shows:** People Galaxy, face mosaic and album slideshow, with music and video export.
 - **Sharing:** Give other people read access to an album.
 - **Details:** See camera data and GPS, and open the original file.
 
 | Search | Albums |
 |---|---|
-| ![Masonry search results for "wildlife", one photo showing its hover details](docs/screenshots/search.png) | ![Album grid with cover tiles and sharing avatars](docs/screenshots/albums.png) |
+| ![Search results](docs/screenshots/search.png) | ![Album grid](docs/screenshots/albums.png) |
 | **Photo page** | **People** |
-| ![Photo page with metadata, review and faces](docs/screenshots/photo.png) | ![People and unnamed face groups](docs/screenshots/people.png) |
+| ![Photo page](docs/screenshots/photo.png) | ![People page](docs/screenshots/people.png) |
 | **Album page** | **On a phone** |
-| ![Album page with masonry photos, sorting icons and the Cover badge](docs/screenshots/album.png) | <img src="docs/screenshots/mobile.png" alt="Album page on a phone: two columns with a caption line under each photo" width="300"> |
+| ![Album page](docs/screenshots/album.png) | <img src="docs/screenshots/mobile.png" alt="Album page on a phone" width="300"> |
+
+## Videos
+
+Select a preview to open the video with sound.
+
+| People Galaxy | Album slideshow (16 photos) | Face mosaic (3 people) |
+|---|---|---|
+| [![People Galaxy video](docs/screenshots/galaxy.webp)](docs/screenshots/galaxy.mp4) | [![Album slideshow video](docs/screenshots/slideshow.webp)](docs/screenshots/slideshow.mp4) | [![Face mosaic video](docs/screenshots/mosaic.webp)](docs/screenshots/mosaic.mp4) |
+
+See [Shows](docs/shows.md).
 
 ## Architecture
 
@@ -117,12 +125,6 @@ Worker, and applies new database migrations. There is no test gate in the cloud,
 so test before you push.
 
 Rules for coding agents are in [`AGENTS.md`](AGENTS.md).
-
-## Contribute
-
-1. Fork the repository.
-2. Make a feature branch.
-3. Open a pull request.
 
 ## License
 
