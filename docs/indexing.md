@@ -1,7 +1,7 @@
 # Index photos
 
-The agent in `agent/` indexes photos on your computer. The web interface does not
-index photos.
+The agent in `agent/` indexes photos on your computer. The web interface does not index photos. Implementation
+rules are in the [indexing note](agents/indexing.md).
 
 ## Set up
 
@@ -77,20 +77,11 @@ If you do not set `OLLAMA_MODEL`, the agent uses `qwen3.5:27b-mlx`. Each photo
 records its model. A model change does not index old photos again, so a library
 can have more than one model.
 
-The agent sets the thinking level of the model for each step:
+Do not change the thinking levels of the model. Without thinking, the score of one photo differed by up to 6 points
+between runs.
 
-| Step | Thinking |
-|---|---|
-| Image analysis | On (the default level of the model) |
-| Score and short caption | `low` |
-| Suggested caption and hashtags | Off |
-
-Do not turn thinking off for the score. Without it, `qwen4:35b-a3b-nvfp4` gave
-the same photo scores that differed by up to 6 points.
-
-On an M1 Max (64 GB), one photo took about 50 seconds with `qwen4:35b-a3b-nvfp4`
-and about 85 seconds with `qwen3.8:27b-mlx`. The 50 seconds is an estimate from
-separate step times on 20 photos.
+On an M1 Max (64 GB), one photo took about 50 seconds with `qwen4:35b-a3b-nvfp4` (estimate from step times on 20
+photos) and about 85 seconds with `qwen3.8:27b-mlx`.
 
 ## Google Drive
 
@@ -105,7 +96,7 @@ The agent applies these rules to each folder:
 - It ignores application folders: `*.lrdata`, `*.aep`,
   `Adobe After Effects Auto-Save`, `(Footage)`, `*_AME`, `allresources` and
   `*.collagefactoryfree`.
-- It skips duplicate content.
+- It skips duplicate content, and indexed photos without a download.
 - It includes shared drives and "shared with me" folders.
 
 To ignore more folders, use `--exclude <name-or-glob>`, for example
@@ -130,9 +121,7 @@ models. It only asks the Worker which photos are indexed.
 
 ### Speed, disk and errors
 
-- The agent lists six folders at a time. It starts to index while it lists.
-- It reports a folder that it cannot list, and continues.
-- It skips indexed photos without a download, by their SHA-256.
+- The agent starts to index while it lists. It reports a folder that it cannot list, and continues.
 - It tries temporary Drive errors again.
 - With `--folder`, the exit code is 1 if a photo failed.
 - Downloads go to `<tmpdir>/pixdex-drive-staging`. At most 2 x `INDEX_PARALLEL`
@@ -166,7 +155,6 @@ In a test of the analysis step alone (`qwen4:35b-a3b-nvfp4`, M1 Max, 64 GB), one
 photo took 36, 35 and 27 seconds at 1, 2 and 4 requests. One request at 4 passed
 5 minutes and failed. The memory use at 4 with both sidecars is not known.
 
-Each sidecar does one inference at a time. A photo can wait for a sidecar.
 `index-local` and the backfill commands process one photo at a time.
 
 ## Batch indexing
@@ -206,10 +194,10 @@ npm run move-album -- /Volumes/T9/abc /Volumes/T9/xyz --index-only  # already mo
 
 1. Obey the setup in [agent/sidecar](../agent/sidecar/README.md).
 2. Start it: `python3 agent/sidecar/server.py`.
-3. Set `FACE_SIDECAR_URL=http://127.0.0.1:8799` in `agent/.env`. The address must
-   be loopback.
+3. Set `FACE_SIDECAR_URL=http://127.0.0.1:8799` in `agent/.env`. The address must be loopback.
 
-A sidecar error does not stop the photo. Only the face crop goes to the cloud.
+A sidecar error does not stop the photo. Only the face crop goes to the cloud. To scan photos that are already indexed,
+run `npm run dev -- backfill-faces [folder]`.
 
 ## Species sidecar (optional)
 
@@ -219,10 +207,8 @@ photo and each bird in it.
 1. Start `species_server.py` (see [agent/sidecar](../agent/sidecar/README.md)).
 2. Set `SPECIES_SIDECAR_URL` in `agent/.env`.
 
-- Results are limited to species of the photo's region. The region comes from GPS
-  or the album name (`agent/species/regions.json`).
-- It drops results below 0.5 confidence. A full-photo result below 0.9 also needs
-  an animal in the model's subjects.
+- Results are limited to species of the photo's region (GPS or album name, `agent/species/regions.json`).
+- It drops results with low confidence.
 - Search ranks species above the model's words. Your own edits have priority.
 - A sidecar error does not stop the photo.
 - Photos stay on your computer. Only region names go to GBIF.
@@ -238,5 +224,4 @@ npm run dev -- backfill-species --album "Bandipur (29,31-Mar-2025)" --limit 200
 npm run dev -- backfill-species                       # all, safe to stop and start again
 ```
 
-A scanned photo is not scanned again. A photo with a missing file stays in the
-queue. Google Drive photos need a stored login from `index-drive`.
+A scanned photo is not scanned again. Drive photos need a stored login from `index-drive`.

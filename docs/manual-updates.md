@@ -1,9 +1,10 @@
 # Manual data updates
 
-One-off fixes to the production D1 database that no screen or agent command covers.
-Run every command from `worker/`. These write to live data: look first, write second,
-read back last. Do not put real album names, people or emails in this file; use
-placeholders.
+Use this guide for a one-off fix of the production D1 database that no screen or agent command can do.
+
+- Run each command in `worker/`.
+- These commands write to live data. Look first, write second, read back last.
+- Do not put real album names, people or emails in this file.
 
 ## Rules
 
