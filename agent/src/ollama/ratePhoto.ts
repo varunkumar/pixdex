@@ -74,13 +74,13 @@ export async function ratePhoto(imagePath: string, client: OllamaClient): Promis
     .jpeg({ quality: 85 })
     .toBuffer();
 
-  // No reasoning phase: a number and a few words do not need it, and it keeps
-  // a backfill over thousands of photos fast.
+  // A short reasoning phase. Without one, Qwen4 gave the same photo very
+  // different scores from run to run; the cost is a few seconds per photo.
   let rating: PhotoRating = { score: null, caption: null };
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const content = await client.chat(
       [{ role: 'user', content: RATING_PROMPT, images: [bytes.toString('base64')] }],
-      { think: false }
+      { think: 'low' }
     );
     const parsed = parsePhotoRating(content);
     rating = { score: parsed.score ?? rating.score, caption: parsed.caption };

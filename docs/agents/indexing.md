@@ -49,6 +49,10 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the 
   batch while the current one is indexed (the `download` seconds are then hidden behind the previous photo; `total` is the wall time from taking the photo
   to finishing it). A failed prefetch is reported against its own photo. Agent-only: no Worker route, CPU or D1 change; the sidecars now share the
   machine with Ollama while it works, so `analyze` can run a little slower.
+- Thinking levels: `analyzeImage` sends `think: true`, `ratePhoto` sends `think: 'low'`, and `generateText` sends `think: false`. Do not set the
+  rating to `false`: on 20 photos, `qwen4:35b-a3b-nvfp4` then changed a score by up to 6 points between identical runs (mean range 1.45 over 3
+  runs, 0.55 with `'low'`). Do not set temperature 0: the retry for a caption over 4 words needs a different answer. `'low'` makes the rate stage
+  about 10 s (3 s without thinking). Agent-only: no Worker route, CPU or D1 change.
 - Thumbnail orientation (`agent/src/thumbnail.ts`): new thumbnails are stored upright (`.rotate()` applies the EXIF orientation, sharp drops the tag),
   so phone photos are no longer sideways. Thumbnails indexed before this change are still in the raw sensor frame and are left as they are. Face boxes
   must be in the same frame as the photo's thumbnail (the UI draws them over it): `scanFaces(..., { boxFrame })` is `upright` from `processFile` and `raw`

@@ -78,4 +78,13 @@ describe('ratePhoto', () => {
     expect(chat).toHaveBeenCalledTimes(3);
     expect(rating).toEqual({ score: 5, caption: null });
   });
+
+  // Without thinking, Qwen4 gave the same photo very different scores (7, then 1).
+  it('asks for a low thinking level, which keeps the score stable', async () => {
+    const chat = vi.fn().mockResolvedValue('{"score": 6, "caption": "Leopard on branch"}');
+
+    await ratePhoto(file, { chat } as unknown as OllamaClient);
+
+    expect(chat.mock.calls[0][1]).toEqual({ think: 'low' });
+  });
 });
