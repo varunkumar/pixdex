@@ -54,7 +54,7 @@ processes would index the same photos twice.
 | `OLLAMA_TIMEOUT_SECONDS` | 300 | Time limit for each model request. |
 
 - A new photo starts when a slot is free.
-- The agent downloads one photo ahead of the slots, so at most `INDEX_PARALLEL + 1` files are staged.
+- The agent downloads `INDEX_PARALLEL` photos ahead of the slots, so at most `2 * INDEX_PARALLEL` files are staged.
 - The agent claims a content hash before it waits for any other call.
 - The `pixdex-originals` shell function reads `INDEX_PARALLEL` and gives it to Ollama as `OLLAMA_NUM_PARALLEL`. It
   applies only when the function starts Ollama. The function is outside the repository.

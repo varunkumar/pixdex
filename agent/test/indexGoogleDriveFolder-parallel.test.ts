@@ -102,33 +102,37 @@ describe('indexGoogleDriveFolder with several photos in progress', () => {
       retry: { sleep: async () => {} },
     });
 
-  it('keeps INDEX_PARALLEL photos in progress and stages one more', async () => {
+  it('keeps INDEX_PARALLEL photos in progress and downloads as many ahead', async () => {
     const model = gatedModel();
-    const running = run(drive(await jpegs(5)), cloudflare(), model, 2);
+    const running = run(drive(await jpegs(6)), cloudflare(), model, 2);
 
     await vi.waitFor(() => expect(model.held).toHaveLength(2));
-    await vi.waitFor(async () => expect(await readdir(tempRoot)).toHaveLength(3));
+    await vi.waitFor(async () => expect(await readdir(tempRoot)).toHaveLength(4));
     await pause(100);
     expect(model.held).toHaveLength(2);
-    expect(await readdir(tempRoot)).toHaveLength(3);
+    expect(await readdir(tempRoot)).toHaveLength(4);
 
     model.releaseOne();
     await vi.waitFor(() => expect(model.held).toHaveLength(2));
-    expect((await readdir(tempRoot)).length).toBeLessThanOrEqual(3);
+    await vi.waitFor(async () => expect(await readdir(tempRoot)).toHaveLength(4));
+    await pause(100);
+    expect(await readdir(tempRoot)).toHaveLength(4);
 
     model.releaseAll();
-    expect(await running).toEqual({ total: 5, indexed: 5, skipped: 0, failed: 0 });
+    expect(await running).toEqual({ total: 6, indexed: 6, skipped: 0, failed: 0 });
     expect(model.highest()).toBe(2);
     expect(await readdir(tempRoot)).toHaveLength(0);
   });
 
-  it('processes one photo at a time by default', async () => {
+  it('processes one photo at a time and downloads one ahead by default', async () => {
     const model = gatedModel();
     const running = run(drive(await jpegs(3)), cloudflare(), model);
 
     await vi.waitFor(() => expect(model.held).toHaveLength(1));
+    await vi.waitFor(async () => expect(await readdir(tempRoot)).toHaveLength(2));
     await pause(100);
     expect(model.held).toHaveLength(1);
+    expect(await readdir(tempRoot)).toHaveLength(2);
 
     model.releaseAll();
     expect((await running).indexed).toBe(3);
