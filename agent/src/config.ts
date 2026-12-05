@@ -12,7 +12,7 @@ const configSchema = z.object({
   OLLAMA_MODEL: z.string().min(1).default('qwen3.5:27b-mlx'),
   GOOGLE_OAUTH_CLIENT_ID: z.string().min(1).optional(),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
-  // Drive indexing stages up to INDEX_PARALLEL + 1 photos in a temp folder; a photo bigger than this many MB is refused
+  // Drive indexing stages up to 2 * INDEX_PARALLEL photos in a temp folder; a photo bigger than this many MB is refused
   // before download. Unset means 1024 (1 GB).
   DRIVE_STAGING_MAX_MB: z.coerce.number().positive().optional(),
   // Photos that `index-drive` processes at once. Unset means 1. `pixdex-originals` gives the same value to Ollama

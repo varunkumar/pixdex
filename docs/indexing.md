@@ -135,9 +135,10 @@ models. It only asks the Worker which photos are indexed.
 - It skips indexed photos without a download, by their SHA-256.
 - It tries temporary Drive errors again.
 - With `--folder`, the exit code is 1 if a photo failed.
-- Downloads go to `<tmpdir>/pixdex-drive-staging`. At most `INDEX_PARALLEL` + 1
+- Downloads go to `<tmpdir>/pixdex-drive-staging`. At most 2 x `INDEX_PARALLEL`
   photos are there at one time. The agent deletes each after use.
 - `DRIVE_STAGING_MAX_MB` (default 1024) is the largest file size.
+  In the worst case, the folder uses 2 x `INDEX_PARALLEL` x this size.
 - A new run deletes files that are older than one hour.
 - If Google rejects your login, the agent deletes `agent/.google-token.json`. Run
   the command again to sign in. In "testing" mode, a login expires after 7 days.

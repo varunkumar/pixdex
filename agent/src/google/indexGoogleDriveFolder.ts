@@ -306,8 +306,8 @@ export async function indexGoogleDriveFolder(
         fresh.forEach((hash) => checked.add(hash));
       }
 
-      // The next photo is downloaded and hashed while others are indexed (the model work is slow, the
-      // download is not), so at most `parallel + 1` files are staged at once.
+      // The next `parallel` photos are downloaded and hashed while others are indexed (the model work is slow,
+      // the download is not), so at most `2 * parallel` files are staged at once.
       const startFetch = (image: DriveImageRef | undefined): Promise<StagedPhoto> | undefined => {
         if (!image) return undefined;
         if (image.sha256 && alreadyIndexed.has(image.sha256)) return undefined; // skipped without a download
@@ -316,15 +316,16 @@ export async function indexGoogleDriveFolder(
         fetching.catch(() => {}); // the failure is reported where the photo is consumed
         return fetching;
       };
-      let fetching = startFetch(batch[0]);
+      /** Downloads for the next `parallel` photos, in batch order. */
+      const ahead = batch.slice(0, parallel).map(startFetch);
 
       for (const [position, image] of batch.entries()) {
         // Keep absorbing folders as they finish while photos are being indexed (cheap, no waiting).
         absorbAll(scanner.drain());
-        // Wait for a free slot before the next download starts.
+        // Wait for a free slot before one more download starts.
         while (running.size >= parallel) await Promise.race(running);
-        const current = fetching;
-        fetching = startFetch(batch[position + 1]);
+        const current = ahead.shift();
+        ahead.push(startFetch(batch[position + parallel]));
         const task: Promise<void> = indexOne(image, current).finally(() => running.delete(task));
         running.add(task);
       }
