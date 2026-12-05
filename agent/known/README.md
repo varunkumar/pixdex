@@ -1,55 +1,100 @@
 # Known people list
 
-`people.json` is the curated list of public figures the agent can recognize in your photos. Each entry is a Wikidata id, a display name and optional aliases, one object per line, sorted by name. Reference photos come only from openly licensed Wikimedia Commons images (`build-known-gallery`): CC0, CC BY, CC BY-SA, public domain, and attribution-only government licences (GODL-India, UK OGL, "No restrictions" for US government works). NC, ND, GFDL, "Attribution" without a stated licence, fair use and unknown terms are rejected. Only embeddings are stored, never the images.
+`people.json` is the curated list of public figures that the agent can suggest in your photos. Each line has a
+Wikidata id, a display name and optional aliases. The list is sorted by name.
 
-All commands run from `agent/` as `npx tsx --env-file=.env src/cli.ts <command>`.
+Run each command in `agent/` as `npm run dev -- <command>`.
+
+## Licences
+
+Reference photos come only from openly licensed Wikimedia Commons images. Only embeddings are stored, never images.
+
+- Accepted: CC0, CC BY, CC BY-SA, public domain, and attribution-only government licences (GODL-India, UK OGL,
+  "No restrictions").
+- Rejected: NC, ND, GFDL, "Attribution" with no stated licence, fair use and unknown terms.
 
 ## Add a person
 
-1. Pick who to add: people who plausibly appear in your photos. India first, then global. Prefer people with several openly licensed photos on Commons (a Commons category with many files is a good sign).
-2. Find the Wikidata id: `known-search "<name>"`. Humans are listed first, then by popularity. Check the description and the portrait/category flags, and beware of namesakes.
-3. Add it: `known-add --id Q123 [--name "Display Name"] [--alias "Other Name"]...`. It refuses duplicates, non-humans and ids with neither a portrait nor a Commons category, and keeps the file sorted.
-4. Verify the list: `known-check` (online, in batches of 50 ids) or `known-check --offline`. It prints issues and exits 1 when there are any.
-5. Build references: `build-known-gallery`. It is incremental, fetches only the new people, and reports reference counts. People with fewer than 3 usable photos are excluded, listed, and remembered in the gallery file, so later runs skip them. Retry them with `--retry-excluded` (all) or `--rebuild <id>` (one); `--full` ignores the existing file and rebuilds everyone. Wikimedia errors are not remembered: those people are retried on every run.
+1. Select a person who can be in your photos. A Commons category with many files is a good sign.
+2. Run `known-search "<name>"`. Check the description and the flags. Beware of namesakes.
+3. Run `known-add --id Q123 [--name "Display Name"] [--alias "Other Name"]...`.
+4. Run `known-check`, or `known-check --offline`. It exits 1 if there are issues.
+5. Run `build-known-gallery`.
+6. Run `backfill-known --dry-run`, then `backfill-known`.
 
-   Set `WIKIMEDIA_CONTACT` in `agent/.env` (an email or a project URL, for example `WIKIMEDIA_CONTACT=you@example.org`) before building. It is sent only in the User-Agent (`face-gallery-builder/0.1 (<contact>)`), is never logged or committed, and moves you from Wikimedia's unidentified bucket (10 API requests per minute) to the identified-bot bucket (200 per minute), see [Wikimedia API rate limits](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits). Without it the build still works but waits 6.5 s between requests; with it, 1.5 s.
+`known-add` refuses duplicates, non-humans and ids with no portrait and no Commons category. Limits: name 200
+characters, 20 aliases of 100 characters each.
 
-   The crawl is slow on purpose: API requests are paced (1.5 s apart with a contact, 6.5 s without, doubling up to 8 s after a throttle and easing back after 20 successes), strictly one at a time, and only jpg, jpeg, png and webp files are fetched. Requests are batched: Wikidata claims for 50 people, and Commons file info for up to 50 files, per request, so a typical person costs about 4 API requests (the build prints an estimate at the start). When Wikimedia answers 429 the agent waits as long as it asks (`Wikimedia asked to slow down: waiting Ns`) and retries. If 5 people in a row still fail on rate limiting, the build saves what it has and stops with `Wikimedia is rate limiting this machine; wait a few minutes and rerun, finished people are kept` (exit code 1). Rerunning is safe and incremental: finished people are kept and the failed ones are retried.
-   Backup: the saved gallery is pushed to your private R2 bucket at the end of a changed build. On a new machine, `known-gallery-pull` (or `build-known-gallery`, which restores the backup first when the local file is missing, then fetches only missing people) avoids the multi-hour crawl; a model mismatch triggers a full rebuild and a corrupt backup is ignored with a warning. `known-gallery-push` backs up explicitly; `known-gallery-pull --force` overwrites an existing local file. An unchanged build also checks R2 (a cheap status call) and pushes when no backup exists yet, so an existing local gallery is backed up by the next `build-known-gallery`. A failed push or check only warns (the local file is saved). `--full` skips the restore.
-6. Match existing photos: run `backfill-known --dry-run` first (writes nothing, prints counts, per-person top 20, a score histogram and 10 sample face ids), then `backfill-known`. It fills faces that have no known match yet. A face already matched to someone is not reconsidered, so use `--rescore` after threshold changes, after removing a person or after `--rebuild` of one (the Worker writes only rows that change). If the Worker's embeddings route is slow, lower the page size with `--page-size <n>` (1 to 100). Entries must fit the Worker's limits (name up to 200 characters, up to 20 aliases of up to 100 characters); `known-check` reports violations.
+## Build the gallery
 
-Note: a rescan (`index-*`, `backfill-faces --recrop`) on a machine without the gallery file resets known matches on the rescanned unassigned and auto faces; a normal `backfill-known` restores them.
+`build-known-gallery` fetches only new people and reports the reference counts.
 
-## Pick faces by hand (excluded people)
+- A person needs at least 3 usable photos. Others are excluded, and later runs skip them.
+- `--retry-excluded` retries all of them. `--rebuild <id>` retries one. `--full` builds everything again.
+- Wikimedia errors are not remembered. A later run tries those people again.
 
-`known-pick [--id <Q-id>...] [--port <n>]` (from `agent/`, needs the sidecar and `WIKIMEDIA_CONTACT` like the build) works through the people recorded as excluded, or only the `--id` ones. It prints a URL on `127.0.0.1` with a random per-run token; open it. For each person it shows the same candidates as the build (Wikidata portrait plus Commons category files, raster, openly licensed only, license shown under each photo) with numbered boxes on every detected face.
+Before you build, set `WIKIMEDIA_CONTACT` (an email or project URL) in `agent/.env`. It is sent only in the
+User-Agent. It raises your [Wikimedia rate limit](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits).
 
-- Single-face photos start picked. In group photos the face closest to the current picks (max cosine) is outlined with a dashed amber box as a suggestion; it is not picked until you click it. Click a box (or Tab to it and press Space) to toggle.
-- Save (Enter) needs at least 1 pick (you have verified every face, so this is lower than the automatic build's 3; a one-photo person matches weakly); at most 10 are stored. Skip (S) leaves the person excluded. Done (D) or Ctrl+C ends the run.
-- Saved people are trusted: no outlier filter. A picked face with cosine below 0.3 against the median of the other picks gets a red box and a warning.
-- Saving writes the gallery file atomically (temp file, then rename), removes the person from the excluded record and never touches other people. On exit, if the gallery changed, it is pushed to R2 (a failure only warns; run `known-gallery-push`).
-- Crawls run one at a time; the next person is fetched in the background. Images, face boxes and embeddings are cached under `agent/.index-state/known-pick-cache/` (uncommitted), so a restart reuses them. Delete that folder to refetch.
-- Run `backfill-known --rescore` afterwards so already indexed faces see the new references.
+| | With a contact | Without |
+|---|---|---|
+| Wikimedia limit, API requests per minute | 200 | 10 |
+| Time between requests | 1.5 s | 6.5 s |
 
-## Remove a person
+- The build is slow on purpose: one request at a time, about 4 for each person.
+- On a 429 answer, it waits as long as Wikimedia asks. After 5 failed people in a row, it saves and stops.
+- It is safe to run again. Finished people are kept.
 
-Delete the entry from `people.json`, run `build-known-gallery` (the person leaves the gallery), then `backfill-known --rescore` to clear their old matches.
+## Back up and restore
 
-## Fix a weak person
+The gallery has a backup in your private R2 bucket.
 
-If a person matches badly or has too few references, run `build-known-gallery --rebuild <id>` to refetch just that person. If they stay weak, remove them or check their Commons category.
+- A changed build pushes it. An unchanged build pushes only if no backup exists.
+- On a new computer, run `known-gallery-pull`. This avoids a build of many hours.
+- `known-gallery-push` backs up at once. `known-gallery-pull --force` replaces a local file.
+- `build-known-gallery` restores the backup first if the local file is missing. `--full` skips this.
 
-## Group photos and URL limits
+> [!NOTE]
+> A new scan on a computer with no gallery file removes known matches from those faces. Run `backfill-known` to
+> restore them.
 
-Photos with one face are the primary references. After that pass, photos with 2 to `MAX_GROUP_FACES` (12) faces are used too, but only
-when the person already has at least one accepted single-face ref (the portrait counts) to act as an anchor. For each such photo every
-face (detection score at least `MIN_DET_SCORE`) is compared with the anchors using the maximum cosine over the anchors (a mean would blur
-pose and age differences). The best face is taken only if its cosine is at least `GROUP_MIN_COSINE` (0.5) and it beats the second-best face
-in the photo by `GROUP_MARGIN` (0.1); its own embedding is stored, and the usual outlier check against the person's median still applies.
-At most `GROUP_PHOTO_LIMIT` (15) group photos are tried per person, and the build stops adding once `MAX_REFS` is reached. Photos with no
-face or more than 12 faces are skipped. Progress shows `group X: picked face (cos 0.61)` or `skip X: no confident face among N`, and the
-final line reports how many refs came from group photos. Constants are in `agent/src/known/buildGallery.ts` next to `MAX_REFS` and
-`MIN_REFS`; they are first guesses, tune them if people end up with wrong faces (raise `GROUP_MIN_COSINE`/`GROUP_MARGIN`) or too few refs.
+## Match existing photos
 
-Batched Wikimedia requests (titles, Wikidata ids) are chunked so the encoded `|`-joined value stays under `MAX_QUERY_CHARS` (6000) in
-addition to the 50 item cap; this avoids HTTP 414 on people with long file names.
+`backfill-known --dry-run` writes nothing. It prints counts, the top 20 for each person, a score histogram and 10 sample
+face ids. `backfill-known` fills faces that have no known match.
+
+- Use `--rescore` after a threshold change, after you remove a person, or after `--rebuild`.
+- If the Worker route is slow, use `--page-size <n>` (1 to 100).
+
+## Pick faces by hand
+
+`known-pick [--id <Q-id>...] [--port <n>]` is for excluded people. It needs the sidecar and `WIKIMEDIA_CONTACT`.
+
+1. Run the command and open the printed `127.0.0.1` URL. It has a random token for this run.
+2. Click each box that shows the person, or Tab to it and press Space. A dashed amber box is only a suggestion.
+3. Press Enter to save (1 to 10 faces), S to skip, or D to finish.
+4. Run `backfill-known --rescore`.
+
+- A red box warns that a picked face does not agree with the others.
+- Saved people are trusted. A person with one photo matches weakly.
+- Downloads are cached in `agent/.index-state/known-pick-cache/`. Delete the folder to fetch again.
+
+## Remove or repair a person
+
+- To remove: delete the line in `people.json`, run `build-known-gallery`, then `backfill-known --rescore`.
+- To repair a weak person: run `build-known-gallery --rebuild <id>`. If it stays weak, remove it.
+
+## Group photos
+
+The build uses single-face photos first. Then it can use group photos, only if the person already has a reference.
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `MAX_GROUP_FACES` | 12 | A photo with more faces is skipped |
+| `GROUP_PHOTO_LIMIT` | 15 | Group photos tried for each person |
+| `MIN_DET_SCORE` | 0.6 | Faces below this detection score are ignored |
+| `GROUP_MIN_COSINE` | 0.5 | Smallest similarity of the best face to a reference |
+| `GROUP_MARGIN` | 0.1 | Smallest lead over the second-best face |
+
+The constants are in `agent/src/known/buildGallery.ts` and are first guesses. If wrong faces get in, raise the last two.
+Batched requests stay below `MAX_QUERY_CHARS` (6000) to avoid HTTP 414.

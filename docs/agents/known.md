@@ -1,56 +1,108 @@
-# Known personalities
+# Agent: known personalities
 
-Agent notes. Read this file before you change this area. Update it with each change.
-The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the repository root.
+Read this file before you change the known-people gallery, its commands, routes or the `known=` filter.
+The core rules are in [`AGENTS.md`](../../AGENTS.md). [Face matching](matching.md) covers the owner's own people.
 
-- `agent/known/people.json` - curated known-people list (Wikidata ids, sorted by name, one object per line, at least 200
-  entries); manage it only through the CLI (`known-search`, `known-add`, `known-check [--offline]`, logic in
-  `agent/src/known/list.ts`), never type ids from memory; process in `agent/known/README.md`
-- Known matching: `scanFaces` matches each kept face's embedding against the local gallery (`agent/.index-state/known-gallery.json`, loaded once per command by `src/known/loadKnownGallery.ts` and passed down as `gallery` / `knownGallery`; missing or corrupt means no matching, the corrupt case warns once) and posts `known: {id, score}` only for a confident match. The gallery is matched only on the agent. Its backup is one R2 object, `known/gallery.json` (same bucket binding as thumbnails), that only the agent can read or write through `PUT`/`GET /ingest/known-gallery` and `GET /ingest/known-gallery/status` (`{exists, size}`, one R2 head; ingest token, outside the Pages proxy allowlist); the Worker never parses it, streams the bytes through (64 MB cap, 413; empty body 400) and does no matching, and no D1 is touched. A gallery built with a different face model than the detection warns once per run and posts no `known`; a face with an undecodable embedding is skipped. Cost is about 3.3 ms per face on the agent machine (405 people x 10 refs), local only.
-- Known agent commands (run from `agent/`): `known-search`, `known-add`, `known-check [--offline]`, `build-known-gallery [--rebuild <id>...] [--retry-excluded] [--full]`
-  (writes `agent/.index-state/known-gallery.json`, uncommitted; incremental; people with fewer than 3 usable openly licensed photos are
-  excluded and recorded in the file (optional `excluded` field: id and ref count) so later builds do not re-crawl them, unless `--rebuild <id>`
-  names them or `--retry-excluded` is passed; `--full` ignores the existing file; Wikimedia failures are retried every run; the client sends `face-gallery-builder/0.1 (<WIKIMEDIA_CONTACT>)` when that optional env var (email or URL, `agent/.env` only, never logged or committed) is set, and paces API requests at 1.5 s with a contact or 6.5 s without (Wikimedia's 200 vs 10 requests per minute buckets, mediawiki.org Wikimedia_APIs/Rate_limits; doubling to 8 s after a 429); Wikidata claims (`wbgetentities`, 50 ids) and Commons imageinfo (50 titles) are batched, about 4 API requests per person, honours `Retry-After` on 429/503 for up to 6 attempts, then throws `RateLimitedError`; 5 rate-limited people in a row stop the build after a checkpoint (non-zero exit); only jpg, jpeg, png and webp files are crawled; downloads go through the same client),
-  `known-gallery-push` and `known-gallery-pull [--force]` (explicit R2 backup: pull refuses to overwrite an existing local file without `--force`). `build-known-gallery` (unless `--full`) starts from the local file, else restores the R2 backup (validated by the same loader; a model mismatch means a full rebuild, a corrupt object warns and is ignored), builds incrementally, then pushes the saved file once at the end if the gallery changed or R2 has no backup yet (status check; a failing status call or push only warns and the build still exits 0; an R2 read error other than 404 aborts the build). `backfill-known` restores from R2 when the local file is missing. Scan commands stay local-only (no R2 traffic): on a new machine run `known-gallery-pull` (or `build-known-gallery`) once. Performance: one R2 put per build that changed the gallery (about 11 MB for 405 people x 10 refs), one R2 get on a restore, one R2 head per unchanged build (the status check), zero D1 queries, and the Worker does no JSON work (the body is streamed through, never parsed); these are Class A (put) and Class B (get) R2 operations, a handful per month.
-  `backfill-known [--dry-run] [--rescore] [--page-size <n>]` (pages stored embeddings through `POST /ingest/faces/embeddings`, matches locally, writes via
-  `POST /ingest/faces/known`; `--rescore` also clears matches that no longer hold and is needed after a threshold change, after removing a
-  person or after `--rebuild` of one; `--page-size` 1 to 100 is the page `limit` knob). A rescan (`index-*`, `backfill-faces --recrop`) on a machine
-  WITHOUT the gallery file resets known matches on the rescanned unassigned and auto faces; a normal `backfill-known` restores them. The
-  committed list is validated with the Worker's limits (name 1 to 200, up to 20 aliases of 1 to 100 characters) by `known-check`. `KNOWN_THRESHOLD` 0.6 (raised from 0.5 after a dry-run on a family library matched only children at 0.50 to 0.54) and `KNOWN_MARGIN` 0.05
-  (`agent/src/known/matcher.ts`) are initial guesses: tune them from `backfill-known --dry-run` before the real run. The seed list
-  is 405 people; how many reach the gallery is reported by the first `build-known-gallery` and is not yet known.
-- Gallery build group photos: after the single-face pass, photos with 2 to `MAX_GROUP_FACES` (12) faces contribute the one face whose max cosine over the accepted single-face refs (anchors; at least one required) is at least `GROUP_MIN_COSINE` (0.5) and leads the next face by `GROUP_MARGIN` (0.1), at most `GROUP_PHOTO_LIMIT` (15) photos per person, never beyond `MAX_REFS`; constants in `agent/src/known/buildGallery.ts`, report field `groupRefs`. Batched Wikimedia requests are chunked to `MAX_QUERY_CHARS` (6000) encoded characters plus 50 items (HTTP 414 fix). Agent-side only: no Worker CPU or D1 impact.
-- `known-pick [--id <Q-id>...] [--port <n>]` (`agent/src/known/pick/`: `server.ts` pure `createPickApp` handler plus an http adapter bound to 127.0.0.1 only,
-  random per-run token required on every call as `X-Pick-Token` or `?token=`, Host header checked, no CORS; `candidates.ts` gather (reuses `candidateTitles` from `buildGallery.ts`, the
-  same `WikimediaClient`) plus the on-disk cache `agent/.index-state/known-pick-cache/` and a one-at-a-time crawl queue; `scoring.ts`; `page.ts` the single HTML page): manual face picker for excluded people.
-  Picks are trusted (no outlier filter, warn below cosine 0.3), at least `MIN_REFS`, at most `MAX_REFS` stored, the file is written atomically (`saveGallery` now writes a temp file then renames),
-  other people are never altered, a changed gallery is pushed to R2 on exit. Agent-only: no Worker route, no D1, embeddings never leave the machine (the page gets boxes, never vectors).
-- Known personalities performance review (phase 1; none of the Worker costs can be measured locally, see `docs/development.md`):
-  matching is agent-side only (about 3.3 ms per face, measured with a synthetic 405 x 10 gallery). Rows read and written per request:
-  `POST /ingest/known-people` 0 read, up to 500 written; `POST /ingest/faces` adds one `json_each` lookup only when a face has `known`;
-  `POST /ingest/faces/known` at most 200 primary-key reads on `known_people` plus at most 200 `faces` rows read and written
-  (the UPDATE only writes rows whose `known_id` or `known_score` actually changes, so a rescore writes only the faces that changed and `updated`
-  counts changed rows); `POST /ingest/faces/embeddings` at most `limit` (100) rows plus one `max(rowid)`, scanning at most
-  5000 rowids, 0 written; `GET /people/known` 2 statements, 0 written, one index row plus one `photos` key lookup per known-matched face
-  (scales with the global count of matched faces that are not ignored); the `known=` filter is one more subquery on `idx_faces_known_shown`. UNMEASURED: the
-  embeddings route CPU and the D1 BLOB decode (D1 may return a number[]; `limit` at most 100 is the knob), and the backfill time, estimated
-  at 1 to 3 minutes for about 5K photos: measure both with `wrangler tail` after deploy.
-- Known personalities UI status: the omnibox and the Timeline `PeopleFilter` were checked in a real browser, light and dark, against the dev mock (`PIXDEX_MOCK=1 npm run dev`); the real library has no known matches yet, so real-data behaviour is unchecked.
-- Known personalities (phase 1, migration `0018_known_people.sql`: table `known_people (id Wikidata Q-id, name, aliases JSON, created_at)`,
-  `faces.known_id`, `faces.known_score`, partial index `idx_faces_known_photo (known_id, photo_id) WHERE known_id IS NOT NULL`). A known
-  match is a suggestion ("looks like"), never a claim of identity: it never sets `person_id` or `assign_status`, is independent of them,
-  and a kept confirmed face keeps its own values. Matching runs only on the agent (cosine against the local gallery); the Worker never
-  loops over embeddings to match. Worker routes: `POST /ingest/known-people` (agent upsert, 1 to 500 people, one `json_each` statement),
-  `POST /ingest/faces/known` (set or clear up to 200 matches, `knownId: null` clears, unknown id is a 400 for the whole request),
-  `POST /ingest/faces/embeddings` (backfill page of raw embedding bytes, `limit` at most 100, scan window of 5000 rowids, follow the
-  `X-Next-Cursor` header), all ingest-token only and out of the proxy allowlist.
-- `POST /ingest/faces` accepts a nullable, optional `known: { id, score }` per face (agent-computed match; null or absent means no
-  match); ids missing from `known_people` are dropped (one `json_each` lookup, only when a face has `known`). Stored in
-  `faces.known_id`/`known_score`.
-- `GET /people/known` (`worker/src/routes/known.ts`, READ_TOKEN plus `X-Viewer-Email`, in the Pages proxy allowlist) lists known
-  personalities with at least one matched face in a photo the viewer can see (`scopeFor`), `photoCount` = distinct visible photos. One
-  grouped aggregate over `idx_faces_known_shown` (faces pinned as outer table with CROSS JOIN) plus one `json_each` name lookup. Its
-  read cost scales with the global count of known-matched faces (index walk, scope filtered after), not with the viewer's photos.
-- `known=<Q1,Q2>` on `/search`, `/timeline` and `/timeline/buckets` (`worker/src/db/known.ts`: `parseKnown`, `knownFilterSql`) is an AND
-  filter: the photo needs a face matched to every id (with or without a person). It shares the cap of 5 with `people` (people take slots
-  first, extra known ids are silently dropped, never a 400), ids are bound, and the subquery walks `idx_faces_known_shown`; an unknown id is just zero results.
+## Parts
+
+| Part | Contents |
+|---|---|
+| `agent/known/people.json` | Curated list: Wikidata ids, sorted by name, one object per line, 200 entries or more |
+| `agent/known/README.md` | How to curate the list |
+| `agent/src/known/list.ts` | `known-search`, `known-add`, `known-check` |
+| `agent/src/known/buildGallery.ts`, `matcher.ts`, `loadKnownGallery.ts` | Gallery build and matching |
+| `agent/src/known/pick/` | `known-pick`: manual face picker |
+| `agent/.index-state/known-gallery.json` | The local gallery (not committed) |
+| `worker/src/routes/known.ts`, `worker/src/db/known.ts` | `GET /people/known`, the `known=` filter |
+| Migration `0018_known_people.sql` | `known_people`, `faces.known_id`, `faces.known_score`, `idx_faces_known_photo` |
+
+## Rules
+
+- A known match is only a suggestion ("looks like"). It never sets `person_id` or `assign_status`.
+- Matching runs only on the agent. The Worker never loops over embeddings to match.
+- The Worker never parses the gallery backup and does not use D1 for it.
+- Manage `people.json` only through the CLI. Do not type ids from memory.
+- The gallery routes and `/ingest/*` need the ingest token and stay out of the proxy allowlist.
+- `known-pick` listens on 127.0.0.1 only. A random token per run is needed on each call, the Host header is checked and
+  there is no CORS. Embeddings never leave the machine: the page gets boxes, not vectors.
+
+## Behaviour
+
+### Matching
+
+- `scanFaces` matches each kept face with the local gallery and posts `known: {id, score}` only for a sure match.
+- No gallery or a corrupt one means no matching. A corrupt one warns once.
+- A gallery from a different face model warns once per run and posts no `known`. A bad embedding skips that face.
+- Constants: `KNOWN_THRESHOLD` 0.6 and `KNOWN_MARGIN` 0.05 (`matcher.ts`). They are initial values: tune them from
+  `backfill-known --dry-run`. The threshold was 0.5, but then only children matched at 0.50 to 0.54 in a family library.
+- A rescan (`index-*`, `backfill-faces --recrop`) on a machine without the gallery resets known matches on unassigned
+  and auto faces. `backfill-known` restores them. A confirmed face keeps its values.
+
+### Commands (from `agent/`)
+
+| Command | Use |
+|---|---|
+| `known-search`, `known-add`, `known-check [--offline]` | Curate the list |
+| `build-known-gallery [--rebuild <id>...] [--retry-excluded] [--full]` | Build the gallery |
+| `known-pick [--id <Q-id>...] [--port <n>]` | Pick faces for excluded people |
+| `known-gallery-push`, `known-gallery-pull [--force]` | R2 backup. Pull needs `--force` to overwrite |
+| `backfill-known [--dry-run] [--rescore] [--page-size <n>]` | Match stored embeddings |
+
+- `known-check` applies the Worker limits: name 1 to 200 characters, 20 aliases of 1 to 100.
+- Use `--rescore` after a threshold change, after you remove a person, or after `--rebuild`. It also clears old matches.
+- `--page-size` is 1 to 100. The list has 405 people.
+
+### Gallery build
+
+- It is incremental. It starts from the local file, else the R2 backup (`--full` starts over).
+- It pushes to R2 once at the end if the gallery changed or R2 has no backup. A push failure only warns.
+- An R2 read error other than 404 stops the build. A model mismatch means a full rebuild. A corrupt object is ignored.
+- A person with fewer than 3 usable, openly licensed photos is excluded and recorded (`excluded`). `--rebuild` and
+  `--retry-excluded` try again.
+- Only `jpg`, `jpeg`, `png` and `webp` files are used.
+- Group photos (2 to 12 faces, `MAX_GROUP_FACES`): take the one face that matches the single-face references at 0.5 or
+  more (`GROUP_MIN_COSINE`) and leads by 0.1 (`GROUP_MARGIN`). At most 15 photos per person (`GROUP_PHOTO_LIMIT`).
+- `known-pick` trusts the picks (no outlier filter, warns below cosine 0.3), needs `MIN_REFS`, stores at most
+  `MAX_REFS`, writes atomically, never changes other people, and pushes on exit.
+- `backfill-known` restores from R2 when the local file is missing. Scan commands never use R2.
+
+### Wikimedia limits
+
+- `WIKIMEDIA_CONTACT` (optional, `agent/.env` only, never logged) goes in the User-Agent
+  `face-gallery-builder/0.1 (<contact>)`.
+- Request pacing: 1.5 s with a contact, 6.5 s without (200 against 10 requests per minute). It doubles to 8 s after 429.
+- Claims and image info are batched (50 per call, `MAX_QUERY_CHARS` 6000), about 4 requests per person.
+- 429 and 503 honour `Retry-After`, 6 attempts, then `RateLimitedError`. 5 such people in a row stop the build.
+
+### Routes
+
+| Route | Contents |
+|---|---|
+| `POST /ingest/known-people` | Upsert 1 to 500 people |
+| `POST /ingest/faces` | Optional `known: {id, score}` per face. Unknown ids are dropped |
+| `POST /ingest/faces/known` | Set or clear up to 200 matches (`knownId: null` clears). An unknown id gives 400 |
+| `POST /ingest/faces/embeddings` | Backfill page: `limit` 100 at most, scan window 5,000 rowids, `X-Next-Cursor` |
+| `PUT`, `GET /ingest/known-gallery`, `GET .../status` | R2 object `known/gallery.json`, 64 MB cap (413), empty body 400 |
+| `GET /people/known` | People with a matched face in a visible photo. `photoCount` is distinct photos |
+
+- `known=<Q1,Q2>` on `/search`, `/timeline` and `/timeline/buckets` is an AND filter. It shares the cap of 5 with
+  `people`. Extra ids are dropped, never a 400. An unknown id gives no results.
+
+## Costs
+
+| Request | D1 rows |
+|---|---|
+| `POST /ingest/known-people` | 0 read, up to 500 written |
+| `POST /ingest/faces` | One `json_each` lookup, only when a face has `known` |
+| `POST /ingest/faces/known` | At most 200 key reads and 200 face rows. Writes only changed rows |
+| `POST /ingest/faces/embeddings` | At most `limit` rows and one `max(rowid)`, 0 written |
+| `GET /people/known` | 2 statements, one index row and one photo key lookup per matched face |
+
+- `GET /people/known` cost follows the global count of matched faces, not the viewer's photos.
+- The `known=` filter adds one subquery on `idx_faces_known_shown`.
+- Agent matching: about 3.3 ms per face (405 people x 10 references, synthetic gallery).
+- Gallery backup: about 11 MB. One R2 put per changed build, one get per restore, one head per unchanged build.
+- Not measured: CPU and BLOB decode of the embeddings route, backfill time (estimate 1 to 3 minutes for 5K photos),
+  how many people reach the gallery, and behaviour with a real library (the UI was checked on mock data, light and
+  dark).
+- Check after deploy with `wrangler tail`. Lower `--page-size` if the route nears 10 ms CPU.

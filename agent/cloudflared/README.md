@@ -1,8 +1,10 @@
 # Cloudflare Tunnel for originals
 
-One-time setup (requires a Cloudflare account with a domain on it):
+This tunnel lets the site get original photos from your computer. You need a Cloudflare account with a domain.
 
-1. Install `cloudflared` (e.g. `brew install cloudflared` on macOS).
+## Set up the tunnel
+
+1. Install `cloudflared`, for example `brew install cloudflared`.
 2. Log in and create the tunnel:
 
    ```bash
@@ -10,55 +12,45 @@ One-time setup (requires a Cloudflare account with a domain on it):
    cloudflared tunnel create pixdex-originals
    ```
 
-   This prints a Tunnel ID and writes credentials to
-   `~/.cloudflared/<TUNNEL_ID>.json`.
+   The command prints a tunnel ID. It writes credentials to `~/.cloudflared/<TUNNEL_ID>.json`.
 
-3. Edit `agent/cloudflared/config.yml`: replace both `<TUNNEL_ID>` placeholders
-   with the ID from step 2, and `<your-domain>` with a domain in your
-   Cloudflare account.
-4. Route DNS for that hostname to the tunnel:
+3. In `agent/cloudflared/config.yml`, replace both `<TUNNEL_ID>` values and `<your-domain>`.
+4. Route DNS to the tunnel:
 
    ```bash
    cloudflared tunnel route dns pixdex-originals pixdex-originals.<your-domain>
    ```
 
-5. Set `ORIGINALS_TOKEN` in `agent/.env` to a random secret. Then give the
-   frontend's Pages Function the same secret and the tunnel URL, as Pages
-   secrets (production and preview) named `ORIGINALS_TOKEN` and
-   `ORIGINALS_BASE_URL=https://pixdex-originals.<your-domain>`. For local dev,
-   put the same two in the root `.env` (see `.env.example`). The browser only
-   ever requests `/api/originals/:id`; the token is sent server-side as a
-   Bearer header.
+5. Set `ORIGINALS_TOKEN` in `agent/.env` to a random secret.
+6. Set two Pages secrets, for production and preview: `ORIGINALS_TOKEN` (the same value) and
+   `ORIGINALS_BASE_URL=https://pixdex-originals.<your-domain>`.
+7. For local development, put the same two values in the root `.env`.
 
-## Optional: Access service token on the hostname
+The browser requests only `/api/originals/:id`. The server side sends the token.
 
-Defense in depth on top of the bearer token. In Zero Trust:
+## Optional: Access service token
 
-1. Access > Service auth > Create service token (e.g. `pixdex-originals-proxy`).
-   Copy the Client ID and Client Secret (the secret is shown once).
-2. Access > Applications > Add > Self-hosted, destination
-   `pixdex-originals.<your-domain>`, with a policy whose action is
-   **Service Auth** including that token. Do not add a human/email policy: it
-   would never match the proxy.
-3. Set `ACCESS_CLIENT_ID` and `ACCESS_CLIENT_SECRET` as Pages secrets
-   (production and preview), and in the root `.env` for local dev.
+This adds a second lock on the hostname.
 
-Set the secrets before enabling the Access app; the proxy sends the headers
-only when both are present.
+1. In Zero Trust, create a service token (Access > Service auth). Copy the Client ID and Client Secret. The secret
+   shows once.
+2. Set `ACCESS_CLIENT_ID` and `ACCESS_CLIENT_SECRET` as Pages secrets, and in the root `.env`.
+3. Create a self-hosted Access application for `pixdex-originals.<your-domain>`. Its policy action is Service Auth,
+   with that token. Do not add an email policy.
 
-## Running it
+> [!IMPORTANT]
+> Set the secrets before you turn on the Access application. The proxy sends the headers only if both are present.
 
-Two processes need to be running at the same time on the machine that has
-your local photos:
+## Run it
+
+Both processes must run on the computer that has the photos.
 
 ```bash
 # terminal 1, from agent/
 npm run dev -- serve-originals
 
-# terminal 2, from anywhere
+# terminal 2, from the repository root
 cloudflared tunnel --config agent/cloudflared/config.yml run pixdex-originals
 ```
 
-If either one isn't running, "View original" links for local-disk photos in
-the web UI simply fail to load — this is expected, not a bug to chase; see
-the spec's Global Constraints on this.
+If one of them is off, "View original" does not work for local photos. This is expected.
