@@ -135,12 +135,38 @@ models. It only asks the Worker which photos are indexed.
 - It skips indexed photos without a download, by their SHA-256.
 - It tries temporary Drive errors again.
 - With `--folder`, the exit code is 1 if a photo failed.
-- Downloads go to `<tmpdir>/pixdex-drive-staging`. At most two photos are there at
-  one time. The agent deletes each after use.
+- Downloads go to `<tmpdir>/pixdex-drive-staging`. At most `INDEX_PARALLEL` + 1
+  photos are there at one time. The agent deletes each after use.
 - `DRIVE_STAGING_MAX_MB` (default 1024) is the largest file size.
 - A new run deletes files that are older than one hour.
 - If Google rejects your login, the agent deletes `agent/.google-token.json`. Run
   the command again to sign in. In "testing" mode, a login expires after 7 days.
+
+### Parallel indexing
+
+`index-drive` can process more than one photo at a time. Put these settings in
+`agent/.env`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `INDEX_PARALLEL` | 1 | Photos in progress at once, 1 to 8. |
+| `OLLAMA_TIMEOUT_SECONDS` | 300 | Time limit for each model request, with the wait in the queue. |
+
+Ollama must accept the same number of requests:
+
+1. Stop Ollama.
+2. Start it with `OLLAMA_NUM_PARALLEL` set to the value of `INDEX_PARALLEL`.
+3. Start `index-drive` again.
+
+Increase the number in steps. Start with 2. For 4, also set
+`OLLAMA_TIMEOUT_SECONDS=900`.
+
+In a test of the analysis step alone (`qwen4:35b-a3b-nvfp4`, M1 Max, 64 GB), one
+photo took 36, 35 and 27 seconds at 1, 2 and 4 requests. One request at 4 passed
+5 minutes and failed. The memory use at 4 with both sidecars is not known.
+
+Each sidecar does one inference at a time. A photo can wait for a sidecar.
+`index-local` and the backfill commands process one photo at a time.
 
 ## Batch indexing
 
