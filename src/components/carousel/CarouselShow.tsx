@@ -144,7 +144,7 @@ export default function CarouselShow(props: {
         {layers.before && layers.before.id !== photo.id && <Layer key={layers.before.id} photo={layers.before} ready={false} leaving label="" />}
         <Layer key={photo.id} photo={photo} ready={state === 'ready'} label={`Photo ${count}`} />
       </div>
-      <Group gap={4} className="pdx-mosaic-toolbar">
+      <Group gap={4} className="pdx-mosaic-toolbar pdx-carousel-toolbar">
         <Control label={view.full ? 'Exit full screen' : 'Full screen'} onClick={view.toggle}>
           {view.full ? <MdFullscreenExit size={26} /> : <MdFullscreen size={26} />}
         </Control>
