@@ -27,4 +27,7 @@ With a free Apple ID, the app stops after 7 days. Install it again to continue.
 
 ## State
 
-The app counts the photos that match the three filters. It does not run a model yet.
+The app counts the photos that match a source (favourites, all photos or an album) and two optional filters.
+It can create a `PixdeX` album. It does not run a model yet.
+
+`app/make-assets.swift` draws the app icon from the PixdeX mark. The logo comes from `docs/`.

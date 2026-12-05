@@ -2,25 +2,70 @@ import Photos
 import SwiftUI
 
 struct ContentView: View {
-    @State private var filters = PhotoFilters()
-    @State private var from2025 = true
+    @AppStorage("source") private var source = PhotoFilters.favourites
+    @AppStorage("from2025") private var from2025 = false
+    @AppStorage("iPhoneOnly") private var iPhoneOnly = false
+    @State private var albums: [UserAlbum] = []
+    @State private var hasAccess = false
     @State private var status = "Tap Count photos."
     @State private var busy = false
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Filters") {
-                    Toggle("Favourites only", isOn: $filters.favouritesOnly)
+                Section {
+                    VStack(spacing: 4) {
+                        Image("Logo").resizable().scaledToFit().frame(maxHeight: 72)
+                            .accessibilityLabel("PixdeX")
+                        Text("On-device test").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                }
+                Section("Photos from") {
+                    Picker("Source", selection: $source) {
+                        Text("Favourites").tag(PhotoFilters.favourites)
+                        Text("All photos").tag(PhotoFilters.all)
+                        ForEach(albums) { Text("Album: \($0.title)").tag($0.id) }
+                    }
+                    if hasAccess && !albums.contains(where: { $0.title == PhotoLibrary.albumName }) {
+                        Button("Create a PixdeX album") { Task { await createAlbum() } }
+                    }
+                }
+                Section("Also filter") {
                     Toggle("Taken from 2025 onwards", isOn: $from2025)
-                    Toggle("Taken on an iPhone", isOn: $filters.iPhoneOnly)
+                    Toggle("Taken on an iPhone", isOn: $iPhoneOnly)
                 }
                 Section {
                     Button("Count photos") { Task { await count() } }.disabled(busy)
                     Text(status)
                 }
             }
-            .navigationTitle("PixdeXTest")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        let access = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        hasAccess = access == .authorized || access == .limited
+        if !hasAccess {
+            status = "No access to photos. Allow it in Settings."
+            return
+        }
+        albums = PhotoLibrary.userAlbums()
+        // A saved album that no longer exists falls back to favourites.
+        let known = [PhotoFilters.favourites, PhotoFilters.all] + albums.map(\.id)
+        if !known.contains(source) { source = PhotoFilters.favourites }
+    }
+
+    private func createAlbum() async {
+        do {
+            try await PhotoLibrary.createAlbum()
+            albums = PhotoLibrary.userAlbums()
+            status = "Album created. In Photos, add photos to the PixdeX album."
+        } catch {
+            status = "Could not create the album: \(error.localizedDescription)"
         }
     }
 
@@ -30,22 +75,20 @@ struct ContentView: View {
             busy = false
             UIApplication.shared.isIdleTimerDisabled = false
         }
-        let access = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
-        guard access == .authorized || access == .limited else {
-            status = "No access to photos. Allow it in Settings."
-            return
-        }
+        await load()
+        guard hasAccess else { return }
         UIApplication.shared.isIdleTimerDisabled = true
-        var chosen = filters
-        chosen.fromYear = from2025 ? 2025 : nil
+        let filters = PhotoFilters(source: source, fromYear: from2025 ? 2025 : nil, iPhoneOnly: iPhoneOnly)
         status = "Searching..."
-        let selection = await PhotoLibrary.select(chosen) { done, total in
+        let selection = await PhotoLibrary.select(filters) { done, total in
             await MainActor.run { status = "Reading camera model: \(done) of \(total)" }
         }
         var lines = ["\(selection.assets.count) photos match."]
-        if chosen.iPhoneOnly { lines.append("\(selection.candidates) before the iPhone filter.") }
+        if filters.iPhoneOnly { lines.append("\(selection.candidates) before the iPhone filter.") }
         if selection.unreadable > 0 { lines.append("\(selection.unreadable) could not be read.") }
-        if access == .limited { lines.append("Access is limited to selected photos.") }
+        if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited {
+            lines.append("Access is limited to selected photos.")
+        }
         status = lines.joined(separator: "\n")
     }
 }

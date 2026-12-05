@@ -15,20 +15,24 @@ targets:
   PixdeXTest:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources: [Sources, Assets.xcassets]
     info:
       path: Info.plist
       properties:
         CFBundleDisplayName: PixdeXTest
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIImageName: LaunchMark
+          UIColorName: LaunchBackground
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UIFileSharingEnabled: true
-        NSPhotoLibraryUsageDescription: Reads your favourite photos to test indexing on this iPhone. Nothing is uploaded.
+        NSPhotoLibraryUsageDescription: Reads the photos you choose to test indexing on this iPhone. It can create a PixdeX album. Nothing is uploaded.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.pixdex.iphonetest
         CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor

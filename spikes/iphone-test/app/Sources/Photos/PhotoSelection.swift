@@ -1,25 +1,50 @@
 import ImageIO
 import Photos
 
-/// The three filters from the design: favourites, capture year, taken on an iPhone.
+/// Which photos the app takes: one source, then two optional filters.
 struct PhotoFilters {
-    var favouritesOnly = true
-    var fromYear: Int? = 2025
-    var iPhoneOnly = true
+    /// "favourites", "all", or the local identifier of a user album.
+    var source = PhotoFilters.favourites
+    var fromYear: Int?
+    var iPhoneOnly = false
+
+    static let favourites = "favourites"
+    static let all = "all"
 }
 
 struct PhotoSelection {
     var assets: [PHAsset] = []
-    /// Photos that pass the favourite and year filters, before the camera filter.
+    /// Photos that pass the source and year filters, before the camera filter.
     var candidates = 0
     /// Photos whose file could not be read, so the camera is not known.
     var unreadable = 0
 }
 
+struct UserAlbum: Identifiable, Hashable {
+    let id: String
+    let title: String
+}
+
 enum PhotoLibrary {
+    static let albumName = "PixdeX"
+
+    static func userAlbums() -> [UserAlbum] {
+        let result = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil)
+        return (0..<result.count)
+            .map { result.object(at: $0) }
+            .map { UserAlbum(id: $0.localIdentifier, title: $0.localizedTitle ?? "Album") }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    static func createAlbum() async throws {
+        try await PHPhotoLibrary.shared().performChanges {
+            _ = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: albumName)
+        }
+    }
+
     static func select(_ filters: PhotoFilters, progress: @escaping (Int, Int) async -> Void) async -> PhotoSelection {
         var clauses = [NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)]
-        if filters.favouritesOnly { clauses.append(NSPredicate(format: "favorite == YES")) }
+        if filters.source == PhotoFilters.favourites { clauses.append(NSPredicate(format: "favorite == YES")) }
         if let year = filters.fromYear,
            let start = Calendar.current.date(from: DateComponents(year: year, month: 1, day: 1)) {
             clauses.append(NSPredicate(format: "creationDate >= %@", start as NSDate))
@@ -27,7 +52,16 @@ enum PhotoLibrary {
         let options = PHFetchOptions()
         options.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: clauses)
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        let result = PHAsset.fetchAssets(with: options)
+
+        let result: PHFetchResult<PHAsset>
+        if filters.source == PhotoFilters.favourites || filters.source == PhotoFilters.all {
+            result = PHAsset.fetchAssets(with: options)
+        } else if let album = PHAssetCollection.fetchAssetCollections(
+            withLocalIdentifiers: [filters.source], options: nil).firstObject {
+            result = PHAsset.fetchAssets(in: album, options: options)
+        } else {
+            return PhotoSelection()
+        }
         let found = (0..<result.count).map { result.object(at: $0) }
 
         var selection = PhotoSelection(candidates: found.count)
