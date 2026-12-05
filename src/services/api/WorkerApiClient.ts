@@ -22,6 +22,7 @@ import type {
   TimelineZoom,
   MosaicPhoto,
   SlideshowPool,
+  CarouselPage,
   GalaxyData,
   TogetherData,
 } from '../../types/api';
@@ -287,6 +288,12 @@ export class WorkerApiClient {
   /** The candidate photos of an album slideshow. */
   async getSlideshow(album: string): Promise<SlideshowPool> {
     return this.getJson<SlideshowPool>(`/albums/slideshow?name=${encodeURIComponent(album)}`);
+  }
+
+  /** One page of an album for the carousel. `after` is the `next` of the page before. */
+  async getCarouselPage(album: string, after?: string): Promise<CarouselPage> {
+    const from = after ? `&after=${encodeURIComponent(after)}` : '';
+    return this.getJson<CarouselPage>(`/albums/carousel?name=${encodeURIComponent(album)}${from}`);
   }
 
   /** People and links of the galaxy. The server limits how often it calculates them. */

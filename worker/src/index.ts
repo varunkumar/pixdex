@@ -10,6 +10,7 @@ import { listKnownRoute } from './routes/known';
 import { mosaicRoute } from './routes/mosaic';
 import { galaxyRoute, togetherRoute } from './routes/galaxy';
 import { slideshowRoute } from './routes/slideshow';
+import { carouselRoute } from './routes/carousel';
 import { faceEmbeddingsRoute, setFaceKnownRoute, upsertKnownPeopleRoute } from './routes/ingest-known';
 import { getKnownGalleryRoute, knownGalleryStatusRoute, putKnownGalleryRoute } from './routes/ingest-known-gallery';
 import { ingestRatingRoute } from './routes/ingest-rating';
@@ -140,6 +141,9 @@ app.get('/albums/contents', albumContentsRoute);
 
 app.use('/albums/slideshow', requireReadToken);
 app.get('/albums/slideshow', slideshowRoute);
+
+app.use('/albums/carousel', requireReadToken);
+app.get('/albums/carousel', carouselRoute);
 
 app.use('/albums/cover', requireReadToken);
 guardedWrite('PUT', '/albums/cover', putAlbumCoverRoute);

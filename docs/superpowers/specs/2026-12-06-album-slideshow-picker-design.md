@@ -86,7 +86,7 @@ to 20 photos for the animated slideshow. A second, simple carousel plays all pho
 - Scope: `scopeFor`. 404 for an album that the viewer cannot see, 400 for an empty name or a bad cursor.
 - Keyset on `(date_time, id)`. Null and empty dates form the last part.
 - SQL builds the list. The Worker passes the text on.
-- New migration: index `idx_photos_album_order (album, date_time, id, content_hash)`, so a page needs no sort.
+- New migration: index `idx_photos_album_order (album, date_time, id, content_hash)`, partial, so a page needs no sort.
 - Add the path to the Pages proxy allowlist. No rate limiter: one request is bounded.
 - The browser asks for the next page when 20 photos remain.
 
@@ -96,7 +96,7 @@ to 20 photos for the animated slideshow. A second, simple carousel plays all pho
 |---|---|---|
 | Animated slideshow: D1 rows read | about 6 for each album photo | 0 beyond the album summary |
 | Animated slideshow: thumbnails | 100 to 300 | 4 to 20 |
-| Carousel page | none | about 500 rows and 1 album row, 0 written |
+| Carousel page | none | about 1,500 rows and 1 album row, 0 written |
 | Carousel originals | none | 1 access check and 1 proxy request for each photo, 1 each 5 s |
 | Photo insert | | 1 more index row written |
 

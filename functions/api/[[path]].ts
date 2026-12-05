@@ -44,6 +44,7 @@ const ALLOWED_PATHS = [
   /^albums$/,
   /^albums\/contents$/,
   /^albums\/slideshow$/,
+  /^albums\/carousel$/,
   /^daily-pick$/,
   /^insights\/[^/]+$/,
   /^photos\/[^/]+$/,

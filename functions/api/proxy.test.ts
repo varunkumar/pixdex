@@ -148,6 +148,13 @@ describe('Pages Function identity', () => {
     expect(new Headers(init.headers).get('x-viewer-email')).toBe('friend@example.com');
   });
 
+  it('forwards GET albums/carousel with the verified email', async () => {
+    await get('/api/albums/carousel?name=A&after=1%7C%7C', 'Friend@example.com');
+    const [[url, init]] = upstreamCalls();
+    expect(String(url)).toBe('https://worker.example.dev/albums/carousel?name=A&after=1%7C%7C');
+    expect(new Headers(init.headers).get('x-viewer-email')).toBe('friend@example.com');
+  });
+
   it('forwards GET albums/contents with the read token and verified email, but not ingest', async () => {
     const res = await get('/api/albums/contents?name=A', ' Friend@Example.com');
     expect(res.status).toBe(200);
