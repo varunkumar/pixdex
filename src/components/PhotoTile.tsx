@@ -27,6 +27,8 @@ interface PhotoTileProps {
   note?: string;
   /** Search results span albums: show the album name (chip in the overlay, tail of the caption line). */
   showAlbum?: boolean;
+  /** Pick mode: a tap picks the photo and does not open it. */
+  pick?: { number: number | null; full: boolean; onToggle: () => void };
 }
 
 /**
@@ -34,25 +36,45 @@ interface PhotoTileProps {
  * its date on one line and a single row of tags (or the AI note) at the bottom; touch devices get one caption line
  * under the image. Both are always in the DOM, CSS (`@media (hover: ...)`) picks which one is visible.
  */
-const PhotoTile = ({ photo, badges, mark, actions, ratio, eager = false, onThumbnailSize, note, showAlbum = false }: PhotoTileProps) => {
+const PhotoTile = ({ photo, badges, mark, actions, ratio, eager = false, onThumbnailSize, note, showAlbum = false, pick }: PhotoTileProps) => {
   const caption = photoCaption(photo);
   const date = formatPhotoDate(photo.dateTime);
   const album = showAlbum ? photo.album : null;
   const tail = note ?? album ?? date;
   const tags = photo.tags.slice(0, MAX_TILE_TAGS);
+  const label = date ? `${caption}, ${date}` : caption;
+  const image = (
+    <img
+      src={workerApiClient.thumbnailUrl(photo)}
+      alt={caption}
+      loading={eager ? 'eager' : 'lazy'}
+      className="pdx-tile-img"
+      onLoad={(e) => onThumbnailSize?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+    />
+  );
 
   return (
     <div className="pdx-tile-item">
       <div className="pdx-tile" style={{ aspectRatio: ratio ?? photoRatio(photo) }}>
-        <Link to={`/photos/${photo.id}`} className="pdx-tile-link" aria-label={date ? `${caption}, ${date}` : caption}>
-          <img
-            src={workerApiClient.thumbnailUrl(photo)}
-            alt={caption}
-            loading={eager ? 'eager' : 'lazy'}
-            className="pdx-tile-img"
-            onLoad={(e) => onThumbnailSize?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
-          />
-        </Link>
+        {!pick ? (
+          <Link to={`/photos/${photo.id}`} className="pdx-tile-link" aria-label={label}>
+            {image}
+          </Link>
+        ) : pick.number === null && pick.full ? (
+          // The list is full: this tile cannot be added, so it is no control.
+          <div className="pdx-tile-link">{image}</div>
+        ) : (
+          <button
+            type="button"
+            className="pdx-tile-link pdx-tile-pick"
+            aria-label={label}
+            aria-pressed={pick.number !== null}
+            onClick={pick.onToggle}
+          >
+            {image}
+            {pick.number !== null && <span className="pdx-tile-number">{pick.number}</span>}
+          </button>
+        )}
         <div className="pdx-tile-overlay">
           {album && <span className="pdx-tile-album">{album}</span>}
           <div className="pdx-tile-info">

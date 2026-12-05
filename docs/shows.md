@@ -1,6 +1,7 @@
-# Shows: Mosaic, People Galaxy and slideshow
+# Shows: Mosaic, People Galaxy, slideshow and carousel
 
-PixdeX has three moving shows. Each one can save a video. All need a browser with WebGPU.
+PixdeX has three moving shows: Mosaic, People Galaxy and the album slideshow. Each one can save a video, and each
+one needs a browser with WebGPU. The album carousel is a plain show of all photos of an album.
 
 ## Mosaic
 
@@ -70,8 +71,11 @@ The galaxy shows how your people connect through shared photos.
 
 A moving collage of the photos of one album.
 
-1. Open an album with 12 photos or more.
+1. Open an album with 4 photos or more.
 2. Select the slideshow icon beside the sort icons.
+3. Select **Create slideshow**.
+4. Tap 4 to 20 photos. You can change the page and the filters.
+5. Select **Play**.
 
 - Select the look icon: Depth drift (photos float in layers), Memory table (prints on a wooden table) or Story river
   (photos on a ribbon of light, in date order).
@@ -89,6 +93,10 @@ A moving collage of the photos of one album.
 ## Album carousel
 
 All photos of one album, one after another, in date order. It works in every browser. There is no video.
+
+1. Open an album.
+2. Select the slideshow icon beside the sort icons.
+3. Select **Play all photos**.
 
 - Each photo stays for 5 seconds after its original shows. The preview picture shows first.
 - Play or pause, or select "Previous photo" and "Next photo". Swipe, or press left or right, to step.

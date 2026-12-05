@@ -1,7 +1,19 @@
 # Albums: cover banner, People and Species tabs
 
 Read this note before you change the album page, the cover banner, framing, album tabs, `/albums/contents`,
-`/albums/carousel` or `species=`. The slideshow icon opens the [slideshow](slideshow.md).
+`/albums/carousel` or `species=`.
+
+## Slideshow menu and pick mode
+
+- `SlideshowMenu` shows with 1 photo or more. "Play all photos" opens the carousel ([shows](shows.md)).
+- "Create slideshow" needs WebGPU and `MIN_SLIDESHOW_PHOTOS` (4). Owners and viewers see it.
+- Pick mode is `pick=1` in the URL, so pages, filters and Back keep it. It waits for `/me`.
+- The picks are in the browser only (`src/slideshow/picks.ts`, key `pixdex.slideshow.picks`), for each viewer and
+  album. A failed storage keeps them in memory. At most 20 (`MAX_PICKS`).
+- A pick is a photo id and its thumbnail hash. A photo with no thumbnail cannot be picked.
+- In pick mode a tile is a button, not a link, and shows no cover control. A full list leaves other tiles inert.
+- `PickBar` shows Play at 4 picks. Play opens the [slideshow](slideshow.md).
+- Pick mode adds no request, no Worker CPU and no D1 read.
 
 ## Parts
 
