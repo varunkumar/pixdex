@@ -1,6 +1,6 @@
 # iPhone on-device test (design)
 
-Status: draft, waits for the owner's approval.
+Status: approved on 2026-12-05.
 
 ## Intent
 
@@ -124,3 +124,15 @@ A short report in this folder with the measurements, the pass table and a recomm
 ## Left to the builder
 
 The app structure, the model file formats and quantization, the report format and the screen layout.
+
+## Progress
+
+Model conversion on the Mac (2026-12-05), compared with PyTorch on the same input:
+
+| Model | File size | Result |
+|---|---|---|
+| BioCLIP 2.5 Huge image encoder, fp16 | 1.2 GB | Cosine similarity 0.99998 or more on 7 images |
+| OWLv2 base with the fixed query, fp16 | 172 MB | Same number of bird boxes on 4 bird photos. Box difference 0.0013 or less. |
+
+These results come from Core ML on the Mac, not from the phone. Speed and memory on the phone are not measured.
+The scripts are in `spikes/iphone-test/convert/`. The converted models are not in git.
