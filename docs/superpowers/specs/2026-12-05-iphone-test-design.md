@@ -144,3 +144,25 @@ The scripts are in `spikes/iphone-test/convert/`. The converted models are not i
 Faces (2026-12-06). The plan was ONNX Runtime on the phone. Its iOS package left GitHub in November 2026,
 so the test converts the two models to Core ML. On the Mac, the app's face code and InsightFace gave on one
 sample image: 6 and 6 faces, box difference under 1 px, embedding cosine 0.9977 or more.
+
+Face test on the iPhone (2026-12-06), 100 favourites, on power. 88 photos were read and 12 were not.
+The cause is not known: videos are not the cause, because the app selects images only.
+
+- Phone and InsightFace on the Mac, same copies: 119 and 119 faces, cosine median 0.9945, lowest 0.9147.
+- Face step: median 0.036 s for each photo. Full run: 11 s. Peak memory: 370 MB.
+
+Species on the Mac (2026-12-06): app code against the species sidecar, 92 images, region IN, no animal-cue guard.
+
+| Input to the two sides | Same decision | Same, where one side names a species |
+|---|---|---|
+| Original JPEG copies (mostly Display P3, which only the app converted) | 82 of 92 | 18 of 28 |
+| sRGB JPEG copies | 87 of 92 | 20 of 25 |
+| Lossless sRGB copies (identical pixels) | 91 of 92 | 22 of 23 |
+
+With the same preprocessing, Core ML and PyTorch gave the same whole-frame decision on all 92 images.
+The app resize differs from Pillow by 1 level at most. The remaining gap comes from the two JPEG decoders,
+which move scores that are near the 0.5 limit.
+
+Next: run **Index** on the iPhone. The app has the models and now records why a photo is not read.
+The species step has not run on the iPhone.
+

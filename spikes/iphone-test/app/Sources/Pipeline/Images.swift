@@ -101,8 +101,25 @@ struct Raster {
 
 enum Models {
     /// Compiles a .mlpackage file and loads it. The caller releases it to free the memory.
-    static func load(_ package: URL) async throws -> MLModel {
-        let compiled = try await MLModel.compileModel(at: package)
+    /// With a cache folder, the compiled model stays there for the next run.
+    static func load(_ package: URL, cache: URL? = nil) async throws -> MLModel {
+        let kept = cache?.appendingPathComponent(package.deletingPathExtension().lastPathComponent + ".mlmodelc")
+        let files = FileManager.default
+        func changed(_ url: URL) -> Date {
+            (try? files.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? .distantPast
+        }
+        var compiled: URL
+        if let kept, files.fileExists(atPath: kept.path), changed(kept) >= changed(package) {
+            compiled = kept
+        } else {
+            compiled = try await MLModel.compileModel(at: package)
+            if let kept {
+                try files.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? files.removeItem(at: kept)
+                try files.moveItem(at: compiled, to: kept)
+                compiled = kept
+            }
+        }
         let configuration = MLModelConfiguration()
         configuration.computeUnits = .all
         return try MLModel(contentsOf: compiled, configuration: configuration)
