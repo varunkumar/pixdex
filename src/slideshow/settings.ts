@@ -1,11 +1,9 @@
 import { isTrack, type TrackId } from '../mosaic/music/tracks';
 import { isLook, type Look } from './layout/types';
-import { MINUTES, type Minutes } from './timeline';
 
 /** The choices of a viewer for the slideshow. A null track is "Off". */
 export interface SlideshowChoices {
   look: Look;
-  minutes: Minutes;
   track: TrackId | null;
 }
 
@@ -25,7 +23,6 @@ export function readSlideshow(viewer: string): SlideshowChoices | null {
   if (!stored) return null;
   return {
     look: isLook(stored.look) ? stored.look : 'drift',
-    minutes: MINUTES.find((m) => m === stored.minutes) ?? 1,
     track: isTrack(stored.track) ? stored.track : null,
   };
 }

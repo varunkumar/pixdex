@@ -647,15 +647,7 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
     const photos = Array.from({ length: to - from }, (_, i) => ({ id: `slide-${from + i}`, hash: `slide-${from + i}` }));
     return sendJson(res, 200, { total: 1200, photos, next: to < 1200 ? String(to) : null });
   }
-  // A large album for the slideshow, also for a small mock album: 3,000 photos, with the pool that the Worker gives.
-  if (path === '/albums/slideshow')
-    return sendJson(res, 200, {
-      total: 3000,
-      photos: Array.from({ length: 891 }, (_, i) => ({
-        id: `slide-${i}`, hash: `slide-${i}`, bucket: Math.floor(i / 9), rank: ((i * 5) % 9) + 1,
-      })),
-    });
-  // `PIXDEX_MOCK_THUMBS=<folder of .jpg files>` gives the slideshow pictures of a real size and format.
+  // `PIXDEX_MOCK_THUMBS=<folder of .jpg files>` gives the carousel pictures of a real size and format.
   const folder = process.env.PIXDEX_MOCK_THUMBS;
   const slide = folder ? /^\/thumbnails\/slide-(\d+)$/.exec(path) : null;
   if (slide) {

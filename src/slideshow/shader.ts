@@ -1,7 +1,7 @@
 /** WGSL of the slideshow: a background for each look, and one quad for each sprite. Premultiplied colours. */
 
-/** Pictures that one view holds. Photo `i` uses layer `i % LAYERS`: 3 scenes of 10 photos need 30. */
-export const LAYERS = 48;
+/** Pictures that one view holds: one for each picked photo (`MAX_PICKS`). Photo `i` uses layer `i % LAYERS`. */
+export const LAYERS = 20;
 /** The side of a layer. Each picture is stretched to the square, and the shader knows its real shape. */
 export const LAYER_PX = 400;
 export const MIP_LEVELS = 5;

@@ -21,7 +21,6 @@ import type {
   TimelineResponse,
   TimelineZoom,
   MosaicPhoto,
-  SlideshowPool,
   CarouselPage,
   GalaxyData,
   TogetherData,
@@ -283,11 +282,6 @@ export class WorkerApiClient {
   async getMosaicPhotos(personIds: string[]): Promise<MosaicPhoto[]> {
     const path = `/people/mosaic?ids=${personIds.map(encodeURIComponent).join(',')}`;
     return (await this.getJson<{ photos: MosaicPhoto[] }>(path)).photos;
-  }
-
-  /** The candidate photos of an album slideshow. */
-  async getSlideshow(album: string): Promise<SlideshowPool> {
-    return this.getJson<SlideshowPool>(`/albums/slideshow?name=${encodeURIComponent(album)}`);
   }
 
   /** One page of an album for the carousel. `after` is the `next` of the page before. */

@@ -78,15 +78,14 @@ A moving collage of the photos of one album.
 5. Select **Play**.
 
 - Select the look icon: Depth drift (photos float in layers), Memory table (prints on a wooden table) or Story river
-  (photos on a ribbon of light, in date order).
-- Select the timer icon for 1, 2 or 3 minutes. Each minute shows about 100 photos from the whole date range. A longer
-  length shows only for a larger album.
-- Your star ratings and the photo score choose the photos. Select the shuffle icon for another mix.
+  (photos on a ribbon of light).
+- The photos play in the order of your taps, 4 in each scene of 12 seconds. 20 photos play for about 1 minute.
+- Select the "Edit photos" icon to change the pick. The browser keeps the pick for each album.
 - Play or pause, and drag the timeline. Swipe, or press left or right, to change the scene. Space plays or pauses.
 - Select a photo to see it. From there, open the photo page. "Back" returns to the same moment.
 - Music, full screen, picture and video work as in the Mosaic.
 - The video is 16:9 with a PixdeX card at each end. The first card shows the album name.
-- A computer makes 4K video. A phone makes 4K for 1 minute, and 1080p for 2 or 3 minutes.
+- The video is 4K. A device that cannot make 4K gives 1080p.
 - The slideshow uses small preview pictures, so a large photo looks a little soft. Your computer can be off.
 - With reduced motion, the show does not play. Use "Previous" and "Next".
 

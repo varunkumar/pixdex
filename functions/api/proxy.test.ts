@@ -141,13 +141,6 @@ describe('Pages Function identity', () => {
     expect(h.get('authorization')).toBe('Bearer secret-token');
   });
 
-  it('forwards GET albums/slideshow with the verified email', async () => {
-    await get('/api/albums/slideshow?name=A', 'Friend@example.com');
-    const [[url, init]] = upstreamCalls();
-    expect(String(url)).toBe('https://worker.example.dev/albums/slideshow?name=A');
-    expect(new Headers(init.headers).get('x-viewer-email')).toBe('friend@example.com');
-  });
-
   it('forwards GET albums/carousel with the verified email', async () => {
     await get('/api/albums/carousel?name=A&after=1%7C%7C', 'Friend@example.com');
     const [[url, init]] = upstreamCalls();

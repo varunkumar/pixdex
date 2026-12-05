@@ -311,8 +311,3 @@ export interface CarouselPage {
   next: string | null;
 }
 
-/** The pool of an album slideshow (`GET /albums/slideshow`): in date order, with the date group and score place. */
-export interface SlideshowPool {
-  total: number;
-  photos: { id: string; hash: string; bucket: number; rank: number }[];
-}
