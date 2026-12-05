@@ -4,7 +4,7 @@ import type { Span } from '../mosaic/music/synth';
 import { INTRO_MS } from '../mosaic/timeline';
 
 /** An album with fewer photos has no slideshow. */
-export const MIN_SLIDESHOW_PHOTOS = 12;
+export const MIN_SLIDESHOW_PHOTOS = 4;
 export const SCENE_MS = 6000;
 /** The photos that one scene brings. */
 export const PER_SCENE = 10;

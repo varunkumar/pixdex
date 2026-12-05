@@ -109,10 +109,10 @@ describe('slideshow page', () => {
     await screen.findByText('album page');
   });
 
-  it('needs 12 photos and WebGPU', async () => {
-    vi.mocked(workerApiClient.getSlideshow).mockResolvedValue(pool(11));
+  it('needs 4 photos and WebGPU', async () => {
+    vi.mocked(workerApiClient.getSlideshow).mockResolvedValue(pool(3));
     renderWithRouter(routes, ['/albums/Trip/slideshow']);
-    expect(await screen.findByRole('alert')).toHaveTextContent('The slideshow needs 12 photos or more.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The slideshow needs 4 photos or more.');
   });
 
   it('says that a browser without WebGPU cannot show it, and sends no request', () => {
