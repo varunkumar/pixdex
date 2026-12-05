@@ -20,7 +20,7 @@ struct ContentView: View {
                     Text(status)
                 }
             }
-            .navigationTitle("PixdeX Test")
+            .navigationTitle("PixdeXTest")
         }
     }
 

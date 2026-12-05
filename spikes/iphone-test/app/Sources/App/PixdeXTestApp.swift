@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct PixdexTestApp: App {
+struct PixdeXTestApp: App {
     var body: some Scene {
         WindowGroup { ContentView() }
     }

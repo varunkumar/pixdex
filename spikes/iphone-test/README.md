@@ -16,8 +16,8 @@ The app uploads nothing and holds no PixdeX token.
 ## Run the app
 
 1. Run `cd spikes/iphone-test/app && xcodegen generate`.
-2. Open `PixdexTest.xcodeproj`.
-3. Select the `PixdexTest` target, then **Signing & Capabilities**, then your team.
+2. Open `PixdeXTest.xcodeproj`.
+3. Select the `PixdeXTest` target, then **Signing & Capabilities**, then your team.
 4. Select your iPhone as the destination and click **Run**.
 
 With a free Apple ID, the app stops after 7 days. Install it again to continue.
