@@ -852,6 +852,11 @@ button.pdx-tile-pick {
   from { opacity: 1; }
   to { opacity: 0; }
 }
+/* A bright photo can be behind the icons. */
+.pdx-mosaic-toolbar.pdx-carousel-toolbar {
+  border-radius: 12px;
+  background: rgb(21 24 33 / 0.75);
+}
 .pdx-mosaic-bar.pdx-carousel-bar {
   width: auto;
   justify-content: center;
