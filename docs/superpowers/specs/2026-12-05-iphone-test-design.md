@@ -4,8 +4,8 @@ Status: draft, waits for the owner's approval.
 
 ## Intent
 
-The owner wants to index the iPhone camera roll (about 25,000 items, and 5,000 to 6,000 more each year).
-A native iOS app must do the indexing on the phone: faces, species and description.
+The owner wants to add selected photos from the iPhone to PixdeX. The library has about 25,000 items,
+but the owner does not want all of them in PixdeX. A native iOS app must do the indexing on the phone: faces, species and description.
 Only thumbnails and metadata go to PixdeX. The originals stay in Apple Photos. The Mac does not take part in daily use.
 
 This test is stage 1 of 3. It answers two questions before we build the app:
@@ -14,6 +14,19 @@ This test is stage 1 of 3. It answers two questions before we build the app:
 2. Is the phone fast enough, and are the face and species results the same as on the Mac?
 
 Stage 2 is the Worker changes. Stage 3 is the full app. Each stage gets its own design.
+
+## Which photos the app takes
+
+The app has these filters as settings. They apply to the full app (stage 3).
+
+| Filter | Default | How the app does it |
+|---|---|---|
+| Favourites only | On | PhotoKit gives the favourite flag |
+| Taken from 2025 onwards | On | PhotoKit gives the capture date |
+| Taken on an iPhone | On | The app reads the camera make and model from the photo file |
+
+A photo that the owner marks as a favourite later goes in at the next run.
+What occurs when the owner removes the mark or deletes the photo is a stage 3 decision.
 
 ## Approaches
 
@@ -44,7 +57,7 @@ The owner chose to test A and B. C is the fallback if A and B are too slow or to
 
 A SwiftUI app in `spikes/iphone-test/` on branch `spike/iphone-test`. It does not merge into `main`.
 
-1. The owner picks the photos with the system photo picker.
+1. The app selects photos with the filters above and shows how many match. The test takes up to 100 of them.
 2. For each photo, the app runs one model at a time and releases it before the next one.
 3. The app writes one JSON report with the results and the measurements. The owner shares the report to the Mac.
 
@@ -63,7 +76,8 @@ If the OWLv2 conversion fails, the test runs species on the whole frame only, an
 
 ## Test set
 
-About 100 photos that the owner picks: wildlife and birds, people, ordinary scenes, and some screenshots.
+Up to 100 photos that match the filters. They must include wildlife or birds, people and ordinary scenes.
+If the favourites do not include these, the owner adds some marks before the test.
 
 For the comparison, the owner copies the same photos to the Mac once with AirDrop. This is a test step only, not a sync.
 The Mac runs the current pipeline on them. The results stay on the Mac and do not go to PixdeX.
@@ -74,21 +88,22 @@ These are proposals. The owner can change them.
 
 | Item | Pass |
 |---|---|
-| Speed | 20 seconds or less for each photo for the full pipeline, over a run of 30 minutes or more |
+| Speed | 60 seconds or less for each photo for the full pipeline, over a run of 30 minutes or more |
 | Memory | No crash in 100 photos |
 | Faces | Same faces found. Median cosine similarity to the Mac embedding is 0.95 or more. |
 | Species | Same species decision as the Mac on 90% of photos or more |
 | Description | The owner reads A, B and the Mac result without model names, and accepts A or B |
 | Heat and battery | Recorded only. They decide how to schedule the backlog. |
 
-At 20 seconds for each photo, 25,000 photos take about 139 hours: about 18 nights of 8 hours on the charger.
+At 60 seconds for each photo, 1,000 photos take about 17 hours: about 2 nights of 8 hours on the charger.
+The number of photos that match the filters is not known yet. The test app shows it.
 
 ## What the owner must provide
 
 - Install Xcode 27 on the Mac. It needs a large download. The internal disk has 57 GB free.
 - Tell me the iOS version of the phone. Approach B needs iOS 27 and Apple Intelligence turned on.
 - Connect the phone, turn on Developer Mode, and sign in to Xcode with an Apple ID.
-- Pick the photos and run the test.
+- Run the test.
 
 A free Apple ID is enough to try. The app then stops after 7 days. A free account may not allow the higher memory
 limit. If the 4B model or BioCLIP needs that limit, the paid Apple Developer Program (US$99 each year) is necessary.
