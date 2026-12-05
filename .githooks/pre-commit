@@ -18,6 +18,12 @@ if git cat-file -e :AGENTS.md 2>/dev/null; then
   fi
 fi
 
+# Doc limits and links (docs/style.md). Runs for docs-only commits too, and for deleted docs.
+if git diff --cached --name-only | grep -q -E '\.md$|^scripts/check-docs\.mjs$'; then
+  echo "pre-commit: docs check"
+  node scripts/check-docs.mjs
+fi
+
 # Docs/markdown-only commits need no gate.
 code=$(printf '%s\n' "$staged" | grep -v -E '^docs/|\.md$|\.todo$|^TODO' || true)
 [ -z "$code" ] && exit 0

@@ -1,9 +1,76 @@
-# Species identification
+# Agent: species identification
 
-Agent notes. Read this file before you change this area. Update it with each change.
-The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the repository root.
+Read this file before you change species detection, storage or backfill.
+The core rules are in [`AGENTS.md`](../../AGENTS.md).
 
-- Species identification (optional, `SPECIES_SIDECAR_URL`, `agent/sidecar/species_server.py`: BioCLIP 2.5 Huge in fp16 on the whole frame plus an OWLv2 bird detector, about 3 GB resident, loopback only, `requirements-species.txt`, no virtualenv; the species text embeddings are computed once per region with the model's own text encoder and cached as `agent/.index-state/species-regions/<region>.bioclip-2.5.v2.npz`; region species GBIF names the model's older taxonomy lacks are resolved through GBIF synonyms once at that build; the 0.5 thresholds were tuned on BioCLIP 2 scores and not re-tuned for 2.5): the vision model names birds badly, so `agent/src/species/` decides
-  (`decide.ts` `decideSpecies`: whole-frame answer for non-birds, bird boxes for birds, each species once with its best score, a second animal in a photo is kept, score below 0.5 dropped; a whole-frame answer below 0.9 also needs a sign of an animal in the vision model's subjects (`cue.ts` `hasAnimalCue`: an animal word, or the last word of the predicted name), because the whole-frame answer is relative and always names the closest animal, so people and scenery photos got mid-confidence toads and turtles; bird boxes are exempt; thresholds from a labelled evaluation, change them only with new evidence),
-  resolves the region (`regions.ts`, committed `agent/species/regions.json`: EXIF position box, else album-name pattern, else the default; GBIF lists from `build-species-regions` in the uncommitted `agent/.index-state/species-regions/`; only region names go to GBIF) and shares `identifySpecies` (`identify.ts`) between indexing and the backfill. Stored in `photos.species` (JSON `[{common, scientific, score, box?}]`) and `photos.species_model` (NULL until scanned, set even when nothing was found), migration `0020_species.sql`; `subjects` is never written with species (the ingest upsert overwrites it). The names are indexed in `search_primary` (bm25 weight 4) and `search_text` via `speciesWords` (`worker/src/db/photos.ts`), and NOT indexed when the owner has set `user_subjects` (their words win; species stay stored and shown). `POST /ingest/photo` takes optional `species` and `speciesModel` (absent keeps the stored ones). Worker routes, ingest token only and out of the proxy allowlist: `POST /ingest/species` (up to 100 photos by content hash; one SELECT by the unique hash index, one batched UPDATE per photo with the search text rebuilt from the row, so repeats never pile up), `POST /ingest/species/pending` (rowid cursor, at most 100, local and Google Drive photos with `species_model` NULL or different, optional `album`) and `POST /ingest/species/summary` (per album total and pending, one pass over `photos`, for `--list`).
-  `backfill-species [--list] [--dry-run] [--album <name>]... [--limit <n>]` is driven by D1 like `backfill-faces` (no folders): pending photos come from the Worker, local files are read by path, Google Drive files through the stored login only (`species/driveReader.ts`, never opens a sign-in, `DRIVE_STAGING_MAX_MB`, in memory), results are written in batches of 25; a missing file or a Drive photo without a login stays pending, five failures in a row stop the run. Performance: Worker CPU is a short JSON parse and string build per photo (no embeddings, no loops over table size); D1 per `POST /ingest/species` of 100 photos: about 100 rows read by the unique `content_hash` index, 100 rows written plus the FTS rewrite per photo (UNMEASURED locally: run `--limit 200`, then `wrangler d1 insights`); `pending` reads about one photo row per photo scanned over a full pass (rowid scan, like faces unscanned); `summary` is one pass over `photos`, only for `--list`; search and timeline queries are unchanged apart from slightly longer `search_text` and `search_primary`. Agent time is about 3 to 5 seconds per photo.
+## Parts
+
+| Part | Contents |
+|---|---|
+| `agent/sidecar/species_server.py` | Optional sidecar: `POST /species?region=` returns raw candidates |
+| `agent/src/species/decide.ts`, `cue.ts` | What to store |
+| `agent/src/species/regions.ts`, `agent/species/regions.json` | Region of a photo |
+| `agent/src/species/identify.ts` | `identifySpecies`, shared by indexing and backfill |
+| `agent/src/species/driveReader.ts` | Reads Drive originals for the backfill |
+| Migration `0020_species.sql` | `photos.species`, `photos.species_model` |
+
+## Rules
+
+- Never write species into `subjects`. The ingest upsert overwrites it on each re-index.
+- Change the thresholds only with new evidence from a labelled evaluation.
+- Do not index species names when the owner has set `user_subjects`. The owner's words win. Species stay stored.
+- Species routes need the ingest token and stay out of the proxy allowlist.
+- Only region names go to GBIF. Species lists stay local.
+
+## Behaviour
+
+### Sidecar
+
+- The reason: the vision model names birds badly.
+- BioCLIP 2.5 Huge (fp16) on the whole frame, and an OWLv2 bird detector. About 3 GB resident. Loopback only.
+- Use `requirements-species.txt` with no virtualenv. `SPECIES_SIDECAR_URL` turns it on.
+- Species text embeddings are computed once per region and cached
+  (`agent/.index-state/species-regions/<region>.bioclip-2.5.v2.npz`).
+- Region names that the model does not know are resolved through GBIF synonyms at that build.
+
+### Decision
+
+- Birds use the bird boxes. Other animals use the whole-frame answer.
+- Each species is stored once with its best score. A second animal in a photo is kept.
+- A score below 0.5 is dropped. The 0.5 thresholds were tuned on BioCLIP 2 and not re-tuned for 2.5.
+- A whole-frame answer below 0.9 also needs an animal sign in the vision subjects (`hasAnimalCue`). The reason: the
+  answer always names the closest animal, so people and scenery got toads and turtles. Bird boxes are exempt.
+- Region: EXIF position box, else album name pattern, else the default. `build-species-regions` gets the GBIF lists.
+
+### Storage and routes
+
+- `photos.species` is JSON `[{common, scientific, score, box?}]`, default `[]`.
+- `photos.species_model` is NULL until scanned. It is set even when nothing was found.
+- Names go into `search_primary` (bm25 weight 4) and `search_text` (`speciesWords` in `worker/src/db/photos.ts`).
+- `POST /ingest/photo` takes optional `species` and `speciesModel`. Absent keeps the stored values.
+
+| Route | Contents |
+|---|---|
+| `POST /ingest/species` | Up to 100 photos by content hash. Rebuilds search text from the row |
+| `POST /ingest/species/pending` | Rowid cursor, 100 at most, local and Drive photos not scanned with the model, optional `album` |
+| `POST /ingest/species/summary` | Total and pending per album, for `--list` |
+
+### Backfill
+
+`backfill-species [--list] [--dry-run] [--album <name>]... [--limit <n>]`
+
+- It follows D1, so it needs no folders.
+- It reads local files by path, and Drive files with the stored login only (never a sign-in), in memory, with the
+  `DRIVE_STAGING_MAX_MB` cap.
+- It writes in batches of 25.
+- A missing file, or a Drive photo without a login, stays pending. Five failures in a row stop the run.
+
+## Costs
+
+- Worker CPU: a short JSON parse and string build per photo. No embeddings, no loops over table size.
+- `POST /ingest/species` of 100 photos: about 100 rows read by the `content_hash` index, 100 written, plus an FTS
+  rewrite per photo (not measured locally).
+- `pending`: about one photo row per photo over a full pass. `summary`: one pass over `photos`, only for `--list`.
+- Search and timeline queries are unchanged. `search_text` and `search_primary` are slightly longer.
+- Agent time: about 3 to 5 s per photo.
+- First run: use `--limit 200`, then check `wrangler d1 insights` before you scale up.

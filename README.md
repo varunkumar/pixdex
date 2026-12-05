@@ -26,6 +26,7 @@ files stay on your disk or in Google Drive.
 - **Daily pick:** See one of your best nature or wildlife photos each day.
 - **Review:** Give 1 to 5 stars. Correct the title, species and tags.
 - **People:** Name face groups. PixdeX then finds more photos of each person.
+- **Galaxy:** See how your people connect through shared photos, year by year.
 - **Mosaic:** Watch photos form the face of a person, and move from face to face.
 - **Slideshow:** Watch an album as a moving collage, with music, and save it as a video.
 - **Sharing:** Give other people read access to an album.
@@ -59,7 +60,7 @@ token. For more data, see [Architecture](docs/architecture.md).
 ### Prerequisites
 
 - Node.js 18 or later
-- A deployed `worker/` (see [Development guide](docs/development.md))
+- A deployed `worker/` (see [Deployment](docs/deployment.md))
 - For indexing: [Ollama](https://ollama.com)
 - For the optional sidecars: Python 3.11 or 3.12
 
@@ -92,13 +93,15 @@ npm run dev -- index-batch /Volumes/T9/Photos  # many albums, can resume
 
 | Guide | Contents |
 |---|---|
-| [Browse and review](docs/browsing.md) | Timeline, albums, grids, daily pick, ratings |
+| [Browse and review](docs/browsing.md) | Timeline, albums, grids, dashboard, daily pick, ratings |
+| [Shows](docs/shows.md) | Mosaic, People Galaxy, album slideshow, videos |
 | [Search](docs/search.md) | Search box, filters, dates, AI Search |
 | [Index photos](docs/indexing.md) | Agent setup, models, Drive, batch, move, sidecars |
 | [People](docs/people.md) | Names, matching, review, ignore, known personalities |
 | [Sharing and access](docs/sharing.md) | Album sharing, invite-only access, originals |
 | [Architecture](docs/architecture.md) | Parts, data flow, configuration |
-| [Development](docs/development.md) | Commands, deploys, rollout steps |
+| [Development](docs/development.md) | Commands, checks, conventions |
+| [Deployment](docs/deployment.md) | Deploys, migrations, first rollout |
 | [Manual data updates](docs/manual-updates.md) | Safe changes to live data |
 
 ## Develop and deploy
