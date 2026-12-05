@@ -13,6 +13,7 @@ import { pendingSpeciesSql, SPECIES_ROWS_BY_HASH_SQL } from '../src/routes/inges
 import { mosaicPhotosSql } from '../src/routes/mosaic';
 import { galaxySql, togetherSql } from '../src/routes/galaxy';
 import { slideshowBinds, slideshowSql } from '../src/routes/slideshow';
+import { carouselSql } from '../src/routes/carousel';
 
 import { ON_THIS_DAY_SQL } from '../src/insights/onThisDay';
 import { PEOPLE_SQL } from '../src/insights/people';
@@ -68,6 +69,17 @@ describe('query plans (no unbounded scans on the new owner paths)', () => {
     const p = await plan(slideshowSql(s.sql), ...slideshowBinds('a', 100, s.params));
     expect(p).toMatch(/SEARCH ph USING COVERING INDEX idx_photos_album_cover \(album=\?/);
     expect(p).not.toMatch(/SCAN ph\b|SCAN photos\b/);
+  });
+
+  it.each([
+    { part: 0, key: ['2020', 'p1'] },
+    { part: 1, key: ['p1'] },
+    { part: 2, key: [''] },
+  ] as const)('part $part of a carousel page is one range of the order index, with no sort', async ({ part, key }) => {
+    const s = scopeFor(U, 'ph.album');
+    const p = await plan(carouselSql(part, s.sql), 'a', ...key, ...s.params, 501, 500, 500, 500);
+    expect(p).toMatch(/SEARCH ph USING COVERING INDEX idx_photos_album_order \(album=\?/);
+    expect(p).not.toMatch(/SCAN ph\b|SCAN photos\b|TEMP B-TREE FOR ORDER BY/);
   });
 
   it('shared photos walk one person index and probe the other person by photo', async () => {

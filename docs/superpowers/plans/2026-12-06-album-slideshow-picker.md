@@ -51,7 +51,7 @@ The album page gets a pick mode. The slideshow engine keeps its renderer and cha
   each id once (1,200 photos: 700 dated with shared dates, 500 NULL, then also exact 500 and 1,000 dated); 400 for an
   empty name or a bad cursor; 404 for a hidden album; a viewer of a shared album gets 200.
 - [ ] Add the plan test: each part uses `idx_photos_album_order`, with no `SCAN ph` and no `TEMP B-TREE`.
-- [ ] Add a cost test with 16,000 photos: one page reads fewer than 1,200 rows. Print the number for the PR.
+- [ ] Add a cost test with 16,000 photos: one page reads fewer than 1,600 rows. Print the number for the PR.
 - [ ] Run `cd worker && npx vitest run carousel query-plans`. Expect failures.
 - [ ] Write the route, the migration (`idx_photos_album_order ON photos(album, date_time, id, content_hash)`),
   the route registration, the proxy path, the type and the client method.
