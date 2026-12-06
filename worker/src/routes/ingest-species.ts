@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import * as z from 'zod/mini';
 import type { Env } from '../types';
+import { isPhoneCaller } from '../auth';
 import { primaryTextForRow, searchTextForRow, speciesListSchema, speciesModelSchema, type PhotoRow } from '../db/photos';
 
 const MAX_PHOTOS = 100;
@@ -41,6 +42,10 @@ export async function ingestSpeciesRoute(c: Context<{ Bindings: Env }>) {
   const rows = await c.env.DB.prepare(SPECIES_ROWS_BY_HASH_SQL)
     .bind(JSON.stringify([...byHash.keys()]))
     .all<PhotoRow>();
+  // A phone token changes only iPhone photos (the rows are read already, so no extra query).
+  if (isPhoneCaller(c) && rows.results.some((r) => r.source !== 'iphone')) {
+    return c.json({ error: 'photo belongs to another source' }, 409);
+  }
 
   const update = c.env.DB.prepare('UPDATE photos SET species = ?, species_model = ?, search_text = ?, search_primary = ? WHERE id = ?');
   const statements = rows.results.map((row) => {

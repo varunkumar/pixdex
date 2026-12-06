@@ -30,8 +30,17 @@ const PHONE_ROUTES: Array<[string, string]> = [
   ['POST', '/ingest/faces'],
   ['POST', '/ingest/species'],
   ['POST', '/ingest/places'],
-  ['POST', '/ingest/rating'],
 ];
+
+type IngestVars = { Variables: { ingestCaller?: 'phone' } };
+
+/**
+ * True when the request came with a phone token. A phone caller may write only rows with source 'iphone' (no other
+ * source, no other path form): a stored `path` of a local photo is a file that the originals server streams.
+ */
+export function isPhoneCaller(c: Context): boolean {
+  return (c as Context<IngestVars>).get('ingestCaller') === 'phone';
+}
 
 function isPhoneRoute(method: string, path: string): boolean {
   const parts = path.split('/');
@@ -58,6 +67,7 @@ export async function requireIngestToken(
   const phone =
     tokenMatches(token, c.env.INGEST_TOKEN_PHONE) || tokenMatches(token, c.env.INGEST_TOKEN_PHONE_NEXT);
   if (phone && isPhoneRoute(c.req.method, new URL(c.req.url).pathname)) {
+    (c as unknown as Context<IngestVars>).set('ingestCaller', 'phone');
     return next();
   }
 

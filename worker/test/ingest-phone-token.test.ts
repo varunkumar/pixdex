@@ -60,3 +60,134 @@ describe('phone ingest token', () => {
     expect((await call('POST', '/ingest/faces/embeddings', env.INGEST_TOKEN)).status).not.toBe(401);
   });
 });
+
+const LOCAL_ID = '123e4567-e89b-12d3-a456-426614174100';
+const PHONE_ID = '123e4567-e89b-12d3-a456-426614174200';
+const LOCAL_HASH = 'local-hash-000000001';
+const PHONE_HASH = 'phone-hash-000000001';
+
+const base = {
+  filename: 'x.jpg',
+  subjects: [],
+  colors: [],
+  patterns: [],
+  tags: [],
+  description: '',
+  suggestedCaption: '',
+  suggestedHashtags: [],
+  modelProvider: 'none',
+  modelName: 'none',
+  ownerEmail: 'owner@example.com',
+};
+const localPhoto = { ...base, id: LOCAL_ID, contentHash: LOCAL_HASH, source: 'local', path: '/Users/me/a.jpg' };
+const phonePhoto = { ...base, id: PHONE_ID, contentHash: PHONE_HASH, source: 'iphone', path: 'ph://ABC/L0/001' };
+
+describe('phone token writes only iPhone photos', () => {
+  beforeEach(async () => {
+    mutableEnv.INGEST_TOKEN_PHONE = 'phone-a';
+    await env.DB.prepare('DELETE FROM faces').run();
+    await env.DB.prepare('DELETE FROM photos').run();
+    expect((await call('POST', '/ingest/photo', env.INGEST_TOKEN, localPhoto)).status).toBe(201);
+  });
+  afterEach(() => {
+    delete mutableEnv.INGEST_TOKEN_PHONE;
+  });
+
+  async function row(id: string) {
+    return env.DB.prepare('SELECT source, path, drive_file_id FROM photos WHERE id = ?').bind(id).first<{
+      source: string;
+      path: string | null;
+      drive_file_id: string | null;
+    }>();
+  }
+
+  it('a valid iPhone photo is stored', async () => {
+    expect((await call('POST', '/ingest/photo', 'phone-a', phonePhoto)).status).toBe(201);
+    expect(await row(PHONE_ID)).toEqual({ source: 'iphone', path: 'ph://ABC/L0/001', drive_file_id: null });
+    // A resend of the same iPhone photo updates it.
+    expect((await call('POST', '/ingest/photo', 'phone-a', phonePhoto)).status).toBe(201);
+  });
+
+  it('source local with the phone token gives 400', async () => {
+    const res = await call('POST', '/ingest/photo', 'phone-a', { ...phonePhoto, source: 'local', path: '/Users/me/.ssh/id_rsa' });
+    expect(res.status).toBe(400);
+    expect(await row(PHONE_ID)).toBeNull();
+  });
+
+  it('a path that is not ph:// gives 400', async () => {
+    expect((await call('POST', '/ingest/photo', 'phone-a', { ...phonePhoto, path: '/etc/passwd' })).status).toBe(400);
+    const { path: _path, ...noPath } = phonePhoto;
+    expect((await call('POST', '/ingest/photo', 'phone-a', noPath)).status).toBe(400);
+  });
+
+  it('a driveFileId gives 400', async () => {
+    expect((await call('POST', '/ingest/photo', 'phone-a', { ...phonePhoto, driveFileId: 'drive-1' })).status).toBe(400);
+  });
+
+  it('an update of a row from another source gives 409 and keeps the row', async () => {
+    const res = await call('POST', '/ingest/photo', 'phone-a', { ...phonePhoto, id: LOCAL_ID, contentHash: LOCAL_HASH });
+    expect(res.status).toBe(409);
+    expect(await row(LOCAL_ID)).toEqual({ source: 'local', path: '/Users/me/a.jpg', drive_file_id: null });
+  });
+
+  it('the agent token keeps its behavior', async () => {
+    const moved = { ...localPhoto, path: '/Users/me/b.jpg' };
+    expect((await call('POST', '/ingest/photo', env.INGEST_TOKEN, moved)).status).toBe(201);
+    expect((await row(LOCAL_ID))?.path).toBe('/Users/me/b.jpg');
+  });
+
+  it('the phone token cannot replace the thumbnail of another source', async () => {
+    const put = (hash: string, token: string) =>
+      SELF.fetch(`https://example.com/ingest/thumbnail/${hash}`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'image/jpeg' },
+        body: new Uint8Array([1, 2, 3]),
+      });
+    expect((await put(LOCAL_HASH, 'phone-a')).status).toBe(409);
+    expect((await put(PHONE_HASH, 'phone-a')).status).toBe(201);
+    expect((await put(LOCAL_HASH, env.INGEST_TOKEN)).status).toBe(201);
+  });
+
+  it('the phone token cannot set faces, species or places of another source', async () => {
+    expect((await call('POST', '/ingest/faces', 'phone-a', { contentHash: LOCAL_HASH, model: 'buffalo_l', faces: [] })).status).toBe(409);
+    const species = { model: 'bioclip-2.5', photos: [{ contentHash: LOCAL_HASH, species: [] }] };
+    expect((await call('POST', '/ingest/species', 'phone-a', species)).status).toBe(409);
+    expect((await call('POST', '/ingest/places', 'phone-a', { photos: [{ contentHash: LOCAL_HASH, place: 'Pune, IN' }] })).status).toBe(409);
+    const stored = await env.DB.prepare('SELECT faces_scanned_model, species_model, place FROM photos WHERE id = ?').bind(LOCAL_ID).first();
+    expect(stored).toEqual({ faces_scanned_model: null, species_model: null, place: null });
+  });
+
+  it('the phone token sets faces, species and places of an iPhone photo', async () => {
+    expect((await call('POST', '/ingest/photo', 'phone-a', phonePhoto)).status).toBe(201);
+    expect((await call('POST', '/ingest/faces', 'phone-a', { contentHash: PHONE_HASH, model: 'buffalo_l', faces: [] })).status).toBe(200);
+    const species = { model: 'bioclip-2.5', photos: [{ contentHash: PHONE_HASH, species: [] }] };
+    expect((await call('POST', '/ingest/species', 'phone-a', species)).status).toBe(200);
+    expect((await call('POST', '/ingest/places', 'phone-a', { photos: [{ contentHash: PHONE_HASH, place: 'Pune, IN' }] })).status).toBe(200);
+  });
+
+  it('the phone token gives 401 on the rating route; the agent token still uses it', async () => {
+    expect((await call('POST', '/ingest/rating', 'phone-a', { contentHash: LOCAL_HASH, score: 5 })).status).toBe(401);
+    expect((await call('POST', '/ingest/rating', env.INGEST_TOKEN, { contentHash: LOCAL_HASH, score: 5 })).status).toBe(200);
+  });
+
+  it('check-hashes with facesModel lists the iPhone photos that still need faces', async () => {
+    expect((await call('POST', '/ingest/photo', 'phone-a', phonePhoto)).status).toBe(201);
+    const ask = async () =>
+      (await call('POST', '/ingest/check-hashes', 'phone-a', { hashes: [LOCAL_HASH, PHONE_HASH, 'none'], facesModel: 'buffalo_l' })).json<{
+        known: string[];
+        facesPending: string[];
+      }>();
+    let reply = await ask();
+    expect(reply.known.sort()).toEqual([LOCAL_HASH, PHONE_HASH].sort());
+    // A photo of another source is never pending: the phone may not send its faces.
+    expect(reply.facesPending).toEqual([PHONE_HASH]);
+    expect((await call('POST', '/ingest/faces', 'phone-a', { contentHash: PHONE_HASH, model: 'buffalo_l', faces: [] })).status).toBe(200);
+    reply = await ask();
+    expect(reply.facesPending).toEqual([]);
+  });
+
+  it('check-hashes without facesModel keeps its reply', async () => {
+    const reply = await (await call('POST', '/ingest/check-hashes', env.INGEST_TOKEN, { hashes: [LOCAL_HASH] })).json();
+    expect(reply).toEqual({ known: [LOCAL_HASH] });
+  });
+});

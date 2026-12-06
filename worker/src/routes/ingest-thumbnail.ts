@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import type { Env } from '../types';
 import { userOf } from '../access';
+import { isPhoneCaller } from '../auth';
 import { photoAccess } from '../db/visibility';
 
 const CONTENT_HASH_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
@@ -24,6 +25,13 @@ export async function putThumbnailRoute(c: Context<{ Bindings: Env }>) {
   const bytes = await c.req.arrayBuffer();
   if (bytes.byteLength > MAX_THUMBNAIL_BYTES) {
     return c.text('Payload Too Large', 413);
+  }
+
+  // A phone token may not replace the thumbnail of a photo from another source: one UNIQUE(content_hash) read,
+  // phone requests only (each new iPhone photo sends one thumbnail).
+  if (isPhoneCaller(c)) {
+    const row = await c.env.DB.prepare('SELECT source FROM photos WHERE content_hash = ?').bind(contentHash).first<{ source: string }>();
+    if (row && row.source !== 'iphone') return c.text('Conflict', 409);
   }
 
   await c.env.THUMBNAILS.put(keyFor(contentHash), bytes, {
