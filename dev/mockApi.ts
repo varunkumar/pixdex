@@ -789,6 +789,60 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
   if (path === '/insights/on-this-day') return sendJson(res, 200, onThisDay(url.searchParams.get('date') ?? ''));
   const insight = /^\/insights\/([^/]+)$/.exec(path);
   if (insight) return sendJson(res, 200, { day: new Date().toISOString().slice(0, 10), facts: INSIGHTS[insight[1]] ?? [] });
+  // One photo for the detail page: the library entry plus invented camera data, and three faces (auto, confirmed, unnamed).
+  const photoRoute = /^\/photos\/([^/]+?)(\/faces)?$/.exec(path);
+  if (photoRoute && method === 'GET') {
+    const entry = LIBRARY.find((m) => m.photo.id === photoRoute[1]) ?? LIBRARY[0];
+    if (photoRoute[2]) {
+      const face = (n: number, over: Partial<SerializedFace>): SerializedFace => ({
+        id: `detail-face-${n}`,
+        photoId: entry.photo.id,
+        thumbnailUrl: `/thumbnails/${entry.photo.id}`,
+        cropUrl: null,
+        bbox: { x: 0.1 + n * 0.28, y: 0.2, w: 0.2, h: 0.3 },
+        detScore: 0.99,
+        personId: null,
+        personName: null,
+        status: 'unassigned',
+        matchScore: null,
+        ignored: false,
+        ...over,
+      });
+      return sendJson(res, 200, {
+        faces: [
+          face(0, { personId: 'own-asha', personName: 'Asha Rao', status: 'confirmed' }),
+          face(1, { personId: 'own-ravi', personName: 'Ravi Menon', status: 'auto', matchScore: 0.8 }),
+          face(2, {}),
+        ],
+      });
+    }
+    return sendJson(res, 200, {
+      ...entry.photo,
+      width: 4000,
+      height: 3000,
+      format: 'jpeg',
+      fileSize: 9_703_582,
+      cameraModel: 'NIKON Z 8',
+      lensModel: 'VR 200-500mm f/5.6E',
+      focalLength: 500,
+      fNumber: 5.6,
+      exposureTime: 1 / 250,
+      iso: 2500,
+      colors: ['orange'],
+      patterns: ['stripes'],
+      tags: ['big cat', 'wildlife'],
+      subjects: ['tiger'],
+      season: 'winter',
+      environment: 'Dry deciduous forest with tall grass.',
+      description: 'A tiger rests on a sunlit rock above the grass.',
+      suggestedCaption: 'Stripes for days.',
+      suggestedHashtags: ['tiger'],
+      canEdit: true,
+      userRating: 4,
+      combinedScore: 7.8,
+      favorite: false,
+    });
+  }
   if (path === '/search') return sendJson(res, 200, search(url.searchParams));
   // One page of month groups from the dummy library, whatever the zoom, so the Timeline has something to lay out.
   if (path === '/timeline') return sendJson(res, 200, { groups: timelineMonths().slice(0, 6), nextCursor: null });
