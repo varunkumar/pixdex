@@ -10,23 +10,27 @@ enum SiteRoutes {
 
 enum NavigationDecision: Equatable {
     case allow
-    /// Open in the system browser.
+    /// Open in the system browser (the user tapped a link to another host).
     case external
+    /// A main-frame move to another host with no tap, while a session exists: Access ended the session.
+    case sessionEnded
     case cancel
 }
 
-/// The web view stays on the site host. `pixdex-original` loads in the web view (the handler checks the id).
+/// The web view stays on the site host. The main frame loads only the site host (https) and `pixdex-original`.
+/// A subframe loads only the site host or `about:blank`.
 enum NavigationPolicy {
-    static func decide(url: URL, siteURL: URL, isMainFrame: Bool) -> NavigationDecision {
-        switch url.scheme?.lowercased() {
-        case OriginalSchemeHandler.scheme, "about", "blob", "data":
-            return .allow
-        case "https", "http":
-            if !isMainFrame { return .allow }
-            return url.host?.lowercased() == siteURL.host?.lowercased() ? .allow : .external
-        default:
-            return .cancel
-        }
+    static func decide(url: URL, siteURL: URL, isMainFrame: Bool, userInitiated: Bool, hasSession: Bool) -> NavigationDecision {
+        let scheme = url.scheme?.lowercased()
+        let host = url.host?.lowercased()
+        let onSite = host != nil && host == siteURL.host?.lowercased()
+        if scheme == "about" { return !isMainFrame && url.absoluteString == "about:blank" ? .allow : .cancel }
+        if scheme == OriginalSchemeHandler.scheme { return isMainFrame ? .allow : .cancel }
+        guard scheme == "https" || scheme == "http" else { return .cancel }
+        if onSite { return scheme == "https" ? .allow : .cancel }
+        guard isMainFrame else { return .cancel }
+        if userInitiated { return .external }
+        return hasSession ? .sessionEnded : .cancel
     }
 }
 
@@ -39,6 +43,8 @@ struct SiteWebView: UIViewRepresentable {
     let url: URL
     let loadID: Int
     let handler: OriginalSchemeHandler
+    let hasSession: Bool
+    let onSessionEnded: () -> Void
 
     static func makeConfiguration(handler: OriginalSchemeHandler) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
@@ -49,7 +55,7 @@ struct SiteWebView: UIViewRepresentable {
         return configuration
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(siteURL: siteURL) }
+    func makeCoordinator() -> Coordinator { Coordinator(siteURL: siteURL, hasSession: hasSession, onSessionEnded: onSessionEnded) }
 
     func makeUIView(context: Context) -> WKWebView {
         let webView = WKWebView(frame: .zero, configuration: Self.makeConfiguration(handler: handler))
@@ -70,6 +76,8 @@ struct SiteWebView: UIViewRepresentable {
 
     func updateUIView(_ webView: WKWebView, context: Context) {
         context.coordinator.siteURL = siteURL
+        context.coordinator.hasSession = hasSession
+        context.coordinator.onSessionEnded = onSessionEnded
         if context.coordinator.loadedID != loadID {
             context.coordinator.loadedID = loadID
             webView.load(URLRequest(url: url))
@@ -79,9 +87,13 @@ struct SiteWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var siteURL: URL
         var loadedID: Int?
+        var hasSession: Bool
+        var onSessionEnded: () -> Void
         weak var webView: WKWebView?
 
-        init(siteURL: URL) { self.siteURL = siteURL }
+        init(siteURL: URL, hasSession: Bool, onSessionEnded: @escaping () -> Void) {
+            (self.siteURL, self.hasSession, self.onSessionEnded) = (siteURL, hasSession, onSessionEnded)
+        }
 
         @objc func refresh(_ control: UIRefreshControl) {
             if webView?.url == nil { webView?.load(URLRequest(url: siteURL)) } else { webView?.reload() }
@@ -91,12 +103,16 @@ struct SiteWebView: UIViewRepresentable {
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let url = navigationAction.request.url else { return decisionHandler(.cancel) }
             let isMain = navigationAction.targetFrame?.isMainFrame ?? true
-            switch NavigationPolicy.decide(url: url, siteURL: siteURL, isMainFrame: isMain) {
+            let tap = navigationAction.navigationType == .linkActivated
+            switch NavigationPolicy.decide(url: url, siteURL: siteURL, isMainFrame: isMain, userInitiated: tap, hasSession: hasSession) {
             case .allow: decisionHandler(.allow)
             case .cancel: decisionHandler(.cancel)
             case .external:
                 decisionHandler(.cancel)
                 UIApplication.shared.open(url)
+            case .sessionEnded:
+                decisionHandler(.cancel)
+                onSessionEnded()
             }
         }
 
@@ -104,11 +120,12 @@ struct SiteWebView: UIViewRepresentable {
         /// simple answer is to load the URL in this same web view. Back returns to the page.
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                      for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-            guard let url = navigationAction.request.url else { return nil }
-            switch NavigationPolicy.decide(url: url, siteURL: siteURL, isMainFrame: true) {
+            // A new window opens only on a tap. A script with no tap gets nothing.
+            guard navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url else { return nil }
+            switch NavigationPolicy.decide(url: url, siteURL: siteURL, isMainFrame: true, userInitiated: true, hasSession: hasSession) {
             case .allow: webView.load(URLRequest(url: url))
             case .external: UIApplication.shared.open(url)
-            case .cancel: break
+            case .cancel, .sessionEnded: break
             }
             return nil
         }
