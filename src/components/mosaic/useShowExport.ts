@@ -5,6 +5,7 @@ import type { Sound } from '../../mosaic/music/synth';
 import { videoChoice, type VideoChoice } from '../../mosaic/support';
 import { removeVideoFiles } from '../../mosaic/videoStore';
 import { keepAwake } from '../../mosaic/wakeLock';
+import { isPixdexApp } from '../../services/originals';
 import { useLeaveGuard } from './useLeaveGuard';
 import type { VideoJob } from './VideoProgress';
 
@@ -17,10 +18,15 @@ const pauseForPhone = () => new Promise<void>((done) => window.setTimeout(done, 
 /** A touch screen as the main pointer: a phone or a tablet. */
 const isPhone = () => window.matchMedia('(pointer: coarse)').matches;
 const videoFile = (file: { blob: Blob; name: string }) => new File([file.blob], file.name, { type: 'video/mp4' });
+/** The app can only share a video: its web view blocks the `blob:` link of a save. */
+const appCanShareVideo = () =>
+  navigator.canShare?.({ files: [videoFile({ blob: new Blob([new Uint8Array(1)]), name: 'show.mp4' })] }) ?? false;
 
 /**
  * The picture and the video of a show: save, progress, cancel, share and download. It asks before an unsaved video is
- * lost, with `guard`: the show must render a `LeaveDialog`. The Mosaic and the People Galaxy use it.
+ * lost, with `guard`: the show must render a `LeaveDialog`. The Mosaic, the People Galaxy and the slideshow use it.
+ * In the PixdeX app, `savePicture` and `download` are absent (its web view blocks `blob:` saves), and `choice` is null
+ * unless the app can share a video file.
  */
 export function useShowExport(o: {
   /** The show at any time, drawn at a size. Null while it is not ready. */
@@ -40,6 +46,7 @@ export function useShowExport(o: {
   /** A video belongs to the choices that it started with: a new value cancels it. */
   changes: unknown;
 }) {
+  const inApp = isPixdexApp();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
@@ -64,12 +71,12 @@ export function useShowExport(o: {
   useEffect(() => {
     let closed = false;
     void videoChoice(choices).then((found) => {
-      if (!closed) setChoice(found);
+      if (!closed) setChoice(found && (!inApp || appCanShareVideo()) ? found : null);
     });
     return () => {
       closed = true;
     };
-  }, [choices]);
+  }, [choices, inApp]);
   /** The video that is made now, or the one that was just saved. */
   const [video, setVideo] = useState<VideoJob | null>(null);
   const making = video !== null && video.stage !== 'saved';
@@ -172,7 +179,7 @@ export function useShowExport(o: {
 
   return {
     saving,
-    savePicture,
+    savePicture: inApp ? undefined : savePicture,
     /** Null if this browser cannot make a video. */
     choice,
     video,
@@ -181,10 +188,12 @@ export function useShowExport(o: {
     downloadVideo: (chosen: VideoChoice) => guard.confirm(() => void downloadVideo(chosen)),
     cancelVideo,
     closeVideo: () => guard.confirm(() => setVideo(null)),
-    download: () => {
-      saveBlob(ready!.blob, ready!.name);
-      keep(ready!.blob);
-    },
+    download: inApp
+      ? undefined
+      : () => {
+          saveBlob(ready!.blob, ready!.name);
+          keep(ready!.blob);
+        },
     guard,
     share: canShare ? () => void shareVideo(ready) : undefined,
     failed,

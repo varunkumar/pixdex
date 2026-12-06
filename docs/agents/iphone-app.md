@@ -21,11 +21,12 @@ Code: `ios/PixdeX/`. Build and test: [development guide](../development.md#iphon
 
 ## Ingest client
 
-`ios/PixdeX/Sources/Ingest/IngestClient.swift` calls the seven routes that the phone token may use:
-`check-hashes`, `photo`, `thumbnail/:hash`, `faces`, `species`, `places` and `rating`.
+`ios/PixdeX/Sources/Ingest/IngestClient.swift` calls the six routes that the phone token may use:
+`check-hashes`, `photo`, `thumbnail/:hash`, `faces`, `species` and `places`. The Worker limits them to `iphone`
+photos ([indexing](indexing.md#photos-from-the-iphone-app)).
 
-- The token comes from `Keychain.token()` on each call. A missing token gives `IngestError.unauthorized` and no request.
-- A 401 gives `unauthorized` (no retry). A 413 gives `payloadTooLarge`. Other errors give `server(n)`.
+- The token comes from `Keychain.token()` on each call. No token gives `IngestError.unauthorized`, no request.
+- 401 gives `unauthorized` (no retry), 413 `payloadTooLarge`, other errors `server(n)`.
 - Limits (same as the Worker): 100 hashes per check, 100 photos per species or places request, 10 faces per photo
   (the first 10 given), thumbnail at most 2 MiB (refused before any request).
 - `faces` takes `contentHash`, not a photo id (the Worker key).
@@ -40,14 +41,15 @@ Order:
 
 1. Write the original to a temporary file with `isNetworkAccessAllowed = false`. An iCloud-only asset gives
    `skippedCloudOnly` and starts no download.
-2. Hash the file (SHA-256, 1 MB chunks, same as `agent/src/hashing.ts`). Call `check-hashes`. A known hash gives
-   `skippedKnown` and runs no decode and no model.
+2. Hash the file (SHA-256, 1 MB chunks, same as `agent/src/hashing.ts`). Call `check-hashes` with `facesModel`.
+   A known hash gives `skippedKnown` with no decode and no model. If its faces are pending, only step 3 and the
+   faces run and are sent (`sent`).
 3. Decode. If Image I/O fails (large TIFF), use the `rendered` picture from Photos (1600 px JPEG). The hash stays
    the hash of the original.
 4. Make the thumbnail (400 px, JPEG q80, upright, same as `agent/src/thumbnail.ts`). Run faces, then species (only
    when `Settings.speciesOn`), then the Apple description and rating.
-5. Send: thumbnail, photo, faces, rating. Species go inside the photo request. The thumbnail goes first so that a
-   photo row never exists without a thumbnail.
+5. Send: thumbnail, photo, faces. Species, score and short caption go inside the photo request. The thumbnail goes
+   first so that a photo row never exists without a thumbnail.
 
 Rules:
 
@@ -55,10 +57,11 @@ Rules:
   (empty when ready). The sync engine checks it once at the start and shows the reasons.
 - The first call loads the models (species only when on) and caches the answer in `LoadGate` (an actor). Each photo
   uses the same loaded models. A load error gives a reason such as "faces model failed to load: ...".
-- `process` checks it first. A missing model or an unavailable description gives `failed` before any send. The photo
-  is not stored, so a later sync tries it again. No phone backfill exists, so a stored photo is never fixed.
-- A call that throws on one photo (faces, species, description) is logged and the photo is sent without that step.
-- A failed read, hash, decode, thumbnail or photo send gives `failed`. A 401 gives `unauthorized`, at any step.
+- `process` checks it first: a missing model or description gives `failed` before any send, and a later sync tries
+  again. Only faces have a repair: species and description are never fixed.
+- A species or description call that throws on one photo is logged and the photo is sent without that step.
+- A failed read, hash, decode, thumbnail, photo send, face scan or faces send gives `failed`. A 401 gives
+  `unauthorized`, at any step. A photo is done only after its faces are stored, so a later run sends them.
 - The photo id is a UUID from SHA-256 of `ph://<localIdentifier>` (version 5 bits), so it is the same on each run.
   The agent uses a random UUID.
 - Without a description, the species guard uses no subjects: a whole-frame answer needs a score of 0.9 or more.
@@ -73,20 +76,18 @@ Rules:
 `SyncEngine` (`ios/PixdeX/Sources/Sync/`) walks the photos of `Settings.filter` and calls `PhotoPipeline.process` for
 each. It runs in the foreground only.
 
-- At the start, it calls `availability()` once. If the list has problems, it processes no photo and shows them in
-  `blocked`.
+- At the start it calls `availability()` once. Problems stop the run and show in `blocked`.
 - Photos run one at a time, in batches of 25, newest first. The engine checks the thermal policy before each photo.
 - `ThermalPolicy`: serious or critical heat pauses. Not charging waits when `chargingOnly` is on. Otherwise it runs.
   A paused or waiting engine sleeps until a thermal or battery notification. It uses no timer.
 - A 401 stops the run and sets `needsToken`. Other failures are counted, shown (last 20, no paths) and not retried
   in the same run. A cloud-only photo is counted and is not marked done.
-- Stop ends the run after the photo in flight. The engine never cancels a started photo: a cancelled send could
-  leave a photo on the Worker without faces or rating. The status is "stopping" until the photo returns.
+- Stop ends the run after the photo in flight (status "stopping"). A started photo is never cancelled.
 - The idle timer is off while the engine runs. iOS suspends the app in the background, so the engine stops after the
   current photo and saves. Each photo runs inside `beginBackgroundTask` (not a background mode) to get time to finish.
   If that time ends first, the photo counts as failed and is not marked done. The user taps Start again.
-- The listing runs off the main thread and gives identifiers only. Done photos are dropped by identifier before the
-  loop, with a yield each 200 photos. The state file is written off the main thread, and only when it changed.
+- The listing (identifiers only) and the state file write run off the main thread. Done photos are dropped by
+  identifier before the loop, with a yield each 200 photos. The file is written only when it changed.
 - `SourceFilter`: `favourites`, `album(localIdentifier)`, `year(Int)` (one calendar year), `all`. The fetch is images
   only, no hidden assets, newest first.
 
@@ -101,7 +102,7 @@ written atomically after each batch, and on stop. It holds:
 Contract for the web view and the originals code: read `SyncState.idToLocalIdentifier` to open an original in Photos.
 The map is private: keep it out of UserDefaults and logs.
 
-Cost: about 5 requests for each new photo, 1 for a known photo. No Worker CPU or D1 change. Spike: 6.1 s
+Cost: 4 requests for each new photo, 1 for a known photo, 2 for a known photo with pending faces. Spike: 6.1 s
 per photo (species off), 12.8 s (on). The phone reached serious heat after 4 to 11 photos.
 
 ## Web view and originals

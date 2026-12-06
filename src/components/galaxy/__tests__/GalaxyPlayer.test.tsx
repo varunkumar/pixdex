@@ -141,6 +141,19 @@ describe('galaxy player', () => {
     expect(button('Save picture')).toBeInTheDocument();
   });
 
+  it('in the PixdeX app, hides Save picture and a video that the app cannot share', async () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone) PixdeXApp/1');
+    try {
+      await show();
+      await act(async () => {});
+      expect(button('Save picture')).toBeNull();
+      // jsdom has no navigator.canShare, as a web view that cannot share files.
+      expect(button('Download video')).toBeNull();
+    } finally {
+      agent.mockRestore();
+    }
+  });
+
   it('saves a picture with the year and no cards', async () => {
     await show();
     act(() => props().player.seek(4600, 0));
