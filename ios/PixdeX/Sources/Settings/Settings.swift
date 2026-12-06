@@ -49,6 +49,12 @@ final class Settings {
         set { defaults.set(newValue, forKey: "speciesOn") }
     }
 
+    /// Index only photos that changed since the last complete run. The first run is always full.
+    var onlyChanged: Bool {
+        get { defaults.bool(forKey: "onlyChanged") }
+        set { defaults.set(newValue, forKey: "onlyChanged") }
+    }
+
     var chargingOnly: Bool {
         get { defaults.object(forKey: "chargingOnly") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "chargingOnly") }

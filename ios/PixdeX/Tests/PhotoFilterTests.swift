@@ -27,4 +27,11 @@ final class PhotoFilterTests: XCTestCase {
         XCTAssertTrue(SourceFilter.favourites.fetchOptions().predicate?.predicateFormat.contains("favorite") ?? false)
         XCTAssertTrue(SourceFilter.year(2024).fetchOptions().predicate?.predicateFormat.contains("creationDate") ?? false)
     }
+
+    func testSinceAddsAModificationDateClause() {
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let text = SourceFilter.favourites.fetchOptions(since: date).predicate?.predicateFormat ?? ""
+        XCTAssertTrue(text.contains("modificationDate"))
+        XCTAssertFalse((SourceFilter.favourites.fetchOptions().predicate?.predicateFormat ?? "").contains("modificationDate"))
+    }
 }
