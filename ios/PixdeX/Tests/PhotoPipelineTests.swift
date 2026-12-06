@@ -28,6 +28,8 @@ private final class FakeSource: PhotoSource, @unchecked Sendable {
 }
 
 private final class FakeModels: PhotoModels, @unchecked Sendable {
+    var problems: [String] = []
+    func availability(species: Bool) async -> [String] { species ? problems : problems.filter { !$0.hasPrefix("species") } }
     var faceError: Error?
     var speciesError: Error?
     var faceList: [Face] = []
@@ -55,6 +57,8 @@ private struct Boom: Error, LocalizedError { var errorDescription: String? { "bo
 
 private final class FakeDescriber: PhotoDescriber, @unchecked Sendable {
     var error: Error?
+    var unavailable: String?
+    func unavailableReason() -> String? { unavailable }
     private(set) var calls = 0
     func describe(_ image: CGImage) async throws -> PhotoDescription {
         calls += 1
@@ -71,6 +75,7 @@ private final class FakeIngest: IngestSending, @unchecked Sendable {
     var photoError: Error?
     var thumbnailError: Error?
     var facesError: Error?
+    var ratingError: Error?
     private(set) var calls: [String] = []
     private(set) var photos: [PhotoPayload] = []
     private(set) var faceBodies: [(String, String, [FacePayload])] = []
@@ -99,6 +104,7 @@ private final class FakeIngest: IngestSending, @unchecked Sendable {
     }
     func rating(contentHash: String, score: Double?, shortCaption: String?) async throws {
         calls.append("rating")
+        if let ratingError { throw ratingError }
         ratings.append((score, shortCaption))
     }
 }
@@ -169,6 +175,70 @@ final class PhotoPipelineTests: XCTestCase {
         XCTAssertEqual(ingest.calls, ["known", "thumbnail", "photo"])
         XCTAssertNil(ingest.photos.first?.species)
         XCTAssertNil(ingest.photos.first?.aestheticScore)
+    }
+
+    func testMissingFacesModelFailsThePhotoBeforeAnySend() async {
+        models.problems = ["faces model missing"]
+        let outcome = await pipeline().process(asset)
+        XCTAssertEqual(outcome, .failed("faces model missing"))
+        XCTAssertEqual(ingest.calls, [])
+        XCTAssertEqual(models.faceCalls, 0)
+    }
+
+    func testSpeciesOnWithMissingSpeciesModelsFailsWithNoSend() async {
+        models.problems = ["species models missing"]
+        let outcome = await pipeline(species: true).process(asset)
+        XCTAssertEqual(outcome, .failed("species models missing"))
+        XCTAssertEqual(ingest.calls, [])
+        // With species off the same problem does not matter.
+        let off = await pipeline(species: false).process(asset)
+        guard case .sent = off else { return XCTFail("\(off)") }
+    }
+
+    func testUnavailableDescriberFailsWithNoSend() async {
+        describer.unavailable = "description unavailable"
+        let outcome = await pipeline().process(asset)
+        XCTAssertEqual(outcome, .failed("description unavailable"))
+        XCTAssertEqual(ingest.calls, [])
+        XCTAssertEqual(describer.calls, 0)
+    }
+
+    func testAModelErrorDuringAPhotoFailsItBeforeAnySend() async {
+        models.faceError = ModelError.missing("FaceDetector")
+        let outcome = await pipeline().process(asset)
+        guard case .failed = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(ingest.calls, ["known"])
+    }
+
+    func testAvailabilityListsTheProblems() async {
+        models.problems = ["faces model missing", "species models missing"]
+        describer.unavailable = "description unavailable"
+        let on = await pipeline(species: true).availability()
+        XCTAssertEqual(on, ["faces model missing", "species models missing", "description unavailable"])
+        let off = await pipeline(species: false).availability()
+        XCTAssertEqual(off, ["faces model missing", "description unavailable"])
+        models.problems = []
+        describer.unavailable = nil
+        let none = await pipeline(species: true).availability()
+        XCTAssertEqual(none, [])
+    }
+
+    func testAPerPhotoFacesThrowStillSendsThePhoto() async {
+        models.faceError = Boom()
+        let outcome = await pipeline().process(asset)
+        guard case .sent = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertTrue(ingest.calls.contains("photo"))
+    }
+
+    func testUnauthorizedOnThumbnailAndOnRating() async {
+        ingest.thumbnailError = IngestError.unauthorized
+        var outcome = await pipeline().process(asset)
+        XCTAssertEqual(outcome, .unauthorized)
+        XCTAssertFalse(ingest.calls.contains("photo"))
+        ingest.thumbnailError = nil
+        ingest.ratingError = IngestError.unauthorized
+        outcome = await pipeline().process(asset)
+        XCTAssertEqual(outcome, .unauthorized)
     }
 
     func testAFailedFacesSendDoesNotFailThePhoto() async {

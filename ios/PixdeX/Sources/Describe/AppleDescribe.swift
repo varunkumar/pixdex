@@ -46,6 +46,8 @@ struct PhotoDescription: Equatable {
 }
 
 protocol PhotoDescriber: Sendable {
+    /// Nil when ready. Else the reason (Apple Intelligence off, model not ready). Cheap: no model run.
+    func unavailableReason() -> String?
     func describe(_ image: CGImage) async throws -> PhotoDescription
 }
 
@@ -75,6 +77,10 @@ struct AppleDescriber: PhotoDescriber {
     You are a demanding photo editor. Judge only the picture: is the subject sharp and visible, is the light pleasing, is the composition strong, is there something striking.
     1-3 poor, 4-5 mediocre, 6 decent, 7-8 good, 9-10 exceptional and rare. The caption has 2 to 4 words and describes what is shown.
     """
+
+    func unavailableReason() -> String? {
+        SystemLanguageModel.default.availability == .available ? nil : "description unavailable: \(Self.status)"
+    }
 
     func describe(_ image: CGImage) async throws -> PhotoDescription {
         guard SystemLanguageModel.default.availability == .available else { throw DescribeError.unavailable(Self.status) }
