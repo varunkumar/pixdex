@@ -52,12 +52,13 @@ Use these. Do not add a second variant.
   It fills the column, up to the viewport height. It shows the original once it has loaded. The stored thumbnail has
   400 px on its long side, so without the original the box is never wider than that (`photoFillWidth`).
   The box has the image width, so `FaceOverlay` stays aligned. The panel is 340 to 440 px wide and holds the rest:
-  `PhotoActions` (Original, Drive, album, map), `PhotoReview`, `PhotoFaces`, `PhotoDescription` (2 lines, More/Less),
-  `PhotoTags`, then `PhotoInfo` and the suggested caption as native `<details>`. `PhotoTags` shows the season, species
+  `PhotoActions` (Original, Drive, album, map), `PhotoReview`, `PhotoFaces`, `PhotoDescription` (More/Less; it fills
+  the free panel height, 2 lines at least), `PhotoTags`, then `PhotoInfo` and the suggested caption
+  as native `<details>`. `PhotoTags` shows the season, species
   by common name (the scientific name and score are in the tooltip and `aria-label`), one Tags row (subjects and tags
   merged, 4 shown, "+N more") and the color swatches. Scene (`environment`) and Patterns live in
   `PhotoInfo`. An icon-only button needs an `aria-label` and a tooltip. Panel icons are 20 px.
-  On wide screens the panel has `max-height` and scrolls inside, so the page does not scroll by default.
+  On wide screens the panel has `max-height` (`100vh - 170px`) and scrolls inside: the page does not scroll.
   The brighter panel text colors are scoped to `.pdx-detail-panel`.
   Controls in `.pdx-detail` are at least 24 px, and 44 px on touch screens (`pointer: coarse`).
 - People on the photo page are chips: face number, `FaceTile`, name and a status icon (check, sparkle, question mark).
