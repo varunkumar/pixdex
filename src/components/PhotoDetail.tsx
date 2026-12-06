@@ -32,6 +32,7 @@ import FaceOverlay from './FaceOverlay';
 import FavoriteButton from './FavoriteButton';
 import Lightbox from './Lightbox';
 import PhotoActions from './PhotoActions';
+import PhotoDescription from './PhotoDescription';
 import PhotoFaces from './PhotoFaces';
 import PhotoInfo from './PhotoInfo';
 import PhotoReview from './PhotoReview';
@@ -71,6 +72,10 @@ const PhotoDetail = () => {
 
   const originalImage = photo ? getOriginalImageUrl(photo) : null;
   const originalStatus = usePrefetchImage(originalImage);
+  // Grow the thumbnail to the column, but never taller than 80vh. The box stays as wide as the image,
+  // so the face boxes still line up.
+  const fillWidth =
+    photo?.width && photo?.height ? `min(100%, ${((80 * photo.width) / photo.height).toFixed(1)}vh)` : 'auto';
   const lightboxOpen = searchParams.get('lightbox') === '1';
 
   const openLightbox = () => navigate({ search: '?lightbox=1' }, { state: { lightbox: true } });
@@ -146,17 +151,15 @@ const PhotoDetail = () => {
           <UnstyledButton
             onClick={openLightbox}
             aria-label="Open full-size photo"
-            style={{ cursor: 'zoom-in', maxWidth: '100%' }}
+            style={{ cursor: 'zoom-in', display: 'block', width: '100%' }}
           >
-            <Box pos="relative" display="inline-block" maw="100%" style={{ verticalAlign: 'top' }}>
+            <Box pos="relative" w={fillWidth} maw="100%" style={{ verticalAlign: 'top' }}>
               <Image
                 src={thumbnail}
                 alt={alt}
                 fit="contain"
                 radius="md"
-                mah="80vh"
-                w="auto"
-                maw="100%"
+                w="100%"
                 bg="var(--mantine-color-default-hover)"
                 // Only a photo opened from the mosaic grows out of its card.
                 style={fromMosaic ? { viewTransitionName: MOSAIC_PHOTO_TRANSITION } : undefined}
@@ -204,14 +207,14 @@ const PhotoDetail = () => {
               onOpenChange={(next) => setOpened({ id, sections: next })}
             />
 
-            {photo.description && <Text>{photo.description}</Text>}
+            {photo.description && <PhotoDescription text={photo.description} />}
             <PhotoTags photo={photo} palette={palette} />
             <PhotoInfo photo={photo} />
 
             {(photo.suggestedCaption || photo.suggestedHashtags.length > 0) && (
               <details className="pdx-disclosure">
                 <summary>
-                  <TbChevronRight aria-hidden className="pdx-chevron" /> Suggested caption
+                  <TbChevronRight size={18} aria-hidden className="pdx-chevron" /> Suggested caption
                 </summary>
                 <Stack gap="xs" mt="sm">
                   <Text size="sm">{photo.suggestedCaption}</Text>
@@ -234,7 +237,7 @@ const PhotoDetail = () => {
                         void copyText(`${photo.suggestedCaption ?? ''}\n\n${hashtags}`.trim());
                       }}
                     >
-                      <TbCopy aria-hidden />
+                      <TbCopy size={18} aria-hidden />
                     </ActionIcon>
                   </Tooltip>
                 </Stack>

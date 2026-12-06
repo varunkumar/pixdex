@@ -1015,7 +1015,7 @@ button.pdx-tile-pick {
 /* Photo detail: the photo stays in view beside the panel on wide screens. */
 .pdx-detail {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 440px);
   gap: var(--mantine-spacing-lg);
   align-items: start;
 }

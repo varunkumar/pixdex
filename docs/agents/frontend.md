@@ -48,9 +48,13 @@ AI Search and the timeline behaviour are in [search](search.md).
 Use these. Do not add a second variant.
 
 - Cover: `CoverBadge` (blue `#2563EB`) and `SetCoverButton`, on photo tiles and person tiles.
-- Photo page (`PhotoDetail`): the photo is sticky on the left above 860 px. One panel holds the rest:
-  `PhotoActions` (Original, Drive, album, map), `PhotoReview`, `PhotoFaces`, the description, `PhotoTags`, then
-  `PhotoInfo` and the suggested caption as native `<details>`. An icon-only button needs an `aria-label` and a tooltip.
+- Photo page (`PhotoDetail`): the photo is sticky on the left above 860 px. It fills the column, up to 80vh high. The
+  box has the image width, so `FaceOverlay` stays aligned. The panel is 340 to 440 px wide and holds the rest:
+  `PhotoActions` (Original, Drive, album, map), `PhotoReview`, `PhotoFaces`, `PhotoDescription` (3 lines, More/Less),
+  `PhotoTags`, then `PhotoInfo` and the suggested caption as native `<details>`. `PhotoTags` shows the season, species
+  by common name (the scientific name and score are in the tooltip and `aria-label`), one Tags row (subjects and tags
+  merged, 6 shown, "+N more") and the color swatches. Scene (`environment`) and Patterns live in
+  `PhotoInfo`. An icon-only button needs an `aria-label` and a tooltip. Panel icons are 20 px.
   Controls in `.pdx-detail` are at least 24 px, and 44 px on touch screens (`pointer: coarse`).
 - People on the photo page are chips: face number, `FaceTile`, name and a status icon (check, sparkle, question mark).
   Owner actions are in one `Menu` per face. "Confirm" there uses `reviewAutoFaces` for that face only.

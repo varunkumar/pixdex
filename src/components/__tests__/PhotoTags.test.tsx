@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { describe, expect, it } from 'vitest';
 import { makePhoto } from '../../test/fixtures';
@@ -8,21 +8,41 @@ const show = (overrides = {}, palette: { hex: string; name: string; share: numbe
   render(
     <MantineProvider>
       <PhotoTags photo={makePhoto({ subjects: [], tags: [], patterns: [], ...overrides })} palette={palette} />
-    </MantineProvider>
+    </MantineProvider>,
   );
 
 describe('PhotoTags', () => {
   it('renders no row for empty lists', () => {
     show();
-    for (const label of ['Subjects', 'Tags', 'Patterns', 'Colors', 'Species']) {
+    for (const label of ['Tags', 'Colors', 'Species']) {
       expect(screen.queryByLabelText(label)).toBeNull();
     }
   });
 
-  it('shows tags and patterns as chips', () => {
-    show({ tags: ['big cat'], patterns: ['stripes'] });
-    expect(screen.getByLabelText('Tags')).toHaveTextContent('big cat');
-    expect(screen.getByLabelText('Patterns')).toHaveTextContent('stripes');
+  it('merges subjects and tags into one Tags row without repeats', () => {
+    show({ subjects: ['Tiger', 'forest'], tags: ['tiger', 'big cat'] });
+    const row = screen.getByLabelText('Tags');
+    expect(row).toHaveTextContent('Tiger');
+    expect(row).toHaveTextContent('big cat');
+    expect(screen.getAllByText(/^tiger$/i)).toHaveLength(1);
+    expect(screen.queryByLabelText('Patterns')).toBeNull();
+  });
+
+  it('shows six tags and a toggle for the rest', () => {
+    const tags = ['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7', 'h8'];
+    show({ tags });
+    expect(screen.queryByText('g7')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '+2 more' }));
+    expect(screen.getByText('h8')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Fewer' }));
+    expect(screen.queryByText('g7')).toBeNull();
+  });
+
+  it('shows the common species name, with the scientific name and score in the label', () => {
+    show({ species: [{ common: 'Tufted gray langur', scientific: 'Semnopithecus priam', score: 0.92 }] });
+    expect(screen.getByText('Tufted gray langur')).toBeInTheDocument();
+    expect(screen.queryByText(/Semnopithecus/)).toBeNull();
+    expect(screen.getByLabelText('Tufted gray langur · Semnopithecus priam · 92%')).toBeInTheDocument();
   });
 
   it('shows a swatch with a name and hex, and hides Colors for an empty palette', () => {
@@ -33,9 +53,9 @@ describe('PhotoTags', () => {
     expect(screen.queryByLabelText('Colors')).toBeNull();
   });
 
-  it('shows the season and the environment', () => {
+  it('shows the season but not the scene text', () => {
     show({ season: 'winter', environment: 'Dry deciduous forest.' });
     expect(screen.getByText(/winter/i)).toBeInTheDocument();
-    expect(screen.getByText('Dry deciduous forest.')).toBeInTheDocument();
+    expect(screen.queryByText('Dry deciduous forest.')).toBeNull();
   });
 });

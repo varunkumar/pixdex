@@ -184,7 +184,7 @@ const FaceRow = ({
                 aria-label={`Actions for ${face.personName ?? UNNAMED_PERSON}`}
                 disabled={busy}
               >
-                <TbDots aria-hidden />
+                <TbDots size={20} aria-hidden />
               </ActionIcon>
             </Menu.Target>
             <Menu.Dropdown>
@@ -263,7 +263,7 @@ const FaceRow = ({
                 disabled={busy}
                 onClick={() => ignore.mutate()}
               >
-                <TbBan aria-hidden />
+                <TbBan size={20} aria-hidden />
               </ActionIcon>
             </Tooltip>
           </Group>
