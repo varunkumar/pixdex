@@ -21,6 +21,24 @@ describe('WorkerApiClient', () => {
     });
   });
 
+  it('setFavorite PUTs to the encoded photo id to add a favourite', async () => {
+    fetchMock.mockResolvedValue({ ok: true, type: 'basic' });
+    await client.setFavorite('a/b c', true);
+    expect(fetchMock).toHaveBeenCalledWith('/api/favorites/a%2Fb%20c', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: undefined,
+    });
+  });
+
+  it('setFavorite DELETEs to remove a favourite and rejects with the status of a refusal', async () => {
+    fetchMock.mockResolvedValue({ ok: true, type: 'basic' });
+    await client.setFavorite('p1', false);
+    expect(fetchMock).toHaveBeenCalledWith('/api/favorites/p1', expect.objectContaining({ method: 'DELETE' }));
+    fetchMock.mockResolvedValue({ ok: false, type: 'basic', status: 409 });
+    await expect(client.setFavorite('p1', true)).rejects.toMatchObject({ status: 409 });
+  });
+
   it('setAlbumFraming PUTs the cover hash and the framing', async () => {
     fetchMock.mockResolvedValue({ ok: true, type: 'basic' });
     await client.setAlbumFraming('Kanha', 'abc', { x: 20, y: 70, zoom: 1.5 });

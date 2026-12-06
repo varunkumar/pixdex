@@ -13,6 +13,7 @@ import { hasWebGpu } from '../mosaic/support';
 import { togglePick, usePicks, MAX_PICKS } from '../slideshow/picks';
 import { filterPatch, parseAlbumFilter, type AlbumFilter } from '../services/albumFilter';
 import { workerApiClient, type PhotoSort } from '../services/api/WorkerApiClient';
+import { albumLabel } from '../services/favorites';
 import { photoCaption } from '../services/text';
 import AlbumFilterChip from './AlbumFilterChip';
 import AlbumHero from './AlbumHero';
@@ -41,7 +42,8 @@ const SORT_OPTIONS: { value: PhotoSort; label: string; icon?: IconType; text?: s
 const AlbumPhotos = () => {
   const { name = '' } = useParams();
   const albumsList = useLastAddress('/albums');
-  usePageTitle(name);
+  const label = albumLabel(name);
+  usePageTitle(label);
   const { params, page, size, offset, update } = useListParams(12, ALBUM_PHOTO_SIZES);
 
   const requestedSort = params.get('sort');
@@ -113,7 +115,7 @@ const AlbumPhotos = () => {
   // The role comes from the same summary query (GET /albums?name=&limit=1); until it loads, no owner controls show.
   const isOwner = summary?.role === 'owner';
   // With a cover the hero carries the album name and its photo count; the row then counts only filtered results.
-  const heroCover = summary?.coverThumbnailUrl;
+  const heroCover = summary?.coverPhotoId ? summary.coverThumbnailUrl : null;
   const [sharing, setSharing] = useState(false);
 
   const setCover = useMutation({
@@ -138,8 +140,9 @@ const AlbumPhotos = () => {
       {summary && heroCover && (
         <AlbumHero
           name={name}
+          label={label}
           photoCount={summary.photoCount}
-          coverPhotoId={summary.coverPhotoId}
+          coverPhotoId={summary.coverPhotoId!}
           coverThumbnailUrl={heroCover}
           framing={summary.coverFraming}
           canEdit={isOwner}
@@ -147,7 +150,7 @@ const AlbumPhotos = () => {
       )}
       <Group justify="space-between" align={heroCover ? 'center' : 'baseline'}>
         <Group gap="sm" align="center">
-          {!heroCover && <Title order={1} size="h2">{name}</Title>}
+          {!heroCover && <Title order={1} size="h2">{label}</Title>}
           {isOwner && (summary?.sharedWith?.length ?? 0) > 0 && <AvatarStack emails={summary?.sharedWith ?? []} size="md" />}
           {summary?.role === 'viewer' && (
             <Badge
@@ -158,7 +161,7 @@ const AlbumPhotos = () => {
               {summary.ownerEmail ? `Shared by ${summary.ownerEmail}` : 'Shared with you'}
             </Badge>
           )}
-          {isOwner && (
+          {isOwner && !summary?.virtual && (
             <Button size="xs" variant="light" onClick={() => setSharing(true)}>
               Share
             </Button>
@@ -220,7 +223,13 @@ const AlbumPhotos = () => {
             {error && <Text c="red">{error instanceof Error ? error.message : 'An error occurred'}</Text>}
             {!data && !error && <PageLoading label="Loading photos" />}
             {data && data.results.length === 0 && (
-              <Text c="dimmed">{filter ? 'No photos in this album match this filter.' : 'This album has no photos.'}</Text>
+              <Text c="dimmed">
+                {filter
+                  ? 'No photos in this album match this filter.'
+                  : summary?.virtual
+                    ? 'No favourites yet. Select the heart on a photo to add it here.'
+                    : 'This album has no photos.'}
+              </Text>
             )}
             {data && data.results.length > 0 && (
               <PhotoGrid
