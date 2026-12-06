@@ -29,7 +29,7 @@ const PhotoActions = ({ photo }: { photo: SerializedPhoto }) => {
             variant="default"
             size="sm"
             aria-label="View original"
-            leftSection={<TbArrowsMaximize aria-hidden />}
+            leftSection={<TbArrowsMaximize size={20} aria-hidden />}
           >
             <span className="pdx-action-label">Original</span>
           </Button>
@@ -44,7 +44,7 @@ const PhotoActions = ({ photo }: { photo: SerializedPhoto }) => {
             variant="default"
             size="sm"
             aria-label="Open in Google Drive"
-            leftSection={<TbCloud aria-hidden />}
+            leftSection={<TbCloud size={20} aria-hidden />}
           >
             <span className="pdx-action-label">Drive</span>
           </Button>
@@ -58,7 +58,7 @@ const PhotoActions = ({ photo }: { photo: SerializedPhoto }) => {
             variant="default"
             size="sm"
             aria-label={photo.album ?? 'Album'}
-            leftSection={<TbAlbum aria-hidden />}
+            leftSection={<TbAlbum size={20} aria-hidden />}
           >
             <span className="pdx-action-label">{photo.album}</span>
           </Button>
@@ -73,7 +73,7 @@ const PhotoActions = ({ photo }: { photo: SerializedPhoto }) => {
             variant="default"
             size="sm"
             aria-label="View on map"
-            leftSection={<TbMapPin aria-hidden />}
+            leftSection={<TbMapPin size={20} aria-hidden />}
           />
         </Tooltip>
       )}

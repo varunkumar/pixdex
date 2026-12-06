@@ -1,19 +1,7 @@
-import { Badge, Group, Text, Tooltip } from '@mantine/core';
-import type { ReactNode } from 'react';
-import {
-  TbCalendar,
-  TbCloudRain,
-  TbFlower,
-  TbLayoutGrid,
-  TbLeaf,
-  TbPalette,
-  TbPaw,
-  TbSnowflake,
-  TbSun,
-  TbTag,
-  TbTrees,
-  TbUserSquare,
-} from 'react-icons/tb';
+import { Badge, Group, Tooltip, UnstyledButton } from '@mantine/core';
+import { useState, type ReactNode } from 'react';
+import { TbCalendar, TbCloudRain, TbFlower, TbLeaf, TbPalette, TbPaw, TbSnowflake, TbSun, TbTag } from 'react-icons/tb';
+import { mergeTags } from '../services/mergeTags';
 import type { Swatch } from '../services/palette';
 import type { SerializedPhoto } from '../types/api';
 
@@ -26,68 +14,91 @@ const SEASON_ICONS: Record<string, typeof TbSun> = {
   monsoon: TbCloudRain,
 };
 
+const VISIBLE_TAGS = 6;
+
 const Row = ({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) => (
   <Group gap="sm" align="flex-start" wrap="nowrap" role="group" aria-label={label}>
     <Tooltip label={label}>
-      <span style={{ display: 'inline-flex', marginTop: 4, color: 'var(--mantine-color-dimmed)' }}>{icon}</span>
+      <span style={{ display: 'inline-flex', marginTop: 2, color: 'var(--mantine-color-dimmed)' }}>{icon}</span>
     </Tooltip>
     <Group gap={6}>{children}</Group>
   </Group>
 );
 
-const Chips = ({ items }: { items: string[] }) => (
-  <>
-    {items.map((item) => (
-      <Badge key={item} variant="outline" color="gray" size="md" tt="none" fw={400}>
-        {item}
-      </Badge>
-    ))}
-  </>
-);
+const Chips = ({ items }: { items: string[] }) => {
+  const [all, setAll] = useState(false);
+  const hidden = items.length - VISIBLE_TAGS;
+  const shown = all || hidden <= 0 ? items : items.slice(0, VISIBLE_TAGS);
+  return (
+    <>
+      {shown.map((item) => (
+        <Badge key={item} variant="outline" color="gray" size="md" tt="none" fw={400}>
+          {item}
+        </Badge>
+      ))}
+      {hidden > 0 && (
+        <UnstyledButton
+          onClick={() => setAll((v) => !v)}
+          aria-expanded={all}
+          style={{ fontSize: 'var(--mantine-font-size-xs)', color: 'var(--mantine-color-dimmed)', padding: '0 6px' }}
+        >
+          {all ? 'Fewer' : `+${hidden} more`}
+        </UnstyledButton>
+      )}
+    </>
+  );
+};
 
-/** Season, environment, species, subjects, tags, real colors and patterns: one icon for each row, no headings. */
+/** Season, species, merged tags and real colors: one icon for each row, no headings. */
 const PhotoTags = ({ photo, palette }: { photo: SerializedPhoto; palette: Swatch[] }) => {
   const SeasonIcon = photo.season ? (SEASON_ICONS[photo.season.toLowerCase()] ?? TbCalendar) : null;
-  const species = (photo.species ?? []).map((s) => `${s.common} · ${s.scientific} · ${Math.round(s.score * 100)}%`);
+  const tags = mergeTags(photo.subjects, photo.tags);
+  const species = photo.species ?? [];
 
   return (
     <>
-      {(photo.season || photo.environment) && (
+      {SeasonIcon && photo.season && (
         <Group gap="xs">
-          {SeasonIcon && photo.season && (
-            <Badge variant="light" color="gray" size="lg" tt="capitalize" leftSection={<SeasonIcon aria-hidden />}>
-              {photo.season}
-            </Badge>
-          )}
-          {photo.environment && (
-            <Text
-              size="sm"
-              c="dimmed"
-              component="span"
-              style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}
-            >
-              <TbTrees aria-hidden /> {photo.environment}
-            </Text>
-          )}
+          <Badge
+            variant="light"
+            color="gray"
+            size="lg"
+            tt="capitalize"
+            leftSection={<SeasonIcon size={16} aria-hidden />}
+          >
+            {photo.season}
+          </Badge>
         </Group>
       )}
       {species.length > 0 && (
-        <Row icon={<TbPaw aria-hidden />} label="Species">
-          <Chips items={species} />
+        <Row icon={<TbPaw size={20} aria-hidden />} label="Species">
+          {species.map((sp) => {
+            const detail = `${sp.scientific} · ${Math.round(sp.score * 100)}%`;
+            return (
+              <Tooltip key={sp.scientific} label={detail}>
+                <Badge
+                  variant="light"
+                  color="teal"
+                  size="md"
+                  tt="none"
+                  fw={500}
+                  tabIndex={0}
+                  aria-label={`${sp.common} · ${detail}`}
+                >
+                  {sp.common}
+                </Badge>
+              </Tooltip>
+            );
+          })}
         </Row>
       )}
-      {photo.subjects.length > 0 && (
-        <Row icon={<TbUserSquare aria-hidden />} label="Subjects">
-          <Chips items={photo.subjects} />
-        </Row>
-      )}
-      {photo.tags.length > 0 && (
-        <Row icon={<TbTag aria-hidden />} label="Tags">
-          <Chips items={photo.tags} />
+      {tags.length > 0 && (
+        <Row icon={<TbTag size={20} aria-hidden />} label="Tags">
+          <Chips items={tags} />
         </Row>
       )}
       {palette.length > 0 && (
-        <Row icon={<TbPalette aria-hidden />} label="Colors">
+        <Row icon={<TbPalette size={20} aria-hidden />} label="Colors">
           {palette.map((s) => (
             <Tooltip key={s.hex} label={`${s.name} ${s.hex}`}>
               <span
@@ -103,11 +114,6 @@ const PhotoTags = ({ photo, palette }: { photo: SerializedPhoto; palette: Swatch
               />
             </Tooltip>
           ))}
-        </Row>
-      )}
-      {photo.patterns.length > 0 && (
-        <Row icon={<TbLayoutGrid aria-hidden />} label="Patterns">
-          <Chips items={photo.patterns.map(String)} />
         </Row>
       )}
     </>
