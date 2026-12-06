@@ -31,6 +31,7 @@ import BackLink from './BackLink';
 import FaceOverlay from './FaceOverlay';
 import Lightbox from './Lightbox';
 import PhotoFaces from './PhotoFaces';
+import FavoriteButton from './FavoriteButton';
 import PhotoReview from './PhotoReview';
 
 function formatBytes(bytes: number | null | undefined): string | null {
@@ -197,9 +198,12 @@ const PhotoDetail = () => {
           </Stack>
 
           <Stack gap="md" style={{ flex: '1 1 280px' }}>
-            <Title order={1} size="h3">
-              {photo.shortCaption ?? photo.filename ?? 'Photo'}
-            </Title>
+            <Group justify="space-between" align="flex-start" wrap="nowrap">
+              <Title order={1} size="h3">
+                {photo.shortCaption ?? photo.filename ?? 'Photo'}
+              </Title>
+              <FavoriteButton photo={photo} variant="detail" />
+            </Group>
 
             <SimpleGrid cols={2} spacing="sm">
               {photo.filename && <Field label="File name">{photo.filename}</Field>}

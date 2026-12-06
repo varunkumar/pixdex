@@ -26,6 +26,20 @@ describe('PhotoTile', () => {
     expect(link).toHaveAttribute('href', '/photos/p1');
   });
 
+  it('shows the favourite heart in the actions when the photo has the flag, and not in pick mode', () => {
+    const photo = makePhoto({ favorite: true });
+    const { unmount } = renderWithProviders(<PhotoTile photo={photo} />);
+    expect(screen.getByRole('button', { name: 'Remove from Favourites' })).toBeInTheDocument();
+    unmount();
+    renderWithProviders(<PhotoTile photo={photo} pick={{ number: null, full: false, onToggle: vi.fn() }} />);
+    expect(screen.queryByRole('button', { name: /Favourites/ })).toBeNull();
+  });
+
+  it('shows no heart when the photo has no flag', () => {
+    renderWithProviders(<PhotoTile photo={makePhoto()} />);
+    expect(screen.queryByRole('button', { name: /Favourites/ })).toBeNull();
+  });
+
   it('keeps the caption and date in the DOM without hover (overlay and caption line)', () => {
     renderWithProviders(<PhotoTile photo={makePhoto({ shortCaption: 'Leopard at rest', dateTime: DATE })} />);
     expect(screen.getAllByText('Leopard at rest')).toHaveLength(2);

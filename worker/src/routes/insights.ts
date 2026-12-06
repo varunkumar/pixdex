@@ -65,7 +65,7 @@ function acceptedDate(date: string, today: string): boolean {
 }
 
 /**
- * `GET /insights/on-this-day?date=`: photos from the browser's date ±2 days in earlier years. One calculation
+ * `GET /insights/on-this-day?date=`: photos from the browser's date ±1 day in earlier years. One calculation
  * covers a 7-day block. The cache holds ids only; every read loads them by primary key and checks ownership again, so deleted or moved photos drop out.
  */
 export async function onThisDayRoute(c: Context<{ Bindings: Env }>) {
