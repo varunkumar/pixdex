@@ -135,9 +135,22 @@ actor IngestClient {
     }
 
     /// Sends at most 10 faces: the first 10 in the order given.
-    func faces(contentHash: String, model: String, _ f: [FacePayload]) async throws {
+    /// Returns the Worker's id of each sent face (null for a duplicate), in the order sent, so crops can follow.
+    @discardableResult
+    func faces(contentHash: String, model: String, _ f: [FacePayload]) async throws -> [String?] {
+        struct Reply: Decodable { var faceIds: [String?]? }
         let body = FacesRequest(contentHash: contentHash, model: model, faces: Array(f.prefix(Self.maxFacesPerPhoto)))
-        _ = try await send("POST", "/ingest/faces", body: JSONEncoder().encode(body))
+        let data = try await send("POST", "/ingest/faces", body: JSONEncoder().encode(body))
+        return (try? JSONDecoder().decode(Reply.self, from: data))?.faceIds ?? []
+    }
+
+    /// The sharp square crop of one face (a JPEG of at most 192 px). One request for each face.
+    func faceCrop(faceId: String, jpeg: Data) async throws {
+        guard jpeg.count <= Self.maxThumbnailBytes else { throw IngestError.payloadTooLarge }
+        guard let safe = faceId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
+            throw IngestError.server(400)
+        }
+        _ = try await send("PUT", "/ingest/faces/\(safe)/crop", body: jpeg, contentType: "image/jpeg")
     }
 
     /// An empty species list records "scanned, nothing found". Sent in requests of at most 100 photos.

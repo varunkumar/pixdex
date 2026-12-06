@@ -28,6 +28,7 @@ const PHONE_ROUTES: Array<[string, string]> = [
   ['POST', '/ingest/photo'],
   ['PUT', '/ingest/thumbnail/*'],
   ['POST', '/ingest/faces'],
+  ['PUT', '/ingest/faces/*/crop'],
   ['POST', '/ingest/species'],
   ['POST', '/ingest/places'],
 ];

@@ -22,6 +22,7 @@ struct RootView: View {
 
 private struct SiteScreen: View {
     @ObservedObject var model: AppModel
+    @State private var original: URL?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -30,7 +31,8 @@ private struct SiteScreen: View {
             }
             if model.signedIn {
                 SiteWebView(siteURL: model.settings.siteURL, url: model.pageURL, loadID: model.loadID, handler: model.handler,
-                            hasSession: model.signedIn, onSessionEnded: { Task { await model.sessionEnded() } })
+                            hasSession: model.signedIn, onSessionEnded: { Task { await model.sessionEnded() } },
+                            onOpenOriginal: { original = $0 })
             } else if !model.siteConfigured {
                 Text("Open Sync, then Settings, and enter the site URL.")
                     .multilineTextAlignment(.center).padding()
@@ -45,8 +47,13 @@ private struct SiteScreen: View {
             }
         }
         .task { await model.refreshSession() }
+        .fullScreenCover(item: $original) { url in
+            OriginalViewer(url: url, handler: model.handler, siteURL: model.settings.siteURL) { original = nil }
+        }
     }
 }
+
+extension URL: @retroactive Identifiable { public var id: String { absoluteString } }
 
 private struct SyncScreen: View {
     @ObservedObject var model: AppModel

@@ -256,10 +256,14 @@ export async function putFaceCropRoute(c: Context<{ Bindings: Env }>) {
   if (bytes.byteLength === 0) return c.text('Bad Request', 400);
   if (bytes.byteLength > MAX_CROP_BYTES) return c.text('Payload Too Large', 413);
 
-  const face = await c.env.DB.prepare('SELECT crop_key FROM faces WHERE id = ?')
+  // One primary-key join. A phone token may write the crop of an iPhone photo only (see isPhoneCaller).
+  const face = await c.env.DB.prepare(
+    'SELECT f.crop_key, p.source FROM faces f JOIN photos p ON p.id = f.photo_id WHERE f.id = ?',
+  )
     .bind(faceId)
-    .first<{ crop_key: string | null }>();
+    .first<{ crop_key: string | null; source: string | null }>();
   if (!face) return c.text('Not Found', 404);
+  if (isPhoneCaller(c) && face.source !== 'iphone') return c.json({ error: 'photo belongs to another source' }, 409);
 
   await c.env.THUMBNAILS.put(cropKey(faceId), bytes, { httpMetadata: { contentType: 'image/jpeg' } });
   if (face.crop_key !== cropKey(faceId)) {

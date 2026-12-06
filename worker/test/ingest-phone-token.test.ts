@@ -165,6 +165,28 @@ describe('phone token writes only iPhone photos', () => {
     expect((await call('POST', '/ingest/places', 'phone-a', { photos: [{ contentHash: PHONE_HASH, place: 'Pune, IN' }] })).status).toBe(200);
   });
 
+  it('the phone token stores the face crop of an iPhone photo only', async () => {
+    expect((await call('POST', '/ingest/photo', 'phone-a', phonePhoto)).status).toBe(201);
+    const embedding = btoa(String.fromCharCode(...new Uint8Array(512 * 4).fill(1)));
+    const faces = [{ bbox: { x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, detScore: 0.9, embedding }];
+    const ids = async (hash: string) =>
+      ((await (await call('POST', '/ingest/faces', env.INGEST_TOKEN, { contentHash: hash, model: 'buffalo_l', faces })).json()) as { faceIds: string[] }).faceIds;
+    const [phoneFace] = await ids(PHONE_HASH);
+    const [localFace] = await ids(LOCAL_HASH);
+    const put = (faceId: string, token: string) =>
+      SELF.fetch(`https://example.com/ingest/faces/${faceId}/crop`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'image/jpeg' },
+        body: new Uint8Array([1, 2, 3]),
+      });
+    expect((await put(phoneFace, 'phone-a')).status).toBe(201);
+    expect((await put(localFace, 'phone-a')).status).toBe(409);
+    expect((await put('missing-face', 'phone-a')).status).toBe(404);
+    expect((await put(localFace, env.INGEST_TOKEN)).status).toBe(201);
+    const stored = await env.DB.prepare('SELECT crop_key FROM faces WHERE id = ?').bind(localFace).first<{ crop_key: string | null }>();
+    expect(stored?.crop_key).toBe(`faces/${localFace}.jpg`);
+  });
+
   it('the phone token gives 401 on the rating route; the agent token still uses it', async () => {
     expect((await call('POST', '/ingest/rating', 'phone-a', { contentHash: LOCAL_HASH, score: 5 })).status).toBe(401);
     expect((await call('POST', '/ingest/rating', env.INGEST_TOKEN, { contentHash: LOCAL_HASH, score: 5 })).status).toBe(200);
