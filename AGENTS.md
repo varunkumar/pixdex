@@ -19,6 +19,7 @@ Root, `worker/` and `agent/` are separate npm packages.
 | `worker/` | Hono Worker: ingest and read API, D1 migrations, FTS5 search |
 | `agent/` | Local Node and TypeScript indexer, originals server, `move-album` script |
 | `agent/sidecar/` | Local Python services for faces and species. See its README. |
+| `ios/PixdeX/` | Native iOS app: indexes favourites, web view, originals in Photos. See docs/agents/iphone-app.md. |
 | `agent/known/` | Curated list of known people |
 | `docs/` | Guides, agent notes, plans, specs, screenshots (dummy data only) |
 

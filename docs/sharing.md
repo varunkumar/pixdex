@@ -39,6 +39,14 @@ server on your computer.
 The browser uses only `/api/originals/:id`. It never gets the tunnel URL or token. The owner can also select "Open in
 Google Drive" for a Drive photo.
 
+### Originals of iPhone photos
+
+The Worker keeps no original of an iPhone photo. The original stays in Photos on the phone.
+
+- "Open original" shows only inside the iPhone app. A desktop browser gets no original of these photos.
+- The page asks for `pixdex-original://<photo id>`. The app answers from Photos, and only for photos that it indexed.
+- The link `pixdex://photo/<id>` opens that photo in the app.
+
 ## Preview as a viewer
 
 For local tests, set `DEV_VIEWER_EMAIL` in `.env`.
