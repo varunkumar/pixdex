@@ -10,6 +10,8 @@ import { FramingSurface, FramingToolbar } from './HeroFraming';
 
 interface Props {
   name: string;
+  /** The text to show for the name (the reserved Favourites name reads as "Favourites"). Defaults to `name`. */
+  label?: string;
   photoCount: number;
   coverPhotoId: string;
   coverThumbnailUrl: string;
@@ -23,7 +25,7 @@ interface Props {
 const BLUR_SCALE = 1.1;
 
 /** The album cover as a banner with the album name; the blurred thumbnail stands in until (or unless) the hero loads. */
-const AlbumHero = ({ name, photoCount, coverPhotoId, coverThumbnailUrl, framing, canEdit }: Props) => {
+const AlbumHero = ({ name, photoCount, coverPhotoId, coverThumbnailUrl, framing, canEdit, label = name }: Props) => {
   const hash = heroHash(coverThumbnailUrl);
   // Once per visit: never refetched or retried while on screen, and dropped on leaving, so the next visit asks
   // again (an unavailable original is retried then) and the image is not held in memory meanwhile.
@@ -99,7 +101,7 @@ const AlbumHero = ({ name, photoCount, coverPhotoId, coverThumbnailUrl, framing,
             key={hash}
             ref={showImage}
             className="pdx-hero-img"
-            alt={`Cover photo of ${name}`}
+            alt={`Cover photo of ${label}`}
             style={frameStyle(current)}
             onLoad={(e) => {
               const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
@@ -116,7 +118,7 @@ const AlbumHero = ({ name, photoCount, coverPhotoId, coverThumbnailUrl, framing,
           <>
             {/* The visible title makes way for the picture; the page keeps its heading. */}
             <VisuallyHidden>
-              <Title order={1}>{name}</Title>
+              <Title order={1}>{label}</Title>
             </VisuallyHidden>
             <FramingSurface
               framing={editing.framing}
@@ -129,7 +131,7 @@ const AlbumHero = ({ name, photoCount, coverPhotoId, coverThumbnailUrl, framing,
           <>
             <div className="pdx-hero-text">
               <Title order={1} className="pdx-hero-name">
-                {name}
+                {label}
               </Title>
               <Text>
                 {photoCount} {photoCount === 1 ? 'photo' : 'photos'}

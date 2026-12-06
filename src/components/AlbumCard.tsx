@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { MdPhoto } from 'react-icons/md';
 import { Link } from 'react-router-dom';
 import { workerApiClient } from '../services/api/WorkerApiClient';
+import { albumLabel } from '../services/favorites';
 import { formatPhotoDate } from '../services/exif';
 import type { AlbumSummary } from '../types/api';
 import ShareAlbumModal from './ShareAlbumModal';
@@ -12,6 +13,7 @@ import { AvatarStack, UserAvatar } from './UserAvatar';
 const AlbumCard = ({ album, eager = false }: { album: AlbumSummary; eager?: boolean }) => {
   const [sharing, setSharing] = useState(false);
   const isOwner = album.role === 'owner';
+  const label = albumLabel(album.name);
   const shared = isOwner && (album.sharedWith?.length ?? 0) > 0;
   const date = formatPhotoDate(album.latestDate);
   const cover = album.coverThumbnailUrl ? workerApiClient.thumbnailUrl({ thumbnailUrl: album.coverThumbnailUrl }) : '';
@@ -26,7 +28,7 @@ const AlbumCard = ({ album, eager = false }: { album: AlbumSummary; eager?: bool
           {cover ? (
             <Image
               src={cover}
-              alt={album.name}
+              alt={label}
               h={180}
               fit="contain"
               bg="var(--mantine-color-default-hover)"
@@ -43,7 +45,7 @@ const AlbumCard = ({ album, eager = false }: { album: AlbumSummary; eager?: bool
         <Stack gap={2} p="md" pb={isOwner ? 'xs' : 'md'}>
           <Group gap="xs" wrap="nowrap">
             <Text fw={600} lineClamp={1}>
-              {album.name}
+              {label}
             </Text>
             {album.role === 'viewer' && (
               <Badge size="sm" variant="light" color="grape">
@@ -73,7 +75,7 @@ const AlbumCard = ({ album, eager = false }: { album: AlbumSummary; eager?: bool
           )}
         </Stack>
       </Link>
-      {isOwner && (
+      {isOwner && !album.virtual && (
         <>
           <Button variant="subtle" size="compact-sm" mx="md" mb="md" w="fit-content" onClick={() => setSharing(true)}>
             Share

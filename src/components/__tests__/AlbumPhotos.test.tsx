@@ -359,6 +359,37 @@ describe('AlbumPhotos', () => {
   });
 });
 
+describe('AlbumPhotos Favourites', () => {
+  const favourites = (over = {}) => ({
+    name: '@favourites',
+    photoCount: 0,
+    coverPhotoId: null,
+    coverThumbnailUrl: null,
+    latestDate: null,
+    role: 'owner' as const,
+    virtual: true,
+    ...over,
+  });
+
+  it('asks for the reserved name, shows the label, and offers no Share', async () => {
+    vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue({ albums: [favourites({ photoCount: 1 })], total: 0 });
+    renderWithProviders(<AlbumPhotos />, { route: '/albums/%40favourites', path: '/albums/:name' });
+    expect(await screen.findByRole('heading', { name: 'Favourites' })).toBeInTheDocument();
+    expect(screen.queryByText('@favourites')).not.toBeInTheDocument();
+    expect(workerApiClient.getAlbumsPage).toHaveBeenCalledWith({ limit: 1, name: '@favourites' });
+    expect(workerApiClient.searchPage).toHaveBeenCalledWith(expect.objectContaining({ album: '@favourites' }));
+    expect(screen.queryByRole('button', { name: /^share/i })).not.toBeInTheDocument();
+  });
+
+  it('says there are no favourites yet, and how to add one', async () => {
+    vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue({ albums: [favourites()], total: 0 });
+    vi.mocked(workerApiClient.searchPage).mockResolvedValue({ results: [], total: 0 });
+    renderWithProviders(<AlbumPhotos />, { route: '/albums/%40favourites', path: '/albums/:name' });
+    expect(await screen.findByText(/No favourites yet/)).toBeInTheDocument();
+    expect(screen.queryByText('This album has no photos.')).not.toBeInTheDocument();
+  });
+});
+
 describe('AlbumPhotos hero', () => {
   const HASH = 'c'.repeat(32);
   const withCover = (role: 'owner' | 'viewer', coverThumbnailUrl: string | null = `/thumbnails/${HASH}`) =>
