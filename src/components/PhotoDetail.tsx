@@ -75,7 +75,9 @@ const PhotoDetail = () => {
   // Grow the thumbnail to the column, but never taller than 80vh. The box stays as wide as the image,
   // so the face boxes still line up.
   const fillWidth =
-    photo?.width && photo?.height ? `min(100%, ${((80 * photo.width) / photo.height).toFixed(1)}vh)` : 'auto';
+    photo?.width && photo?.height
+      ? `min(100%, calc(${(photo.width / photo.height).toFixed(4)} * (100vh - 170px)))`
+      : 'auto';
   const lightboxOpen = searchParams.get('lightbox') === '1';
 
   const openLightbox = () => navigate({ search: '?lightbox=1' }, { state: { lightbox: true } });
@@ -181,8 +183,8 @@ const PhotoDetail = () => {
           )}
         </Stack>
 
-        <Card withBorder>
-          <Stack gap="md">
+        <Card withBorder className="pdx-detail-panel">
+          <Stack gap="sm">
             <Group justify="space-between" align="flex-start" wrap="nowrap">
               <Box>
                 <Title order={1} size="h3">

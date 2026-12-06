@@ -103,8 +103,8 @@ The photo page puts the common actions at the top: Original, Drive, the album an
 People show as small chips. A check means confirmed. A sparkle means auto-matched. Use the
 `...` menu on a chip to confirm, set the cover, remove the name or say "Not X".
 
-A long description shows three lines. Select "More" to read all of it. The page shows the season,
-the species name, one row of tags and the colors as small icon rows. A row of tags shows six tags.
+A long description shows two lines. Select "More" to read all of it. The page shows the season,
+the species name, one row of tags and the colors as small icon rows. A row of tags shows four tags.
 Select "+N more" for the rest. The colors come from the photo itself. Select "Details" for the
 scene text, patterns, camera, lens, exposure, size and format.
 

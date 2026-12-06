@@ -28,14 +28,14 @@ describe('PhotoTags', () => {
     expect(screen.queryByLabelText('Patterns')).toBeNull();
   });
 
-  it('shows six tags and a toggle for the rest', () => {
+  it('shows four tags and a toggle for the rest', () => {
     const tags = ['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7', 'h8'];
     show({ tags });
-    expect(screen.queryByText('g7')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '+2 more' }));
+    expect(screen.queryByText('e5')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '+4 more' }));
     expect(screen.getByText('h8')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Fewer' }));
-    expect(screen.queryByText('g7')).toBeNull();
+    expect(screen.queryByText('e5')).toBeNull();
   });
 
   it('shows the common species name, with the scientific name and score in the label', () => {

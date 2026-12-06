@@ -1,15 +1,15 @@
 import { Text, UnstyledButton } from '@mantine/core';
 import { useState } from 'react';
 
-const LONG = 180;
+const LONG = 110;
 
-/** The AI description: three lines, with a toggle for a long one. The full text stays in the page for Find. */
+/** The AI description: two lines, with a toggle for a long one. The full text stays in the page for Find. */
 const PhotoDescription = ({ text }: { text: string }) => {
   const [open, setOpen] = useState(false);
   const long = text.length > LONG;
   return (
     <div>
-      <Text size="sm" lineClamp={long && !open ? 3 : undefined}>
+      <Text size="sm" lineClamp={long && !open ? 2 : undefined}>
         {text}
       </Text>
       {long && (
