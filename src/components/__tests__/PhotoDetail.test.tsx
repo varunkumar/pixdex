@@ -21,6 +21,7 @@ const originals = vi.hoisted(() => ({
   getDriveUrl: vi.fn(),
 }));
 vi.mock('../../services/originals', () => originals);
+vi.mock('../../hooks/usePalette', () => ({ usePalette: () => [] }));
 
 class FakeImage {
   static instances: FakeImage[] = [];
@@ -95,7 +96,7 @@ describe('PhotoDetail', () => {
     expect(screen.getByText('VR 200-500mm f/5.6E')).toBeInTheDocument();
     expect(screen.getByText('500mm · f/5.6 · 1/250s · ISO 2500')).toBeInTheDocument();
     expect(screen.getByText('2884 × 4326')).toBeInTheDocument();
-    expect(screen.getByText('9.3 MB')).toBeInTheDocument();
+    expect(screen.getByText('JPEG · 9.3 MB')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Bandipur' })).toHaveAttribute('href', '/albums/Bandipur');
     expect(screen.getByRole('link', { name: /view on map/i })).toHaveAttribute(
       'href',
@@ -115,7 +116,7 @@ describe('PhotoDetail', () => {
     });
     renderWithRouter(routes, ['/photos/p1']);
 
-    expect(await screen.findByText('Species')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Species')).toBeInTheDocument();
     expect(screen.getByText('Jungle myna · Acridotheres fuscus · 100%')).toBeInTheDocument();
     expect(screen.getByText('Spotted Deer · Axis axis · 65%')).toBeInTheDocument();
   });
@@ -123,7 +124,7 @@ describe('PhotoDetail', () => {
   it('shows no species section when there are none', async () => {
     renderWithRouter(routes, ['/photos/p1']);
     await screen.findByText('A long and detailed description of a tiger on a rock.');
-    expect(screen.queryByText('Species')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Species')).not.toBeInTheDocument();
   });
 
   it('shows the favourite heart next to the title for a photo with the flag, and none without it', async () => {
@@ -133,17 +134,16 @@ describe('PhotoDetail', () => {
     unmount();
     vi.mocked(workerApiClient.getPhoto).mockResolvedValue({ ...tiger, favorite: undefined });
     renderWithRouter(routes, ['/photos/p1']);
-    await screen.findByText('File name');
+    await screen.findByText('NIKON Z 8');
     expect(screen.queryByRole('button', { name: /Favourites/ })).toBeNull();
   });
 
-  it('shows the file name as its own field next to the short caption title', async () => {
+  it('shows the file name in the date line next to the short caption title', async () => {
     vi.mocked(workerApiClient.getPhoto).mockResolvedValue({ ...tiger, shortCaption: 'Tiger on a rock' });
     renderWithRouter(routes, ['/photos/p1']);
 
     expect(await screen.findByRole('heading', { name: 'Tiger on a rock' })).toBeInTheDocument();
-    expect(screen.getByText('File name')).toBeInTheDocument();
-    expect(screen.getByText('DSC_8707-2.jpg')).toBeInTheDocument();
+    expect(screen.getByText(/DSC_8707-2\.jpg/)).toBeInTheDocument();
   });
 
   it('draws face boxes on the main photo only after the toggle is switched on', async () => {
