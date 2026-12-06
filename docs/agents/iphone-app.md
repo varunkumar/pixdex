@@ -21,9 +21,8 @@ Code: `ios/PixdeX/`. Build and test: [development guide](../development.md#iphon
 
 ## Ingest client
 
-`ios/PixdeX/Sources/Ingest/IngestClient.swift` calls the seven routes that the phone token may use:
-`check-hashes`, `photo`, `thumbnail/:hash`, `faces`, `faces/:id/crop`, `species` and `places`.
-The Worker limits them to `iphone` photos ([indexing](indexing.md#photos-from-the-iphone-app)).
+`ios/PixdeX/Sources/Ingest/IngestClient.swift` calls only the routes that the phone token may use. The route list
+and the `iphone` limit are in [indexing](indexing.md#photos-from-the-iphone-app).
 
 - The token comes from `Keychain.token()` on each call. No token gives `IngestError.unauthorized`, no request.
 - 401 gives `unauthorized` (no retry), 413 `payloadTooLarge`, other errors `server(n)`.
