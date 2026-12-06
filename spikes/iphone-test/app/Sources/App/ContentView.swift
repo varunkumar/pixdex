@@ -5,6 +5,7 @@ struct ContentView: View {
     @AppStorage("source") private var source = PhotoFilters.favourites
     @AppStorage("from2025") private var from2025 = false
     @AppStorage("iPhoneOnly") private var iPhoneOnly = false
+    @AppStorage("speciesStep") private var speciesStep = true
     @State private var albums: [UserAlbum] = []
     @State private var hasAccess = false
     @State private var status = "Tap Count photos."
@@ -38,6 +39,7 @@ struct ContentView: View {
                 Section("Also filter") {
                     Toggle("Taken from 2025 onwards", isOn: $from2025)
                     Toggle("Taken on an iPhone", isOn: $iPhoneOnly)
+                    Toggle("Find species (uses about 2 GB more memory)", isOn: $speciesStep)
                 }
                 Section {
                     Button("Count photos") { Task { await count() } }.disabled(busy)
@@ -117,7 +119,7 @@ struct ContentView: View {
         }
         faceStatus = "Loading the models. The first time can take minutes."
         do {
-            let report = try await TestRun.run(selected) { done, total, faces in
+            let report = try await TestRun.run(selected, species: speciesStep) { done, total, faces in
                 await MainActor.run { faceStatus = "\(done) of \(total) photos, \(faces) faces" }
             }
             let done = report.photos.filter { $0.error == nil }

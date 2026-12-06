@@ -80,6 +80,19 @@ describe('POST /ingest/photo', () => {
     expect(row?.album).toBe(moved.album);
   });
 
+  it('accepts a photo from the iPhone app, with no path and no Drive id', async () => {
+    const { path: _path, ...rest } = payload;
+    const response = await SELF.fetch('https://example.com/ingest/photo', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.INGEST_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...rest, source: 'iphone', filename: 'IMG_0001.HEIC' }),
+    });
+    expect(response.status).toBe(201);
+    const row = await env.DB.prepare('SELECT source, path, drive_file_id FROM photos WHERE id = ?')
+      .bind(payload.id).first<{ source: string; path: string | null; drive_file_id: string | null }>();
+    expect(row).toEqual({ source: 'iphone', path: null, drive_file_id: null });
+  });
+
   it('returns 409 when content_hash collides with a different id', async () => {
     await SELF.fetch('https://example.com/ingest/photo', {
       method: 'POST',

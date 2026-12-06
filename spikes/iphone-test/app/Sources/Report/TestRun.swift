@@ -73,7 +73,7 @@ enum TestRun {
     }
 
     /// Runs the face and species steps on up to `limit` photos and writes the report after each photo.
-    static func run(_ assets: [PHAsset], progress: @escaping (Int, Int, Int) async -> Void) async throws -> TestReport {
+    static func run(_ assets: [PHAsset], species: Bool = true, progress: @escaping (Int, Int, Int) async -> Void) async throws -> TestReport {
         var report = await MainActor.run { () -> TestReport in
             UIDevice.current.isBatteryMonitoringEnabled = true
             var report = TestReport()
@@ -85,10 +85,11 @@ enum TestRun {
         let pipeline = FacePipeline(detector: try await model("FaceDetector"), embedder: try await model("FaceEmbedder"))
         report.modelLoadSeconds = Date().timeIntervalSince(start)
         let speciesStart = Date()
-        let speciesPipeline = SpeciesPipeline(classifier: try await model("BioCLIPImage"),
-                                              detector: try await model("OWLv2Bird"))
-        let loadedRegions = ["IN": try SpeciesRegion(folder: regions, name: "IN"),
-                             "IN-KA": try SpeciesRegion(folder: regions, name: "IN-KA")]
+        // The species models are about 1.4 GB on disk and most of the peak memory. Off: they are not loaded.
+        let speciesPipeline = species ? SpeciesPipeline(classifier: try await model("BioCLIPImage"),
+                                                        detector: try await model("OWLv2Bird")) : nil
+        let loadedRegions = species ? ["IN": try SpeciesRegion(folder: regions, name: "IN"),
+                                       "IN-KA": try SpeciesRegion(folder: regions, name: "IN-KA")] : [:]
         report.speciesLoadSeconds = Date().timeIntervalSince(speciesStart)
         report.appleStatus = AppleDescribe.status
         for folder in [copies, speciesCopies] {
@@ -158,7 +159,8 @@ enum TestRun {
                     let region = regionName(asset.location)
                     photo.region = region
                     let began = Date()
-                    photo.species = try speciesPipeline.identify(Raster(copy), region: loadedRegions[region]!)
+                    guard let speciesPipeline, let loaded = loadedRegions[region] else { return }
+                    photo.species = try speciesPipeline.identify(Raster(copy), region: loaded)
                     photo.speciesSeconds = Date().timeIntervalSince(began)
                 } catch {
                     photo.speciesError = error.localizedDescription
