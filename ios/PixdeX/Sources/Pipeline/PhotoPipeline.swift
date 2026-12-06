@@ -4,11 +4,10 @@ import Photos
 
 /// The ingest calls that the pipeline makes. `IngestClient` is the real one. Tests use a fake.
 protocol IngestSending: Sendable {
-    func known(_ hashes: [String]) async throws -> Set<String>
+    func check(_ hashes: [String], facesModel: String) async throws -> HashCheck
     func photo(_ p: PhotoPayload) async throws
     func thumbnail(hash: String, jpeg: Data) async throws
     func faces(contentHash: String, model: String, _ f: [FacePayload]) async throws
-    func rating(contentHash: String, score: Double?, shortCaption: String?) async throws
 }
 
 extension IngestClient: IngestSending {}
@@ -31,15 +30,16 @@ func albumName(for date: Date?, calendar: Calendar = .current) -> String {
     return String(format: "iPhone %04d-%02d", parts.year ?? 0, parts.month ?? 0)
 }
 
-/// Reads one asset, hashes the original, and sends the photo, thumbnail, faces and rating. One photo costs about 5
-/// requests (check-hashes, thumbnail, photo, faces, rating). Species go inside the photo request, as the agent does.
+/// Reads one asset, hashes the original, and sends the thumbnail, photo and faces. One new photo costs 4 requests
+/// (check-hashes, thumbnail, photo, faces). Species, score and short caption go inside the photo request.
 ///
-/// Order: read the original (never from iCloud), hash, check-hashes (a known hash stops here), decode (with the
-/// `rendered` fallback), thumbnail, faces, species, description, then send. Before all of this, `availability()`
-/// must be empty: a missing or unloadable model, or an unavailable description, fails the photo before any send, so
-/// a later sync retries it (a stored photo is never fixed). One call that throws on one photo is logged and the
-/// photo goes on. A failed read, hash, decode, thumbnail or photo send fails the photo.
-/// The thumbnail goes before the photo row, as in the agent: a known hash is never retried.
+/// Order: read the original (never from iCloud), hash, check-hashes, decode (with the `rendered` fallback),
+/// thumbnail, faces, species, description, then send. Before all of this, `availability()` must be empty: a missing
+/// or unloadable model, or an unavailable description, fails the photo before any send, so a later sync retries it.
+/// A species or description call that throws on one photo is logged and the photo goes on. A failed read, hash,
+/// decode, thumbnail, photo send, face scan or faces send fails the photo, so it is not done.
+/// A known hash stops at check-hashes, unless the Worker says that its faces are pending (a past run stored the photo
+/// but not its faces): then only the faces are scanned and sent. The thumbnail goes before the photo row.
 struct PhotoPipeline: Sendable {
     static let faceModel = "buffalo_l"
     static let faceSide = 1280
@@ -65,7 +65,7 @@ struct PhotoPipeline: Sendable {
     }
 
     /// Problems that stop every photo: empty when ready. Check once at sync start and show the reasons.
-    /// A photo that is stored without faces, species or description is never fixed (no phone backfill exists), so
+    /// A photo that is stored without species or description is never fixed (only faces have a repair), so
     /// `process` fails such a photo before any send, and a later sync tries it again.
     func availability() async -> [String] {
         var problems = await models.availability(species: speciesOn)
@@ -95,13 +95,16 @@ struct PhotoPipeline: Sendable {
         let hash: String
         do { hash = try sha256Hex(of: original.url) } catch { return .failed("hash") }
 
+        let check: HashCheck
         do {
-            if try await ingest.known([hash]).contains(hash) { return .skippedKnown(id: id) }
+            check = try await ingest.check([hash], facesModel: Self.faceModel)
         } catch IngestError.unauthorized {
             return .unauthorized
         } catch {
             return .failed("check-hashes: \(error)")
         }
+
+        if check.known.contains(hash) && !check.facesPending.contains(hash) { return .skippedKnown(id: id) }
 
         // Decode the original. Some originals (very large TIFF or RAW) do not decode: use the picture Photos shows.
         var rendered: Data?
@@ -111,6 +114,14 @@ struct PhotoPipeline: Sendable {
             picture = ImageDecode.upright(data: shown, maxSide: Self.pictureSide)
         }
         guard let picture else { return .failed("cannot decode") }
+        if check.known.contains(hash) {
+            // Repair: the photo row exists, its faces do not.
+            let faceList: [FacePayload]
+            do { faceList = try await scanFaces(original: original.url, rendered: rendered, picture: picture) } catch {
+                return .failed("faces: \(error.localizedDescription)")
+            }
+            return await sendFaces(faceList, hash: hash, id: id)
+        }
         let thumbnail = makeThumbnail(picture)
         guard !thumbnail.isEmpty else { return .failed("thumbnail") }
 
@@ -118,16 +129,16 @@ struct PhotoPipeline: Sendable {
         if rendered != nil { metadata = FileMetadata() }
         let size = (try? FileManager.default.attributesOfItem(atPath: original.url.path)[.size] as? Int) ?? nil
 
-        // Faces, on a 1280 px upright picture.
+        // Faces, on a 1280 px upright picture. A throw on one photo still sends the photo, but the photo is not
+        // done: the next run finds its faces pending.
         var faceList: [FacePayload]?
+        var faceFailure: String?
         do {
-            let faceImage = rendered.flatMap { ImageDecode.upright(data: $0, maxSide: Self.faceSide) }
-                ?? ImageDecode.upright(url: original.url, maxSide: Self.faceSide) ?? picture
-            let found = try await models.faces(in: faceImage)
-            faceList = Self.payloads(found, width: faceImage.width, height: faceImage.height)
+            faceList = try await scanFaces(original: original.url, rendered: rendered, picture: picture)
         } catch let error as ModelError {
             return .failed(error.localizedDescription)
         } catch {
+            faceFailure = "faces: \(error.localizedDescription)"
             log("faces failed: \(error.localizedDescription)")
         }
 
@@ -161,8 +172,6 @@ struct PhotoPipeline: Sendable {
         (payload.focalLength, payload.fNumber, payload.exposureTime, payload.iso) =
             (metadata.focalLength, metadata.fNumber, metadata.exposureTime, metadata.iso)
         (payload.latitude, payload.longitude) = (metadata.latitude ?? info.latitude, metadata.longitude ?? info.longitude)
-        var score: Double?
-        var caption: String?
         if let d = described {
             payload.subjects = d.subjects
             payload.colors = d.colors
@@ -172,11 +181,9 @@ struct PhotoPipeline: Sendable {
             payload.environment = d.environment.isEmpty ? nil : d.environment
             payload.description = d.description
             payload.hasWatermark = d.watermark
-            score = Double(min(max(d.score, 1), 10))
+            payload.aestheticScore = Double(min(max(d.score, 1), 10))
             let title = String(d.caption.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
-            caption = title.isEmpty ? nil : title
-            payload.aestheticScore = score
-            payload.shortCaption = caption
+            payload.shortCaption = title.isEmpty ? nil : title
         }
         if let detection {
             // Without a description there are no subjects: the guard is then strict (0.9 for a whole-frame answer).
@@ -195,14 +202,28 @@ struct PhotoPipeline: Sendable {
             return .failed("send photo: \(error)")
         }
 
-        // The photo row exists now. These sends are optional, but a 401 must reach the sync engine.
+        // The photo row exists now. The photo is done only when its faces are stored too.
+        guard let faceList else { return .failed(faceFailure ?? "faces") }
+        return await sendFaces(faceList, hash: hash, id: id)
+    }
+
+    /// Faces on a 1280 px upright picture, as payloads.
+    private func scanFaces(original: URL, rendered: Data?, picture: CGImage) async throws -> [FacePayload] {
+        let faceImage = rendered.flatMap { ImageDecode.upright(data: $0, maxSide: Self.faceSide) }
+            ?? ImageDecode.upright(url: original, maxSide: Self.faceSide) ?? picture
+        let found = try await models.faces(in: faceImage)
+        return Self.payloads(found, width: faceImage.width, height: faceImage.height)
+    }
+
+    /// Sends the faces (an empty list records "scanned, no faces"). A 401 must reach the sync engine. Any other error
+    /// fails the photo, and the next run sends the faces again.
+    private func sendFaces(_ faceList: [FacePayload], hash: String, id: String) async -> PhotoOutcome {
         do {
-            if let faceList { try await ingest.faces(contentHash: hash, model: Self.faceModel, faceList) }
-            if score != nil || caption != nil { try await ingest.rating(contentHash: hash, score: score, shortCaption: caption) }
+            try await ingest.faces(contentHash: hash, model: Self.faceModel, faceList)
         } catch IngestError.unauthorized {
             return .unauthorized
         } catch {
-            log("send faces or rating failed: \(error)")
+            return .failed("send faces: \(error)")
         }
         return .sent(id: id)
     }
