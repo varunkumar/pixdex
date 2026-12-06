@@ -8,7 +8,7 @@ import { canEditFor, scopeFor } from '../db/visibility';
 import { knownFilterSql, MAX_FILTER_PEOPLE, parseKnown } from '../db/known';
 import { speciesFilterSql } from '../db/species';
 import { serializePhoto, type PhotoRow } from '../db/photos';
-import { isFavoriteSql } from '../db/favorites';
+import { albumPick, isFavoriteSql } from '../db/favorites';
 
 export async function searchRoute(c: Context<{ Bindings: Env }>) {
   const q = c.req.query('q');
@@ -49,8 +49,10 @@ export async function searchRoute(c: Context<{ Bindings: Env }>) {
       from = `FROM photos WHERE 1=1`;
     }
     if (album) {
-      from += ` AND album = ?`;
-      params.push(album);
+      // A normal name, or the caller's favourites. The scope below still applies in both cases.
+      const pick = albumPick(user, album, 'album', 'photos.id');
+      from += ` AND ${pick.sql}`;
+      params.push(...pick.params);
     }
     from += access.sql;
     params.push(...access.params);
