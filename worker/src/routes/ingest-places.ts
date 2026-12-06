@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import * as z from 'zod/mini';
 import type { Env } from '../types';
+import { isPhoneCaller } from '../auth';
 import { placeSchema } from '../db/photos';
 
 const MAX_PHOTOS = 100;
@@ -50,9 +51,13 @@ export async function ingestPlacesRoute(c: Context<{ Bindings: Env }>) {
 
   // The last entry wins when a hash is repeated in one request.
   const byHash = new Map(parsed.data.photos.map((p) => [p.contentHash, p.place]));
-  const known = await c.env.DB.prepare('SELECT content_hash FROM photos WHERE content_hash IN (SELECT value FROM json_each(?))')
+  const known = await c.env.DB.prepare('SELECT content_hash, source FROM photos WHERE content_hash IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify([...byHash.keys()]))
-    .all<{ content_hash: string }>();
+    .all<{ content_hash: string; source: string }>();
+  // A phone token changes only iPhone photos (same read, one more column).
+  if (isPhoneCaller(c) && known.results.some((r) => r.source !== 'iphone')) {
+    return c.json({ error: 'photo belongs to another source' }, 409);
+  }
   const update = c.env.DB.prepare('UPDATE photos SET place = ? WHERE content_hash = ?');
   const statements = known.results.map((r) => update.bind(byHash.get(r.content_hash)!, r.content_hash));
   if (statements.length > 0) await c.env.DB.batch(statements);

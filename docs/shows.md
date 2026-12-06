@@ -44,6 +44,7 @@ Many photos fly in and form the face of a person.
 - At the end, select "Download", or "Share or open in" for another app. A computer also saves it at once.
 - The browser must be able to make H.264 video. If it cannot make AAC sound, the video has no sound.
 - A phone or tablet works more slowly, to save memory.
+- In the PixdeX iPhone app, there is no camera icon and no "Download". Use "Share or open in" for a video.
 
 With reduced motion, the show does not play. There is no shimmer, music or timer. A change of face is a cross-fade.
 

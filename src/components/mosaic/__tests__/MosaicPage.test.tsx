@@ -340,6 +340,20 @@ describe('MosaicPage', () => {
       expect(screen.queryByRole('button', { name: 'Save picture' })).toBeNull();
     });
 
+    it('is not shown in the PixdeX app, where a save cannot work', async () => {
+      const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone) PixdeXApp/1');
+      try {
+        show();
+        await ready();
+        await start();
+        await complete();
+        expect(screen.queryByRole('button', { name: 'Save picture' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Download video' })).toBeNull();
+      } finally {
+        agent.mockRestore();
+      }
+    });
+
     it('saves one picture of the moment at the playhead', async () => {
       const blob = new Blob(['x']);
       capture.takePicture.mockResolvedValue(blob);

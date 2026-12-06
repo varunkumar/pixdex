@@ -115,6 +115,14 @@ Use these. Do not add a second variant.
 - The top tile of each column loads at once. Other tiles are lazy.
 - The album list keeps `AlbumCard` (180 px cover; 1 to 4 columns). Sort is `SortIcons`, with no direction control.
 
+### Originals
+
+- `getOriginalUrl` returns `null` for an iPhone photo outside the app.
+  Hide the "View original" link. Do not disable it.
+- The app adds `PixdeXApp/` to its user agent. `isPixdexApp()` checks it.
+  An iPhone photo then gives `pixdex-original://<id>`.
+- The app serves those bytes from the Photos library. Local and Drive photos do not change.
+
 ### Person page tabs
 
 - "Photos" and "Faces (N)" (`tab=faces`). Both use the same sort and page. A person with no photos has no tabs.

@@ -293,9 +293,11 @@ export default function GalaxyShow(props: {
             {!reduced && <MusicPanel track={choices.track} onChange={(next) => choose({ ...choices, track: next })} />}
             {ready && (
               <>
-                <Control label="Save picture" onClick={() => void exports.savePicture()} loading={exports.saving}>
-                  <MdPhotoCamera size={22} />
-                </Control>
+                {exports.savePicture && (
+                  <Control label="Save picture" onClick={() => void exports.savePicture?.()} loading={exports.saving}>
+                    <MdPhotoCamera size={22} />
+                  </Control>
+                )}
                 {choice && !making && (
                   <Control label="Download video" onClick={() => exports.downloadVideo(choice)}>
                     <MdDownload size={24} />
