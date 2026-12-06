@@ -33,8 +33,13 @@ const NAMES: readonly (readonly [string, Rgb])[] = [
 const MERGE_DISTANCE = 56;
 const distance = (a: Rgb, b: Rgb) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-const colorName = (rgb: Rgb) => NAMES.reduce((best, entry) => (distance(rgb, entry[1]) < distance(rgb, best[1]) ? entry : best))[0];
-const toHex = (rgb: Rgb) => `#${rgb.map((c) => c.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+const colorName = (rgb: Rgb) =>
+  NAMES.reduce((best, entry) => (distance(rgb, entry[1]) < distance(rgb, best[1]) ? entry : best))[0];
+const toHex = (rgb: Rgb) =>
+  `#${rgb
+    .map((c) => c.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase()}`;
 
 /** The most common colors in RGBA pixel data, biggest first. Transparent pixels do not count. */
 export function dominantColors(rgba: Uint8ClampedArray, max = 5): Swatch[] {
