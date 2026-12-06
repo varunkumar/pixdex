@@ -640,15 +640,14 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
     const requests = REQUESTS.filter((r) => !wanted || r.status === wanted).sort((a, b) => b.id - a.id);
     return sendJson(res, 200, { requests, pendingCount, queueFull: pendingCount >= 3 });
   }
-  // A large album for the slideshow, also for a small mock album: 3,000 photos, with the pool that the Worker gives.
-  if (path === '/albums/slideshow')
-    return sendJson(res, 200, {
-      total: 3000,
-      photos: Array.from({ length: 891 }, (_, i) => ({
-        id: `slide-${i}`, hash: `slide-${i}`, bucket: Math.floor(i / 9), rank: ((i * 5) % 9) + 1,
-      })),
-    });
-  // `PIXDEX_MOCK_THUMBS=<folder of .jpg files>` gives the slideshow pictures of a real size and format.
+  // A large album for the carousel, also for a small mock album: 1,200 photos in pages of 500.
+  if (path === '/albums/carousel') {
+    const from = Number(url.searchParams.get('after') ?? 0);
+    const to = Math.min(1200, from + 500);
+    const photos = Array.from({ length: to - from }, (_, i) => ({ id: `slide-${from + i}`, hash: `slide-${from + i}` }));
+    return sendJson(res, 200, { total: 1200, photos, next: to < 1200 ? String(to) : null });
+  }
+  // `PIXDEX_MOCK_THUMBS=<folder of .jpg files>` gives the carousel pictures of a real size and format.
   const folder = process.env.PIXDEX_MOCK_THUMBS;
   const slide = folder ? /^\/thumbnails\/slide-(\d+)$/.exec(path) : null;
   if (slide) {

@@ -1,7 +1,19 @@
 # Albums: cover banner, People and Species tabs
 
-Read this note before you change the album page, the cover banner, framing, album tabs, `/albums/contents` or
-`species=`. The slideshow icon opens the [slideshow](slideshow.md).
+Read this note before you change the album page, the cover banner, framing, album tabs, `/albums/contents`,
+`/albums/carousel` or `species=`.
+
+## Slideshow menu and pick mode
+
+- `SlideshowMenu` shows with 1 photo or more. "Play all photos" opens the carousel ([shows](shows.md)).
+- "Create slideshow" needs WebGPU and `MIN_SLIDESHOW_PHOTOS` (4). Owners and viewers see it.
+- Pick mode is `pick=1` in the URL, so pages, filters and Back keep it. It waits for `/me`.
+- The picks are in the browser only (`src/slideshow/picks.ts`, key `pixdex.slideshow.picks`), for each viewer and
+  album. A failed storage keeps them in memory. At most 20 (`MAX_PICKS`).
+- A pick is a photo id and its thumbnail hash. A photo with no thumbnail cannot be picked.
+- In pick mode a tile is a button, not a link, and shows no cover control. A full list leaves other tiles inert.
+- `PickBar` shows Play at 4 picks. Play opens the [slideshow](slideshow.md).
+- Pick mode adds no request, no Worker CPU and no D1 read.
 
 ## Parts
 
@@ -12,6 +24,7 @@ Read this note before you change the album page, the cover banner, framing, albu
 | Tabs and filter | `src/components/AlbumPhotos.tsx`, `AlbumTiles.tsx`, `AlbumFilterChip.tsx`, `src/services/albumFilter.ts` |
 | `PUT /albums/framing` | `worker/src/routes/framing.ts`, `worker/src/db/framing.ts` |
 | `GET /albums/contents` | `worker/src/routes/album-contents.ts` |
+| `GET /albums/carousel` | `worker/src/routes/carousel.ts` |
 | `species=` on `GET /search` | `worker/src/db/species.ts` (`speciesFilterSql`) |
 
 ## Rules
@@ -90,6 +103,17 @@ Returns `{ people, known, species }` for one album that the viewer can see.
 - Face covers come from a window function. The species cover is the photo with the best score.
 - The query key is `['album-contents', name]`, stale time 5 minutes.
 
+### `GET /albums/carousel?name=&after=`
+
+Returns `{ total, photos: [{ id, hash }], next }`: 500 photos at most, for an album that the viewer can see.
+
+- Order: dated photos oldest first, then `date_time` NULL, then `date_time` empty, each by id.
+- `next` is a cursor (`0|<date>|<id>`, `1||<id>`, `2||<id>`) or null at the end. A bad cursor gives 400.
+- It has no filter, names, paths or dates. SQL builds the list. Do not add a loop over photos in the Worker.
+- It uses `idx_photos_album_order` (migration `0027_album_order.sql`) with `INDEXED BY`. The index is partial
+  (`content_hash > ''`), so that other album queries keep their covering index. Keep that term in the query.
+- Do not add `date_time > ''` to the dated part: SQLite then starts the range there, not at the cursor.
+
 ### `species=<scientific name>`
 
 - The name is bound, 200 characters at most. A blank value is ignored.
@@ -107,6 +131,7 @@ Not measured on real D1. Measure with `wrangler tail` and `wrangler d1 insights`
 | `GET /albums` | One more column, no more rows, one small JSON parse for each framed album (48 at most) |
 | Save framing | 1 `albums` primary-key read, 1 row written |
 | `/albums/contents` | One `DB.batch` of 6 statements, 0 written, cached 5 minutes in the browser |
+| `/albums/carousel` page | 1 album row and about 1,500 rows read (16,000 photos, local D1), 0 written |
 | `species=` filter | Reads the album's photo rows 2 times (rows and `COUNT`), `json_each` for each photo, in D1 |
 
 - `/albums/contents` reads the album's photos (`idx_photos_album_cover`) and its faces about 4 times

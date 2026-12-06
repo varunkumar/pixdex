@@ -38,7 +38,7 @@ touches two areas, read both.
 | [matching](docs/agents/matching.md) | Face matching and auto-match review |
 | [shows](docs/agents/shows.md) | Shared show player, music, video export, full screen |
 | [galaxy](docs/agents/galaxy.md) | People Galaxy, `/people/galaxy`, `/people/together`, their cache, limits and renderer |
-| [slideshow](docs/agents/slideshow.md) | Album slideshow, `/albums/slideshow`, its looks, video and renderer |
+| [slideshow](docs/agents/slideshow.md) | Album slideshow, its looks, video and renderer |
 | [mosaic](docs/agents/mosaic.md) | Face mosaic show, `/people/mosaic`, its saved lists, rate limit and WebGPU renderer |
 | [known](docs/agents/known.md) | Known personalities: gallery, agent commands, Worker routes, `known=` |
 | [indexing](docs/agents/indexing.md) | Agent indexing, Google Drive, originals server, thumbnails, logs |

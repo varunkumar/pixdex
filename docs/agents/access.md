@@ -79,7 +79,7 @@ Only these routes go through. `/ingest/*` is never reachable. `GET access/photo/
 | GET | `search`, `timeline`, `timeline/buckets`, `albums`, `albums/contents`, `daily-pick`, `insights/:name`, `me` |
 | GET | `photos/:id`, `photos/:id/faces`, `thumbnails/:hash`, `faces/:id/crop`, `originals/:id` (through the tunnel) |
 | GET | `people`, `people/groups`, `people/ignored`, `people/review-queue`, `people/known`, `people/mosaic` |
-| GET | `people/galaxy`, `people/together`, `people/:id/faces`, `people/:id/auto-faces`, `albums/slideshow` |
+| GET | `people/galaxy`, `people/together`, `people/:id/faces`, `people/:id/auto-faces`, `albums/carousel` |
 | GET | `admin/requests` |
 | PUT | `albums/cover`, `albums/shares`, `albums/framing`, `people/:id/label` |
 | PATCH | `photos/:id`, `people/:id` |

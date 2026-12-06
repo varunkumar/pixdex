@@ -1,15 +1,14 @@
-import { Button, Group, Loader, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { MdClose } from 'react-icons/md';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { useCloseShow } from '../../hooks/useCloseShow';
 import { useMe } from '../../hooks/useMe';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { hasWebGpu } from '../../mosaic/support';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
+import { readPicks } from '../../slideshow/picks';
 import { MIN_SLIDESHOW_PHOTOS } from '../../slideshow/timeline';
-import { keepOpen } from '../mosaic/keepOpen';
-import { Control } from '../mosaic/MosaicControls';
+import ShowDialog, { ShowLoading, ShowNotice } from '../ShowDialog';
 import SlideshowShow from './SlideshowShow';
 
 type Failure = 'pictures' | 'device';
@@ -19,109 +18,73 @@ const FAILURES: Record<Failure, string> = {
 };
 const status = (error: unknown) => (error as { status?: number } | null)?.status;
 
-/** A message in the middle of the dark page. */
-const Notice = ({ children, onRetry }: { children: ReactNode; onRetry?: () => void }) => (
-  <Stack className="pdx-mosaic-notice" align="center" justify="center">
-    <Text role="alert">{children}</Text>
-    {onRetry && <Button onClick={onRetry}>Retry</Button>}
-  </Stack>
-);
-
-/** The full-screen slideshow of one album. */
+/** The full-screen slideshow of the photos that the viewer picked in one album. */
 export default function SlideshowPage() {
   const { name = '' } = useParams();
   const title = `Slideshow of ${name}`;
   usePageTitle(title);
-  const navigate = useNavigate();
-  const location = useLocation();
+  const close = useCloseShow(name);
   const me = useMe();
   const [supported] = useState(hasWebGpu);
   const [attempt, setAttempt] = useState(0);
   const [failure, setFailure] = useState<Failure | null>(null);
-  const pool = useQuery({
-    queryKey: ['slideshow', me.email, name],
-    queryFn: () => workerApiClient.getSlideshow(name),
-    enabled: supported && !me.loading,
-    // One request serves the visit: a replay picks other photos of the same pool.
-    staleTime: Infinity,
+  const navigate = useNavigate();
+  /** The album page uses this query too. It gives nothing for an album that the viewer cannot see. */
+  const album = useQuery({
+    queryKey: ['album-summary', name],
+    queryFn: async () => (await workerApiClient.getAlbumsPage({ limit: 1, name })).albums[0] ?? null,
+    enabled: supported,
     retry: false,
   });
+  const photos = useMemo(() => (me.loading ? null : readPicks(me.email ?? '', name)), [me.loading, me.email, name]);
 
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
-    element.focus();
-    return () => element.close();
-  }, []);
-
-  const close = () => {
-    // Back keeps the state of the album page, if the viewer came from there.
-    if ((location.state as { fromApp?: boolean } | null)?.fromApp) navigate(-1);
-    else navigate(`/albums/${encodeURIComponent(name)}`, { replace: true });
-  };
   const fail = useCallback((what: Failure) => setFailure(what), []);
+  const editPhotos = () => navigate(`/albums/${encodeURIComponent(name)}?pick=1`, { replace: true });
 
-  const photos = pool.data?.photos;
-  const problem = !supported
+  const notFound = album.data === null || status(album.error) === 404;
+  const problem: { text: string; action?: { label: string; onClick: () => void } } | null = !supported
     ? { text: 'This browser cannot show the slideshow.' }
-    : pool.isError && !photos
-      ? status(pool.error) === 404
-        ? { text: 'This album was not found.' }
-        : {
-            text: status(pool.error) === 429 ? 'Too many requests. Try again in one minute.' : 'Could not load the photos.',
-            onRetry: () => void pool.refetch(),
-          }
-      : photos && photos.length < MIN_SLIDESHOW_PHOTOS
-        ? { text: `The slideshow needs ${MIN_SLIDESHOW_PHOTOS} photos or more.` }
-        : failure
+    : notFound
+      ? { text: 'This album was not found.' }
+      : album.isError && !album.data
+        ? { text: 'Could not load the album.', action: { label: 'Retry', onClick: () => void album.refetch() } }
+        : album.data && photos && photos.length < MIN_SLIDESHOW_PHOTOS
           ? {
-              text: FAILURES[failure],
-              onRetry: () => {
-                setFailure(null);
-                setAttempt((n) => n + 1);
-              },
+              text: `The slideshow needs ${MIN_SLIDESHOW_PHOTOS} photos or more.`,
+              action: { label: 'Pick photos', onClick: editPhotos },
             }
-          : null;
+          : failure
+            ? {
+                text: FAILURES[failure],
+                action: {
+                  label: 'Retry',
+                  onClick: () => {
+                    setFailure(null);
+                    setAttempt((n) => n + 1);
+                  },
+                },
+              }
+            : null;
 
-  const closeOnly = (
-    <Group className="pdx-mosaic-toolbar">
-      <Control label="Close slideshow" onClick={close}>
-        <MdClose size={26} />
-      </Control>
-    </Group>
-  );
+  const closing = { label: 'Close slideshow', onClick: close };
 
   return (
-    <dialog
-      ref={dialog}
-      className="pdx-mosaic"
-      aria-label="Slideshow"
-      tabIndex={-1}
-      onClose={keepOpen}
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-    >
-      <VisuallyHidden>
-        <h1>{title}</h1>
-      </VisuallyHidden>
+    <ShowDialog label="Slideshow" title={title} onClose={close}>
       {problem ? (
-        <>
-          <Notice onRetry={problem.onRetry}>{problem.text}</Notice>
-          {closeOnly}
-        </>
-      ) : photos && !me.loading ? (
-        <SlideshowShow key={`${attempt}:${name}`} album={name} pool={photos} viewer={me.email} onClose={close} onError={fail} />
+        <ShowNotice text={problem.text} actions={problem.action ? [problem.action] : []} close={closing} />
+      ) : album.data && photos ? (
+        <SlideshowShow
+          key={`${attempt}:${name}`}
+          album={name}
+          photos={photos}
+          viewer={me.email}
+          onClose={close}
+          onEdit={editPhotos}
+          onError={fail}
+        />
       ) : (
-        <>
-          <Stack className="pdx-mosaic-notice" align="center" justify="center">
-            <Loader color="gray" aria-label="Loading the slideshow" />
-          </Stack>
-          {closeOnly}
-        </>
+        <ShowLoading label="Loading the slideshow" close={closing} />
       )}
-    </dialog>
+    </ShowDialog>
   );
 }

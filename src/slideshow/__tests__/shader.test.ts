@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildFrame } from '../layout';
 import { packSprites } from '../pack';
+import { MAX_PICKS } from '../picks';
 import { LAYERS, SHADER, SPRITE_FLOATS, UNIFORM_FLOATS } from '../shader';
 
 describe('slideshow shader', () => {
@@ -15,7 +16,7 @@ describe('slideshow shader', () => {
     expect(SHADER).not.toMatch(/\* \d+u \^/);
   });
 
-  it('holds more layers than the photos of 3 scenes', () => expect(LAYERS).toBeGreaterThanOrEqual(30));
+  it('holds a layer for each picked photo', () => expect(LAYERS).toBe(MAX_PICKS));
 });
 
 describe('packSprites', () => {
