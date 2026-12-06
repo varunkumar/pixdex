@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import * as z from 'zod/mini';
 import type { Env } from '../types';
 import { cameraTime } from '../db/cameraTime';
+import { isFavouritesAlbum } from '../db/favorites';
 import { buildPrimaryText, buildSearchText, effectiveText, ingestPhotoSchema, speciesWords, type PhotoRow } from '../db/photos';
 
 export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
@@ -17,6 +18,8 @@ export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
     return c.json({ error: z.flattenError(parsed.error) }, 400);
   }
   const p = parsed.data;
+  // The virtual Favourites album owns this name, so no real album may use it.
+  if (isFavouritesAlbum(p.album)) return c.json({ error: 'album name is reserved' }, 400);
   // An album owned by another user is not this owner's to write into (one point lookup, ingest only).
   let needsStamp = false;
   if (p.album) {
