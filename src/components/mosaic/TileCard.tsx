@@ -29,11 +29,8 @@ export default function TileCard({
   picked,
   onClose,
   onOpen,
-  original: sharpen = true,
 }: {
   picked: Picked | null;
-  /** False keeps the thumbnail and loads no original. */
-  original?: boolean;
   onClose: () => void;
   onOpen: (id: string) => void;
 }): ReactElement | null {
@@ -54,7 +51,7 @@ export default function TileCard({
   const wanted = picked?.photo.id;
   const [sharp, setSharp] = useState<string | null>(null);
   useEffect(() => {
-    if (wanted === undefined || !sharpen) return;
+    if (wanted === undefined) return;
     const original = new Image();
     let closed = false;
     original.src = originalPath(wanted);
@@ -69,7 +66,7 @@ export default function TileCard({
       // Stops a download that nobody waits for. A decoded picture stays in the cache.
       original.src = '';
     };
-  }, [wanted, sharpen]);
+  }, [wanted]);
 
   if (!shown) return null;
   const { photo } = shown;

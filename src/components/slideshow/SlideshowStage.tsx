@@ -28,6 +28,23 @@ const SWIPE_PX = 60;
 /** A picture that has not loaded has this shape. */
 const ASPECT = 1.5;
 
+/** Puts the best loaded picture of a photo into a view, unless the view has it. */
+const place = async (pictures: PhotoStore, view: SlideshowView, index: number, still: () => boolean) => {
+  const sharp = pictures.sharp(index);
+  if (pictures.failed(index) || !still() || view.has(index, sharp)) return;
+  const bitmap = await pictures.bitmap(index, view.layer);
+  // A late thumbnail never replaces an original.
+  if (still() && (sharp || !view.has(index, true))) view.setPhoto(index, bitmap, pictures.aspect(index)!, sharp);
+  bitmap.close();
+};
+
+/** The original over the thumbnail. */
+const improve = async (pictures: PhotoStore, view: SlideshowView, index: number, still: () => boolean) => {
+  await pictures.load(index);
+  if (pictures.failed(index) || !still()) return;
+  if (await pictures.sharpen(index)) await place(pictures, view, index, still);
+};
+
 export default function SlideshowStage({
   ref,
   ...props
@@ -35,6 +52,8 @@ export default function SlideshowStage({
   ref?: Ref<SlideshowStageHandle>;
   /** The thumbnails of the picked photos, in show order. */
   thumbnails: string[];
+  /** The ids of the same photos, for their originals. */
+  ids: string[];
   look: Look;
   seed: number;
   scenes: number;
@@ -80,16 +99,6 @@ export default function SlideshowStage({
     });
   };
 
-  /** Puts a photo into a view, if it can be loaded. */
-  const put = async (view: SlideshowView, index: number, still: () => boolean) => {
-    const pictures = store.current!;
-    await pictures.load(index);
-    if (pictures.failed(index) || !still() || view.has(index)) return;
-    const bitmap = await pictures.bitmap(index);
-    if (still()) view.setPhoto(index, bitmap, pictures.aspect(index)!);
-    bitmap.close();
-  };
-
   /** Loads the photos around the time `t` into the screen, and the files of the scene after them. */
   const feed = (t: number) => {
     const target = renderer.current;
@@ -103,7 +112,9 @@ export default function SlideshowStage({
     const current = () => wanted.current === key && store.current === pictures && renderer.current === target;
     void Promise.all(
       ids.map((i) =>
-        put(target, i, current)
+        pictures
+          .load(i)
+          .then(() => place(pictures, target, i, current))
           .catch(() => {})
           .then(() => request.current())
       )
@@ -111,6 +122,12 @@ export default function SlideshowStage({
       if (!current()) return;
       const last = ids[ids.length - 1];
       for (let i = last + 1; i <= Math.min(thumbnails.length - 1, last + PER_SCENE); i++) void pictures.load(i);
+      // The show does not wait for the originals.
+      for (const i of ids)
+        void improve(pictures, target, i, current)
+          .catch(() => {})
+          .then(() => request.current());
+      for (let i = last + 1; i <= Math.min(thumbnails.length - 1, last + PER_SCENE); i++) void pictures.sharpen(i);
       if (ready.current) return;
       if (ids.every((i) => pictures.failed(i))) return latest.current.onError('pictures');
       ready.current = true;
@@ -147,7 +164,6 @@ export default function SlideshowStage({
       request.current = () => {};
     };
     // `feed` and `frameAt` read refs only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Never draw inside the listener: React can still hold the old props.
@@ -159,7 +175,7 @@ export default function SlideshowStage({
   // A new list of photos starts with an empty store.
   const list = props.thumbnails.join();
   useEffect(() => {
-    store.current = createPhotoStore(latest.current.thumbnails);
+    store.current = createPhotoStore(latest.current.thumbnails, latest.current.ids);
     wanted.current = '';
     ready.current = false;
     latest.current.onReady(false);
@@ -217,11 +233,17 @@ export default function SlideshowStage({
       const motion = forVideo || still === null;
       return {
         canvas: snapshot.canvas,
-        // The source has its own photos, so it cannot disturb the screen.
+        // The source has its own photos, so it cannot disturb the screen. It waits for the originals.
         async prepare(t) {
-          const missing = visiblePhotos(t, scenes, thumbnails.length).filter((i) => !snapshot.has(i));
+          const pictures = store.current!;
+          const missing = visiblePhotos(t, scenes, thumbnails.length).filter(
+            (i) => !snapshot.has(i, true) && !(snapshot.has(i) && pictures.sharpFailed(i))
+          );
           if (missing.length === 0) return;
-          await inParallel(missing, PARALLEL, new AbortController().signal, (i) => put(snapshot, i, () => true));
+          await inParallel(missing, PARALLEL, new AbortController().signal, async (i) => {
+            await improve(pictures, snapshot, i, () => true);
+            await place(pictures, snapshot, i, () => true);
+          });
         },
         draw: (t) => snapshot.draw(frameAt(t, width, height, motion), look),
         destroy: () => snapshot.destroy(),

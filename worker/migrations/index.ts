@@ -255,6 +255,8 @@ BEGIN SELECT RAISE(ABORT, 'emails on access_requests must be lowercase'); END;`,
   'ALTER TABLE photos ADD COLUMN place TEXT;',
   // Mirrors 0024_insights_cache.sql.
   'CREATE TABLE IF NOT EXISTS insights_cache (email TEXT NOT NULL, topic TEXT NOT NULL, day TEXT NOT NULL, version INTEGER NOT NULL, data TEXT NOT NULL, computed_at TEXT NOT NULL, PRIMARY KEY (email, topic)) WITHOUT ROWID;',
+  // Mirrors 0027_album_order.sql.
+  'CREATE INDEX IF NOT EXISTS idx_photos_album_order ON photos(album, date_time, id, content_hash) WHERE content_hash > \'\';',
 ];
 
 export const PHOTOS_MIGRATION_STATEMENTS = [...BASE_MIGRATION_STATEMENTS, ...EXIF_MIGRATION_STATEMENTS];

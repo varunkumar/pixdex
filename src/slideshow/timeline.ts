@@ -1,25 +1,17 @@
-/** The slideshow as a function of one time in milliseconds: the intro, then a scene of 6 s after another. */
+/** The slideshow as a function of one time in milliseconds: the intro, then a scene of 12 s after another. */
 import { CARD_MS } from '../mosaic/cards';
 import type { Span } from '../mosaic/music/synth';
 import { INTRO_MS } from '../mosaic/timeline';
 
 /** An album with fewer photos has no slideshow. */
-export const MIN_SLIDESHOW_PHOTOS = 12;
-export const SCENE_MS = 6000;
+export const MIN_SLIDESHOW_PHOTOS = 4;
+export const SCENE_MS = 12_000;
 /** The photos that one scene brings. */
-export const PER_SCENE = 10;
-export const MINUTES = [1, 2, 3] as const;
-export type Minutes = (typeof MINUTES)[number];
-const SCENES_PER_MINUTE = 60_000 / SCENE_MS;
+export const PER_SCENE = 4;
 /** The length that the music parts are near to. */
 const PART_MS = 8000;
 
-export const scenesFor = (minutes: Minutes, photos: number): number =>
-  Math.max(1, Math.min(minutes * SCENES_PER_MINUTE, Math.ceil(photos / PER_SCENE)));
-
-/** A length shows only if the album has more photos than the length below it uses. */
-export const lengthsFor = (photos: number): Minutes[] =>
-  MINUTES.filter((minutes) => minutes === 1 || photos > (minutes - 1) * SCENES_PER_MINUTE * PER_SCENE);
+export const scenesFor = (photos: number): number => Math.max(1, Math.ceil(photos / PER_SCENE));
 
 export const showMs = (scenes: number) => INTRO_MS + scenes * SCENE_MS;
 
@@ -42,11 +34,9 @@ export function stepScene(t: number, by: 1 | -1, scenes: number): number {
   return INTRO_MS + next * SCENE_MS;
 }
 
-/** The still moments of a show without motion: each screen of photos, 10 on a wide screen and 5 on an upright one. */
-export const stillCount = (photos: number, upright: boolean): number => Math.ceil(photos / stillSize(upright));
-export const stillTime = (at: number, upright: boolean): number =>
-  INTRO_MS + ((at * stillSize(upright)) / PER_SCENE + 0.25) * SCENE_MS;
-const stillSize = (upright: boolean) => (upright ? PER_SCENE / 2 : PER_SCENE);
+/** The still moments of a show without motion: one for each scene. */
+export const stillCount = (photos: number): number => scenesFor(photos);
+export const stillTime = (at: number): number => INTRO_MS + (at + 0.25) * SCENE_MS;
 
 /** The music after the intro, in equal parts of about 8 s with no gap. */
 export function slideSpans(totalMs: number): Span[] {

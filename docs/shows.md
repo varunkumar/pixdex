@@ -1,6 +1,7 @@
-# Shows: Mosaic, People Galaxy and slideshow
+# Shows: Mosaic, People Galaxy, slideshow and carousel
 
-PixdeX has three moving shows. Each one can save a video. All need a browser with WebGPU.
+PixdeX has three moving shows: Mosaic, People Galaxy and the album slideshow. Each one can save a video, and each
+one needs a browser with WebGPU. The album carousel is a plain show of all photos of an album.
 
 ## Mosaic
 
@@ -70,21 +71,44 @@ The galaxy shows how your people connect through shared photos.
 
 A moving collage of the photos of one album.
 
-1. Open an album with 12 photos or more.
+1. Open an album with 4 photos or more.
 2. Select the slideshow icon beside the sort icons.
+3. Select **Create slideshow**.
+4. Tap 4 to 20 photos. You can change the page and the filters.
+5. Select **Play**.
 
 - Select the look icon: Depth drift (photos float in layers), Memory table (prints on a wooden table) or Story river
-  (photos on a ribbon of light, in date order).
-- Select the timer icon for 1, 2 or 3 minutes. Each minute shows about 100 photos from the whole date range. A longer
-  length shows only for a larger album.
-- Your star ratings and the photo score choose the photos. Select the shuffle icon for another mix.
+  (photos on a ribbon of light).
+- The photos play in the order of your taps, 4 in each scene of 12 seconds. 20 photos play for about 1 minute.
+- The show uses the originals. It starts with the preview pictures, and each photo becomes sharp when its original
+  arrives. A video or a picture waits for the originals. If an original does not load, the preview picture stays.
+- Select the "Edit photos" icon to change the pick. The browser keeps the pick for each album.
 - Play or pause, and drag the timeline. Swipe, or press left or right, to change the scene. Space plays or pauses.
 - Select a photo to see it. From there, open the photo page. "Back" returns to the same moment.
 - Music, full screen, picture and video work as in the Mosaic.
 - The video is 16:9 with a PixdeX card at each end. The first card shows the album name.
-- A computer makes 4K video. A phone makes 4K for 1 minute, and 1080p for 2 or 3 minutes.
+- The video is 4K. A device that cannot make 4K gives 1080p.
 - The slideshow uses small preview pictures, so a large photo looks a little soft. Your computer can be off.
 - With reduced motion, the show does not play. Use "Previous" and "Next".
+
+## Album carousel
+
+All photos of one album, one after another, in date order. It works in every browser. There is no video.
+
+1. Open an album.
+2. Select the slideshow icon beside the sort icons.
+3. Select **Play all photos**.
+
+- Each photo stays for 5 seconds after its original shows. The preview picture shows first.
+- Play or pause, or select "Previous photo" and "Next photo". Swipe, or press left or right, to step.
+- Space plays or pauses. Escape leaves full screen, then closes the carousel.
+- The carousel stops at the last photo. Select play to start again.
+- If an original does not load (for example the originals computer is off), the preview picture stays.
+- Select the music icon for a track: Sunshine, Forever, Celebration, Serenity or Festival. "Off" is the first
+  choice. The music stops when the carousel is paused. PixdeX remembers your choice in this browser.
+- Select the full screen icon for a larger photo. Move or tap to show the controls.
+- "Back" returns to the same photo. The screen stays awake while the carousel plays.
+- With reduced motion, the carousel starts paused and has no cross-fade.
 
 ## Shared videos and pictures
 
