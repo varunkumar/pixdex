@@ -1,6 +1,6 @@
 import { COMBINED_SCORE_SQL } from '../db/rating';
 
-export const ON_THIS_DAY_SPREAD = 2;
+export const ON_THIS_DAY_SPREAD = 1;
 export const ON_THIS_DAY_PER_YEAR = 12;
 const FIRST_YEAR = 1990;
 
@@ -22,7 +22,7 @@ function middle(date: string): [number, number, number] {
   return [year, month, month === 2 && day === 29 ? 28 : day];
 }
 
-/** One window of date ±2 days for each year before the year of `date`. */
+/** One window of date ±1 day for each year before the year of `date`. */
 export function onThisDayRanges(date: string): DayRange[] {
   const [year, month, day] = middle(date);
   const ranges: DayRange[] = [];
@@ -103,7 +103,7 @@ const dayNumber = (year: number, month: number, day: number) => Date.UTC(year, m
 /**
  * For each date of the block that starts on `start`: the photo ids of each earlier year with photos, newest year
  * first. The best 12 of a window are among the best 12 of its days, so one statement serves all seven dates. The
- * Worker handles at most 12 rows for each camera day (about 11 days for each year). It matches rows to windows by day
+ * Worker handles at most 12 rows for each camera day (about 7 days for each year). It matches rows to windows by day
  * number, and only for the years near a returned row: date texts for every year and date cost too much CPU.
  */
 export async function onThisDayBlock(db: D1Database, email: string, start: string): Promise<Record<string, YearIds[]>> {

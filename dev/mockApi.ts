@@ -746,11 +746,12 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
     const matching = named ? albums.filter((a) => a.name === named) : albums;
     const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 12, 1), 48);
     const offset = Math.max(Number(url.searchParams.get('offset')) || 0, 0);
-    // Like the Worker: Favourites is always answered by name, and leads page 1 once it has a photo.
+    // Like the Worker: Favourites is always answered by name. Once it has a photo it is item 0 of the list:
+    // it takes one slot of page 1 and counts in `total`.
     const mine = favouritesEntry();
-    const lead = named === FAVOURITES_ALBUM || (!named && offset === 0 && mine.photoCount > 0) ? [mine] : [];
-    const page = named === FAVOURITES_ALBUM ? [] : matching.slice(offset, offset + limit);
-    return sendJson(res, 200, { albums: [...lead, ...page], total: albums.length });
+    if (named === FAVOURITES_ALBUM) return sendJson(res, 200, { albums: [mine], total: albums.length });
+    const items = !named && mine.photoCount > 0 ? [mine, ...matching] : matching;
+    return sendJson(res, 200, { albums: items.slice(offset, offset + limit), total: albums.length + (items.length - matching.length) });
   }
   if (path === '/albums/contents') {
     const asked = url.searchParams.get('name');

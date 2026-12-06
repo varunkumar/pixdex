@@ -75,9 +75,29 @@ describe('GET /albums with Favourites', () => {
     // The newest favourite is the default cover.
     expect(first.coverPhotoId).toBe('s1');
     expect(first.coverThumbnailUrl).toBe(`/thumbnails/${hashOf('s1')}`);
-    // The real albums follow, and `total` does not count the virtual entry.
+    // The real albums follow, and `total` counts the entry as one item of the list.
     expect(res.albums.slice(1).every((a) => a.name !== FAV)).toBe(true);
-    expect(res.total).toBe(totalBefore);
+    expect(res.total).toBe(totalBefore + 1);
+  });
+
+  it.each([1, 2, 3])('keeps every page within the limit of %i and lists each album once, Favourites first', async (limit) => {
+    await favour(OWNER, 'k2', '2026-04-01T00:00:00.000Z');
+    const names: string[] = [];
+    let total = 0;
+    for (let offset = 0; offset < 6; offset += limit) {
+      const page = await list(OWNER, `limit=${limit}&offset=${offset}`);
+      expect(page.albums.length).toBeLessThanOrEqual(limit);
+      names.push(...page.albums.map((a) => a.name));
+      total = page.total;
+    }
+    expect(names).toEqual([FAV, 'Kanha', 'Sundarbans']);
+    expect(total).toBe(3);
+  });
+
+  it('keeps the old paging for a user with no visible favourite', async () => {
+    const page = await list(OWNER, 'limit=1&offset=1');
+    expect(page.albums.map((a) => a.name)).toEqual(['Sundarbans']);
+    expect(page.total).toBe(2);
   });
 
   it('leaves the entry out for a user with no favourites, on page 2 and in the names list', async () => {

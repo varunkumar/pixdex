@@ -32,8 +32,9 @@ interface shows the label "Favourites". The album tables and their triggers do n
 
 ## Behaviour
 
-- `GET /albums` adds the Favourites entry on page 1 when the user has a visible favourite. `total` does not
-  count it. `GET /albums?name=@favourites&limit=1` always returns the entry, so the page stays open at 0 photos.
+- `GET /albums` lists the Favourites entry first when the user has a visible favourite. It takes one slot of page 1,
+  so a page never holds more than `limit` items, and `total` counts it. Real albums on later pages start one earlier.
+  `GET /albums?name=@favourites&limit=1` always returns the entry, so the page stays open at 0 photos.
 - The cover is the user's own pick in `favorite_prefs`. Without a pick, it is the newest visible favourite.
   The owner role applies, so the cover and framing controls show.
 - `/albums/contents`, `/albums/carousel` and `/search?album=@favourites` filter through the favourites of the caller.
@@ -51,7 +52,7 @@ interface shows the label "Favourites". The album tables and their triggers do n
 | Search page | 1 extra statement for the flag, a primary key probe for each returned row |
 | Favourites search, contents | Start from the caller's `favorites` rows, probe `photos` and `faces` by key |
 | Carousel page | Up to 2000 `favorites` rows (the cap), no sort index for this case |
-| `GET /albums` page 1 | 1 extra summary statement (one window query) |
+| `GET /albums` page | 1 extra summary statement (one window query) on every page, and 1 extra album row |
 
 - `worker/test/query-plans.test.ts` shows no scan of `photos` or `faces` for these queries.
 - I did not measure real D1 latency. Measure with `wrangler tail` and `wrangler d1 insights`
