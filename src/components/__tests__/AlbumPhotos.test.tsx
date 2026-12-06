@@ -129,7 +129,7 @@ describe('AlbumPhotos tabs', () => {
       expect(workerApiClient.searchPage).toHaveBeenLastCalledWith({
         album: 'Kanha',
         people: ['p1'],
-        sort: 'date',
+        sort: 'rating',
         limit: 12,
         offset: 0,
       })
@@ -139,7 +139,7 @@ describe('AlbumPhotos tabs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
     await waitFor(() => expect(router.state.location.search).toBe(''));
     await waitFor(() =>
-      expect(workerApiClient.searchPage).toHaveBeenLastCalledWith({ album: 'Kanha', sort: 'date', limit: 12, offset: 0 })
+      expect(workerApiClient.searchPage).toHaveBeenLastCalledWith({ album: 'Kanha', sort: 'rating', limit: 12, offset: 0 })
     );
   });
 
@@ -165,7 +165,7 @@ describe('AlbumPhotos tabs', () => {
       expect(workerApiClient.searchPage).toHaveBeenCalledWith({
         album: 'Kanha',
         people: ['p1'],
-        sort: 'date',
+        sort: 'rating',
         limit: 12,
         offset: 0,
       })
@@ -241,7 +241,7 @@ describe('AlbumPhotos', () => {
     await waitFor(() =>
       expect(workerApiClient.searchPage).toHaveBeenCalledWith({
         album: 'A/B #1',
-        sort: 'date',
+        sort: 'rating',
         limit: 12,
         offset: 0,
       })
@@ -260,6 +260,16 @@ describe('AlbumPhotos', () => {
         limit: 12,
         offset: 0,
       })
+    );
+  });
+
+  it('sorts by best rated at first and keeps Newest first in the URL when it is chosen', async () => {
+    const { router } = renderAlbum();
+    expect(await screen.findByRole('button', { name: 'Best rated' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Newest first' }));
+    await waitFor(() => expect(router.state.location.search).toBe('?sort=date'));
+    await waitFor(() =>
+      expect(workerApiClient.searchPage).toHaveBeenLastCalledWith({ album: 'Kanha', sort: 'date', limit: 12, offset: 0 })
     );
   });
 
@@ -356,6 +366,37 @@ describe('AlbumPhotos', () => {
     renderWithProviders(<AlbumPhotos />, { route: '/albums/Kanha', path: '/albums/:name' });
     expect(await screen.findByRole('button', { name: /^share/i })).toBeInTheDocument();
     expect(screen.getByLabelText('a@example.com')).toBeInTheDocument();
+  });
+});
+
+describe('AlbumPhotos Favourites', () => {
+  const favourites = (over = {}) => ({
+    name: '@favourites',
+    photoCount: 0,
+    coverPhotoId: null,
+    coverThumbnailUrl: null,
+    latestDate: null,
+    role: 'owner' as const,
+    virtual: true,
+    ...over,
+  });
+
+  it('asks for the reserved name, shows the label, and offers no Share', async () => {
+    vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue({ albums: [favourites({ photoCount: 1 })], total: 0 });
+    renderWithProviders(<AlbumPhotos />, { route: '/albums/%40favourites', path: '/albums/:name' });
+    expect(await screen.findByRole('heading', { name: 'Favourites' })).toBeInTheDocument();
+    expect(screen.queryByText('@favourites')).not.toBeInTheDocument();
+    expect(workerApiClient.getAlbumsPage).toHaveBeenCalledWith({ limit: 1, name: '@favourites' });
+    expect(workerApiClient.searchPage).toHaveBeenCalledWith(expect.objectContaining({ album: '@favourites' }));
+    expect(screen.queryByRole('button', { name: /^share/i })).not.toBeInTheDocument();
+  });
+
+  it('says there are no favourites yet, and how to add one', async () => {
+    vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue({ albums: [favourites()], total: 0 });
+    vi.mocked(workerApiClient.searchPage).mockResolvedValue({ results: [], total: 0 });
+    renderWithProviders(<AlbumPhotos />, { route: '/albums/%40favourites', path: '/albums/:name' });
+    expect(await screen.findByText(/No favourites yet/)).toBeInTheDocument();
+    expect(screen.queryByText('This album has no photos.')).not.toBeInTheDocument();
   });
 });
 

@@ -14,7 +14,7 @@ The box accepts text, albums, people, known personalities and dates. Filters sho
   also match.
 - Each phrase shows at most 3 suggestions. Select "+N more" to see all.
 - If two typed names match, "Add both" shows the number of photos.
-- "Sort by" controls the order. The default is best match.
+- "Sort by" controls the order. The default is best rated. Choose "Best match" to order by how well the text matches.
 
 ## Filter by people
 

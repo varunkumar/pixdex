@@ -156,6 +156,11 @@ function timelineMonths(): TimelineGroup[] {
 /** Saved cover framing per album, kept until the dev server restarts. */
 const FRAMINGS = new Map<string, Framing & { hash: string }>();
 
+/** The dummy viewer's favourites (the Worker keeps one list for each user). Two start marked, to show the album. */
+const FAVOURITES_ALBUM = '@favourites';
+const FAVORITES = new Set<string>();
+
+
 /** Dummy species, keyed by scientific name (what `species=` filters on). */
 const SPECIES = [
   { scientific: 'Panthera pardus', common: 'Leopard' },
@@ -354,7 +359,7 @@ function search(params: URLSearchParams): { results: SerializedPhoto[]; total: n
   const matched = LIBRARY.filter((m) => {
     const p = m.photo;
     const date = p.dateTime?.slice(0, 10) ?? null;
-    if (album && p.album !== album) return false;
+    if (album === FAVOURITES_ALBUM ? !FAVORITES.has(p.id) : album && p.album !== album) return false;
     if (!people.every((id) => m.people.includes(id))) return false;
     if (!known.every((id) => m.known.includes(id))) return false;
     if (species && !m.species.includes(species)) return false;
@@ -370,7 +375,27 @@ function search(params: URLSearchParams): { results: SerializedPhoto[]; total: n
     if (sort === 'rating') return (b.combinedScore ?? 0) - (a.combinedScore ?? 0);
     return (b.dateTime ?? '').localeCompare(a.dateTime ?? '');
   });
-  return { results: sorted.slice(offset, offset + limit), total: matched.length };
+  return { results: sorted.slice(offset, offset + limit).map(withFlag), total: matched.length };
+}
+
+/** The photo as the Worker sends it: with the caller's favourite flag. */
+const withFlag = (p: SerializedPhoto): SerializedPhoto => ({ ...p, favorite: FAVORITES.has(p.id) });
+
+/** The Favourites entry of the album list: the newest favourite is the cover. */
+function favouritesEntry() {
+  const mine = LIBRARY.map((m) => m.photo)
+    .filter((p) => FAVORITES.has(p.id))
+    .sort((a, b) => (b.dateTime ?? '').localeCompare(a.dateTime ?? ''));
+  return {
+    name: FAVOURITES_ALBUM,
+    photoCount: mine.length,
+    coverPhotoId: mine[0]?.id ?? null,
+    coverThumbnailUrl: mine[0]?.thumbnailUrl ?? null,
+    coverFraming: null,
+    latestDate: mine[0]?.dateTime ?? null,
+    role: 'owner' as const,
+    virtual: true as const,
+  };
 }
 
 /** Skin, hair and background of each drawn face. */
@@ -588,6 +613,14 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
     return sendJson(res, 200, { request: found });
   }
   if (method === 'PUT' && path === '/albums/framing') return putFraming(req, res);
+  const fav = /^\/favorites\/([^/]+)$/.exec(path);
+  if (fav && (method === 'PUT' || method === 'DELETE')) {
+    const id = decodeURIComponent(fav[1]);
+    if (!LIBRARY.some((m) => m.photo.id === id)) return sendJson(res, 404, { error: 'Not found' });
+    if (method === 'PUT') FAVORITES.add(id);
+    else FAVORITES.delete(id);
+    return sendJson(res, 200, { id, favorite: method === 'PUT' });
+  }
   if (method === 'POST' && path === '/insights/refresh') return sendJson(res, 200, { removed: 6 });
   const flip = /^\/faces\/(ignore|restore)$/.exec(path);
   if (method === 'POST' && flip) {
@@ -713,10 +746,16 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
     const matching = named ? albums.filter((a) => a.name === named) : albums;
     const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 12, 1), 48);
     const offset = Math.max(Number(url.searchParams.get('offset')) || 0, 0);
-    return sendJson(res, 200, { albums: matching.slice(offset, offset + limit), total: albums.length });
+    // Like the Worker: Favourites is always answered by name. Once it has a photo it is item 0 of the list:
+    // it takes one slot of page 1 and counts in `total`.
+    const mine = favouritesEntry();
+    if (named === FAVOURITES_ALBUM) return sendJson(res, 200, { albums: [mine], total: albums.length });
+    const items = !named && mine.photoCount > 0 ? [mine, ...matching] : matching;
+    return sendJson(res, 200, { albums: items.slice(offset, offset + limit), total: albums.length + (items.length - matching.length) });
   }
   if (path === '/albums/contents') {
-    const inAlbum = LIBRARY.filter((m) => m.photo.album === url.searchParams.get('name'));
+    const asked = url.searchParams.get('name');
+    const inAlbum = LIBRARY.filter((m) => (asked === FAVOURITES_ALBUM ? FAVORITES.has(m.photo.id) : m.photo.album === asked));
     const count = (has: (m: MockPhoto) => boolean) => inAlbum.filter(has).length;
     const face = (id: string, name: string | null, status: 'confirmed' | 'unassigned', has: (m: MockPhoto) => boolean) => {
       const m = inAlbum.find(has);
@@ -766,7 +805,7 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
   const photo = /^\/photos\/([^/]+)$/.exec(path);
   if (photo) {
     const found = LIBRARY.find((m) => m.photo.id === decodeURIComponent(photo[1]));
-    if (found) return sendJson(res, 200, found.photo);
+    if (found) return sendJson(res, 200, withFlag(found.photo));
   }
   const photoFaces = /^\/photos\/([^/]+)\/faces$/.exec(path);
   if (photoFaces) {

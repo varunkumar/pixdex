@@ -174,8 +174,8 @@ export const onRequestGet = async ({ request, env }: Context): Promise<Response>
 // so a cross-origin form post cannot trigger them (it would need a CORS preflight).
 const WRITE_PATHS: Record<'PUT' | 'POST' | 'PATCH' | 'DELETE', RegExp[]> = {
   // Choosing an album's cover; sharing an album and framing its cover (both owner-only, enforced by the Worker); a
-  // viewer's own name for a person.
-  PUT: [/^albums\/cover$/, /^albums\/shares$/, /^albums\/framing$/, /^people\/[^/]+\/label$/],
+  // viewer's own name for a person; adding a photo to the viewer's own favourites (the Worker checks that it is visible).
+  PUT: [/^albums\/cover$/, /^albums\/shares$/, /^albums\/framing$/, /^people\/[^/]+\/label$/, /^favorites\/[^/]+$/],
   // Creating people, assigning faces to people, and face review.
   POST: [
     // Forgetting the viewer's own cached dashboard facts, so that they are calculated again.
@@ -195,8 +195,8 @@ const WRITE_PATHS: Record<'PUT' | 'POST' | 'PATCH' | 'DELETE', RegExp[]> = {
   ],
   // Human review of one photo (rating, title, subjects, tags); renaming a person.
   PATCH: [/^photos\/[^/]+$/, /^people\/[^/]+$/],
-  // Deleting a person (owner-only); clearing a viewer's own name for a person.
-  DELETE: [/^people\/[^/]+$/, /^people\/[^/]+\/label$/],
+  // Deleting a person (owner-only); clearing a viewer's own name for a person; removing the viewer's own favourite.
+  DELETE: [/^people\/[^/]+$/, /^people\/[^/]+\/label$/, /^favorites\/[^/]+$/],
 };
 
 // Forward one allowed browser write to the Worker with the server-side token.

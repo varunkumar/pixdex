@@ -2,6 +2,8 @@ import type { Framing } from '../services/framing';
 
 export interface SerializedPhoto {
   id: string;
+  /** Whether the current user favourited this photo. Absent where the Worker does not look it up (hide the heart). */
+  favorite?: boolean;
   /** True when the current user may edit this photo (owns its album). */
   canEdit: boolean;
   contentHash?: string;
@@ -91,13 +93,16 @@ export interface TimelineBucketsResponse {
 export interface AlbumSummary {
   name: string;
   photoCount: number;
-  coverPhotoId: string;
+  /** Null only for the virtual Favourites album with no visible favourite. */
+  coverPhotoId: string | null;
   coverThumbnailUrl: string | null;
   /** How the owner placed the current cover in the album banner; null or absent is the centre at 1x. */
   coverFraming?: Framing | null;
   /** Capture date of the cover (newest) photo; null when the photo has no date. */
   latestDate: string | null;
   role: 'owner' | 'viewer';
+  /** True for Favourites: the caller's own list. It has no sharing and no albums row. */
+  virtual?: boolean;
   /** Lowercase emails the album is shared with; present only when role is 'owner'. */
   sharedWith?: string[];
   /** The owner's email; present only when role is 'viewer' (never the other sharees). */

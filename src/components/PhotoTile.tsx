@@ -5,6 +5,7 @@ import { workerApiClient } from '../services/api/WorkerApiClient';
 import { formatPhotoDate } from '../services/exif';
 import { photoCaption } from '../services/text';
 import type { SerializedPhoto } from '../types/api';
+import FavoriteButton from './FavoriteButton';
 import { photoRatio } from './masonry';
 
 const MAX_TILE_TAGS = 3;
@@ -92,7 +93,13 @@ const PhotoTile = ({ photo, badges, mark, actions, ratio, eager = false, onThumb
           </div>
         </div>
         {badges && <div className="pdx-tile-badges">{badges}</div>}
-        {actions && <div className="pdx-tile-actions">{actions}</div>}
+        {/* The heart is a control too, so in pick mode (the tile is one button) it stays out. */}
+        {(actions || (!pick && photo.favorite !== undefined)) && (
+          <div className="pdx-tile-actions">
+            {!pick && <FavoriteButton photo={photo} />}
+            {actions}
+          </div>
+        )}
       </div>
       <div className="pdx-tile-cap">
         {mark && <TbSparkles size={11} aria-hidden className="pdx-tile-cap-mark" />}

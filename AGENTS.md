@@ -21,6 +21,7 @@ Root, `worker/` and `agent/` are separate npm packages.
 | `agent/sidecar/` | Local Python services for faces and species. See its README. |
 | `ios/PixdeX/` | Native iOS app: indexes favourites, web view, originals in Photos. See docs/agents/iphone-app.md. |
 | `agent/known/` | Curated list of known people |
+| `spikes/` | Throwaway experiments, kept as a record. Not shipped, not in the build. |
 | `docs/` | Guides, agent notes, plans, specs, screenshots (dummy data only) |
 
 ## Feature notes (read before you change an area)
@@ -44,11 +45,10 @@ touches two areas, read both.
 | [known](docs/agents/known.md) | Known personalities: gallery, agent commands, Worker routes, `known=` |
 | [indexing](docs/agents/indexing.md) | Agent indexing, Google Drive, originals server, thumbnails, logs |
 | [species](docs/agents/species.md) | Species sidecar, backfill, species ingest and search text |
+| [favourites](docs/agents/favourites.md) | The favourite heart, the Favourites album, `favorites`, `@favourites` |
 | [insights](docs/agents/insights.md) | Dashboard facts, "On this day", `/insights/*`, their cache and camera time |
 
 ## Commands
-
-Root, `worker/`, and `agent/` are separate npm packages.
 
 - Frontend: `npm run dev` (`PIXDEX_MOCK=1 npm run dev` serves dummy data from `dev/mockApi.ts`: dev only, needs no
   `.env` or secrets, never in the build), `npm test`, `npm run lint`, `npm run build`

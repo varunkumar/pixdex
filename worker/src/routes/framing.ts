@@ -1,7 +1,9 @@
 import type { Context } from 'hono';
 import * as z from 'zod/mini';
 import { albumRole, userOf } from '../access';
+import { isFavouritesAlbum } from '../db/favorites';
 import { MAX_ZOOM } from '../db/framing';
+import { putFavouritesFraming } from './favorites';
 import type { Env } from '../types';
 
 const percent = z.number().check(z.minimum(0), z.maximum(100));
@@ -22,6 +24,8 @@ export async function putAlbumFramingRoute(c: Context<{ Bindings: Env }>) {
   const parsed = framingBody.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: z.flattenError(parsed.error) }, 400);
   const { album, contentHash, x, y, zoom } = parsed.data;
+  // Favourites has no albums row: its framing belongs to the caller and lives in favorite_prefs.
+  if (isFavouritesAlbum(album)) return putFavouritesFraming(c, { contentHash, x, y, zoom });
 
   const role = await albumRole(c.env.DB, userOf(c), album);
   if (role === null) return c.text('Not Found', 404);

@@ -2,6 +2,8 @@
 
 Read this note before you change the access model, sharing, roles, write authorization, invites or `functions/`.
 
+A favourite never gives access to a photo. See [favourites](favourites.md).
+
 ## Parts
 
 | Area | Files |
@@ -69,7 +71,7 @@ Read this note before you change the access model, sharing, roles, write authori
 | Access page and nav link | `admin` |
 
 Person ownership and private names are in [people](people.md).
-The iPhone app sign-in route is in [iPhone app](iphone-app.md).
+Phone sign-in: [note](iphone-app.md).
 
 ### Proxy allowlists
 

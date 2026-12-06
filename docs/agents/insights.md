@@ -52,7 +52,7 @@ All routes use `requireReadToken` and are in the proxy allowlist. The POST is in
 
 ### "On this day"
 
-- One window of date plus or minus 2 days for each year from 1990, 12 photos per year by combined score.
+- One window of date plus or minus 1 day for each year from 1990, 12 photos per year by combined score.
 - 29 February counts as 28 February.
 - One calculation covers a 7-day block (`blockStart`). `ON_THIS_DAY_SQL` gives the 12 best per camera day, and the
   Worker gives them to the seven dates. It matches rows by day number (`dayNumber`), with two date texts per earlier
