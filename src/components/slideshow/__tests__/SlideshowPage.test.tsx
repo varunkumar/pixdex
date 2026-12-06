@@ -46,9 +46,14 @@ vi.mock('../SlideshowStage', () => {
 
 const props = () => stage.props as StageProps;
 const frames = () => stage.frames as ReturnType<typeof vi.fn>;
-const pool = (count: number) => ({
-  total: count,
-  photos: Array.from({ length: count }, (_, i) => ({ id: `p${i}`, hash: `h${i}`, bucket: Math.floor(i / 9), rank: (i % 9) + 1 })),
+const picks = (count: number) => Array.from({ length: count }, (_, i) => ({ id: `p${i}`, hash: `h${i}` }));
+const stored = (count: number) =>
+  window.localStorage.setItem('pixdex.slideshow.picks', JSON.stringify({ 'v@x': { Trip: picks(count) } }));
+const albums = (...names: string[]) => ({
+  albums: names.map((name) => ({
+    name, photoCount: 60, coverPhotoId: 'c', coverThumbnailUrl: null, latestDate: null, role: 'viewer' as const,
+  })),
+  total: names.length,
 });
 const routes = [
   { path: '/albums/:name/slideshow', element: <SlideshowPage /> },
@@ -76,6 +81,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();
   stage.mounts = 0;
+  stored(10);
   stage.frames = vi.fn(() => ({ canvas: {}, draw: vi.fn(), destroy: vi.fn() }) as unknown as FrameSource);
   support.hasWebGpu.mockReturnValue(true);
   support.videoChoice.mockImplementation(async (choices: unknown[]) => choices[0]);
@@ -83,43 +89,63 @@ beforeEach(() => {
   capture.takePicture.mockResolvedValue(new Blob());
   music.spans.mockResolvedValue({});
   vi.spyOn(workerApiClient, 'getMe').mockResolvedValue({ email: 'v@x', admin: false });
-  vi.spyOn(workerApiClient, 'getSlideshow').mockResolvedValue(pool(450));
+  vi.spyOn(workerApiClient, 'getAlbumsPage').mockResolvedValue(albums('Trip'));
 });
 afterEach(() => vi.unstubAllGlobals());
 
 describe('slideshow page', () => {
-  it('asks for the album once and gives 100 photos for 1 minute', async () => {
+  it('plays the picked photos in their order, with their thumbnails only', async () => {
     await show();
-    expect(workerApiClient.getSlideshow).toHaveBeenCalledExactlyOnceWith('Trip');
-    expect(props().thumbnails).toHaveLength(100);
-    expect(props()).toMatchObject({ scenes: 10, look: 'drift', still: null });
+    expect(workerApiClient.getAlbumsPage).toHaveBeenCalledExactlyOnceWith({ limit: 1, name: 'Trip' });
+    expect(props().thumbnails).toEqual(picks(10).map((p) => `/thumbnails/${p.hash}`));
+    expect(props()).toMatchObject({ scenes: 3, look: 'drift', still: null });
+    expect(props().player.get().holds).toEqual([36_000]);
     expect(screen.getByRole('heading', { name: 'Slideshow of Trip' })).toBeInTheDocument();
+    expect(button(/^Length/)).toBeNull();
+    expect(button('New mix')).toBeNull();
   });
 
-  it.each([
-    [404, 'This album was not found.', false],
-    [429, 'Too many requests. Try again in one minute.', true],
-    [500, 'Could not load the photos.', true],
-  ])('tells of a %i answer', async (code, text, retry) => {
-    vi.mocked(workerApiClient.getSlideshow).mockRejectedValue(Object.assign(new Error('x'), { status: code }));
+  it('says that a hidden album was not found, also with picks', async () => {
+    vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue(albums());
     renderWithRouter(routes, ['/albums/Trip/slideshow']);
-    expect(await screen.findByRole('alert')).toHaveTextContent(text);
-    expect(button('Retry') !== null).toBe(retry);
+    expect(await screen.findByRole('alert')).toHaveTextContent('This album was not found.');
+    expect(button('Retry')).toBeNull();
+    expect(button('Pick photos')).toBeNull();
     click('Close slideshow');
     await screen.findByText('album page');
   });
 
-  it('needs 12 photos and WebGPU', async () => {
-    vi.mocked(workerApiClient.getSlideshow).mockResolvedValue(pool(11));
+  it('offers Retry when the album does not load', async () => {
+    vi.mocked(workerApiClient.getAlbumsPage).mockRejectedValueOnce(new Error('x'));
     renderWithRouter(routes, ['/albums/Trip/slideshow']);
-    expect(await screen.findByRole('alert')).toHaveTextContent('The slideshow needs 12 photos or more.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the album.');
+    click('Retry');
+    await screen.findByTestId('stage');
+  });
+
+  it.each([0, 3])('asks for photos with %i picks', async (count) => {
+    stored(count);
+    const { router } = renderWithRouter(routes, ['/albums/Trip/slideshow']);
+    expect(await screen.findByRole('alert')).toHaveTextContent('The slideshow needs 4 photos or more.');
+    click('Pick photos');
+    await screen.findByText('album page');
+    expect(router.state.location.search).toBe('?pick=1');
+    expect(router.state.historyAction).toBe('REPLACE');
+  });
+
+  it('goes to pick mode with "Edit photos"', async () => {
+    const { router } = await show();
+    click('Edit photos');
+    await screen.findByText('album page');
+    expect(router.state.location.search).toBe('?pick=1');
+    expect(router.state.historyAction).toBe('REPLACE');
   });
 
   it('says that a browser without WebGPU cannot show it, and sends no request', () => {
     support.hasWebGpu.mockReturnValue(false);
     renderWithRouter(routes, ['/albums/Trip/slideshow']);
     expect(screen.getByRole('alert')).toHaveTextContent('This browser cannot show the slideshow.');
-    expect(workerApiClient.getSlideshow).not.toHaveBeenCalled();
+    expect(workerApiClient.getAlbumsPage).not.toHaveBeenCalled();
   });
 
   it('retries a stage failure with a new stage', async () => {
@@ -136,17 +162,17 @@ describe('slideshow page', () => {
     click('Pause');
     expect(props().player.get().paused).toBe(true);
     await key('ArrowRight');
-    expect(props().player.get().t).toBe(INTRO_MS + 6000);
-    act(() => props().onStep(1));
     expect(props().player.get().t).toBe(INTRO_MS + 12_000);
+    act(() => props().onStep(1));
+    expect(props().player.get().t).toBe(INTRO_MS + 24_000);
     await key('ArrowLeft');
-    expect(props().player.get().t).toBe(INTRO_MS + 6000);
-    expect(screen.getByRole('slider', { name: 'Timeline' })).toHaveAttribute('aria-valuetext', 'Scene 2 of 10, 0:08 of 1:02');
+    expect(props().player.get().t).toBe(INTRO_MS + 12_000);
+    expect(screen.getByRole('slider', { name: 'Timeline' })).toHaveAttribute('aria-valuetext', 'Scene 2 of 3, 0:14 of 0:38');
     await key(' ');
     expect(props().player.get().paused).toBe(false);
   });
 
-  it('saves the look, length and music for the viewer, and a longer length has more photos', async () => {
+  it('saves the look and music for the viewer', async () => {
     await show();
     click('Look: Depth drift');
     fireEvent.click(await screen.findByRole('button', { name: 'Story river' }));
@@ -154,32 +180,7 @@ describe('slideshow page', () => {
     click('Music: Off');
     fireEvent.click(await screen.findByRole('button', { name: 'Forever' }));
     expect(music.setTrack).toHaveBeenLastCalledWith('forever');
-    act(() => props().player.seek(30_000, 0));
-    click('Length: 1 min');
-    fireEvent.click(await screen.findByRole('button', { name: '3 minutes' }));
-    await waitFor(() => expect(props().thumbnails).toHaveLength(300));
-    expect(props().scenes).toBe(30);
-    expect(props().player.get().t).toBe(0);
-    expect(props().player.get().holds).toEqual([180_000]);
-    expect(JSON.parse(window.localStorage.getItem('pixdex.slideshow.show')!)['v@x']).toEqual({
-      look: 'river', minutes: 3, track: 'forever',
-    });
-  });
-
-  it('shows no length choice for a small album, and a shorter show', async () => {
-    vi.mocked(workerApiClient.getSlideshow).mockResolvedValue(pool(40));
-    await show();
-    expect(button(/^Length/)).toBeNull();
-    expect(props().scenes).toBe(4);
-  });
-
-  it('picks other photos with "New mix", from the start', async () => {
-    await show();
-    const before = props().thumbnails.join();
-    act(() => props().player.seek(30_000, 0));
-    click('New mix');
-    expect(props().thumbnails.join()).not.toBe(before);
-    expect(props().player.get().t).toBe(0);
+    expect(JSON.parse(window.localStorage.getItem('pixdex.slideshow.show')!)['v@x']).toEqual({ look: 'river', track: 'forever' });
   });
 
   it('opens a card with the thumbnail only, pauses, and keeps the show after Back', async () => {
@@ -237,20 +238,19 @@ describe('slideshow page', () => {
     await waitFor(() => expect(capture.saveBlob).toHaveBeenCalled());
     expect(frames()).toHaveBeenCalledWith(3840, undefined, true);
     expect(cards.withCards.mock.calls[0][1]).toMatchObject({
-      showMs: INTRO_MS + 60_000, introMs: 1500, endMs: 1500, subtitle: 'Trip',
+      showMs: INTRO_MS + 36_000, introMs: 1500, endMs: 1500, subtitle: 'Trip',
     });
-    expect(video.makeVideo.mock.calls[0][0]).toMatchObject({ faces: 1, holds: [63_000] });
-    expect(music.spans.mock.calls[0][2]).toBe(INTRO_MS + 63_000);
+    expect(video.makeVideo.mock.calls[0][0]).toMatchObject({ faces: 1, holds: [39_000] });
+    expect(music.spans.mock.calls[0][2]).toBe(INTRO_MS + 39_000);
     expect(capture.saveBlob.mock.calls[0][1]).toMatch(/^pixdex-slideshow-.*\.mp4$/);
   });
 
-  it('gives a phone 4K for 1 minute only', async () => {
+  it('gives a phone 4K for the longest show', async () => {
     matching('pointer: coarse');
+    stored(20);
     await show();
+    expect(props().scenes).toBe(5);
     await waitFor(() => expect(support.videoChoice).toHaveBeenLastCalledWith(support.WIDE_CHOICES));
-    click('Length: 1 min');
-    fireEvent.click(await screen.findByRole('button', { name: '2 minutes' }));
-    await waitFor(() => expect(support.videoChoice).toHaveBeenLastCalledWith([{ width: 1920 }]));
   });
 
   it('asks before an unsaved video is lost', async () => {
@@ -273,11 +273,11 @@ describe('slideshow page', () => {
     expect(button('Pause')).toBeNull();
     expect(button(/^Music/)).toBeNull();
     expect(screen.queryByRole('slider', { name: 'Timeline' })).toBeNull();
-    expect(screen.getByRole('status')).toHaveTextContent('1 of 10');
+    expect(screen.getByRole('status')).toHaveTextContent('1 of 3');
     const first = props().still!;
     click('Next');
-    expect(props().still).toBe(first + 6000);
-    expect(screen.getByRole('status')).toHaveTextContent('2 of 10');
+    expect(props().still).toBe(first + 12_000);
+    expect(screen.getByRole('status')).toHaveTextContent('2 of 3');
     fireEvent.click(await screen.findByRole('button', { name: 'Download video' }));
     await waitFor(() => expect(video.makeVideo).toHaveBeenCalled());
     expect(video.makeVideo.mock.calls[0][0].sound).toBeUndefined();

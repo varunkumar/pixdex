@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from 'react';
+import { useCallback, type ComponentProps, type ReactNode } from 'react';
 import { usePhotoColumns } from '../hooks/usePhoneColumns';
 import { useThumbRatios } from '../hooks/useThumbRatios';
 import type { SerializedPhoto } from '../types/api';
@@ -18,9 +18,11 @@ interface PhotoGridProps {
   note?: (photo: SerializedPhoto) => string | undefined;
   /** Show each photo's album name (Search). */
   showAlbum?: boolean;
+  /** Pick mode: what each tile does on a tap. */
+  picking?: (photo: SerializedPhoto) => ComponentProps<typeof PhotoTile>['pick'];
 }
 
-const PhotoGrid = ({ photos, badges, mark, actions, note, showAlbum }: PhotoGridProps) => {
+const PhotoGrid = ({ photos, badges, mark, actions, note, showAlbum, picking }: PhotoGridProps) => {
   const columns = usePhotoColumns();
   const { ratios, report } = useThumbRatios();
   const shapeOf = useCallback((photo: SerializedPhoto) => ratios[photo.id] ?? photoRatio(photo), [ratios]);
@@ -50,6 +52,7 @@ const PhotoGrid = ({ photos, badges, mark, actions, note, showAlbum }: PhotoGrid
           actions={actions?.(photo)}
           note={note?.(photo)}
           showAlbum={showAlbum}
+          pick={picking?.(photo)}
         />
       )}
     />

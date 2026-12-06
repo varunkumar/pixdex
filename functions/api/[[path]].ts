@@ -43,7 +43,7 @@ const ALLOWED_PATHS = [
   /^timeline\/buckets$/,
   /^albums$/,
   /^albums\/contents$/,
-  /^albums\/slideshow$/,
+  /^albums\/carousel$/,
   /^daily-pick$/,
   /^insights\/[^/]+$/,
   /^photos\/[^/]+$/,

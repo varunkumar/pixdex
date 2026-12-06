@@ -1,4 +1,4 @@
-/** Story river: a ribbon of light in date order. Photos hang from it, and the camera follows. */
+/** Story river: a ribbon of light. Photos hang from it, and the camera follows. */
 import { random } from '../random';
 import { PER_SCENE } from '../timeline';
 import { BRAND, cardSize, mix, near, photosOf, smooth, sprite, type Layer, type Moment } from './common';
@@ -14,12 +14,11 @@ export function river(m: Moment): { layers: Layer[]; scroll: [number, number] } 
   const layers: Layer[] = [];
   const along = m.upright ? m.height : m.width;
   const across = m.upright ? m.width : m.height;
-  // One screen of the ribbon for each scene. The camera rests where the last photos are still near the middle.
-  // Without motion it shows one screen of a scene, or one half of it on an upright screen.
-  const rest = m.upright ? (m.s % 1 >= 0.5 ? 0.75 : 0.25) : 0.5;
-  // At the start the camera goes slower, so the screen is not empty during the intro.
-  const moving = m.s < 0.5 ? 0.5 - (0.5 - m.s) * 0.55 : Math.min(m.s, m.scenes - 0.26);
-  const s = m.motion ? moving : Math.floor(m.s) + rest;
+  // One screen of the ribbon for each scene. The camera starts a little before the first photo, and rests where the
+  // last one is near the middle. Without motion it shows one screen of a scene.
+  const lastCount = m.photos - (m.scenes - 1) * PER_SCENE;
+  const end = m.scenes - 1 + (lastCount - 0.5) / PER_SCENE - 0.04;
+  const s = m.motion ? Math.min(Math.max(m.s, -0.15), end) : Math.floor(m.s) + 0.5;
   const camera = (s - 0.5) * along;
   const point = (a: number, c: number) => (m.upright ? { x: c, y: a } : { x: a, y: c });
 
@@ -41,37 +40,35 @@ export function river(m: Moment): { layers: Layer[]; scroll: [number, number] } 
       const at = world - camera;
       const half = along / 2;
       const away = Math.abs(at - half) / half;
-      // Only the card in the middle grows. Upright, the far cards are faint and soft.
-      const focus = smooth(1 - away / 0.2);
-      const soft = m.upright ? smooth((away - 0.42) / 0.2) : 0;
+      // Only the card in the middle grows.
+      const focus = smooth(1 - away / 0.36);
       if (at < -400 || at > along + 400) return;
       const side = j % 2 === 0 ? -1 : 1;
       const rest = ribbon(world, across) + side * (m.upright ? 280 : 270) + (r(1) - 0.5) * 60;
       const [w, h] = cardSize(
         m.aspect(photo),
-        mix(m.upright ? 440 : 340, 690, focus),
-        m.upright ? mix(290, 560, focus) : mix(300, 640, focus)
+        mix(m.upright ? 520 : 420, 690, focus),
+        m.upright ? mix(360, 560, focus) : mix(360, 640, focus)
       );
       const place = point(at, mix(rest, across / 2, focus));
       const anchor = point(at, ribbon(world, across));
-      const alpha = 1 - soft * 0.65;
       const depth = j * 0.01 + focus * 10;
       const length = Math.hypot(place.x - anchor.x, place.y - anchor.y);
       layers.push([
         depth - 0.5,
         sprite({
           x: (place.x + anchor.x) / 2, y: (place.y + anchor.y) / 2, w: length, h: 3,
-          angle: Math.atan2(place.y - anchor.y, place.x - anchor.x), alpha: 0.5 * alpha * (1 - focus),
+          angle: Math.atan2(place.y - anchor.y, place.x - anchor.x), alpha: 0.5 * (1 - focus),
           colour: [0.75, 0.86, 1],
         }),
       ]);
-      layers.push([depth - 0.4, sprite({ kind: 'dot', x: anchor.x, y: anchor.y, w: 44, h: 44, alpha: 0.9 * alpha })]);
+      layers.push([depth - 0.4, sprite({ kind: 'dot', x: anchor.x, y: anchor.y, w: 44, h: 44, alpha: 0.9 })]);
       layers.push([
         depth,
         sprite({
           kind: 'photo', photo, ...place, w, h,
           angle: (r(2) - 0.5) * 0.2 * (1 - focus),
-          radius: 20, border: 6, alpha, blur: soft * 1.4,
+          radius: 20, border: 6,
           glow: focus * 90, shadow: 40,
           colour: [mix(1, BRAND[2][0], focus * 0.35), mix(1, BRAND[2][1], focus * 0.35), 1],
         }),

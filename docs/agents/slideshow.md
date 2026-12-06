@@ -8,59 +8,47 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Design:
 
 | File | Task |
 |---|---|
-| `worker/src/routes/slideshow.ts` | `GET /albums/slideshow?name=`: candidate photos of one album |
-| `src/slideshow/pick.ts`, `random.ts` | The photos of one seed. No other random source |
-| `src/slideshow/timeline.ts`, `settings.ts` | Scenes, lengths, still moments; saved look, length and track |
+| `src/slideshow/picks.ts` | The picked photos in the browser. Pick mode: [albums](albums.md) |
+| `src/slideshow/random.ts` | The values of one seed. No other random source |
+| `src/slideshow/timeline.ts`, `settings.ts` | Scenes, still moments; saved look and track |
 | `src/slideshow/layout/` | `buildFrame`: one moment as a flat list of sprites. `drift`, `table`, `river`, hit test |
-| `src/slideshow/pack.ts`, `shader.ts`, `renderer.ts` | WebGPU: one quad per sprite, 48 photo layers of 400 px |
+| `src/slideshow/pack.ts`, `shader.ts`, `renderer.ts` | WebGPU: one quad per sprite, 20 photo layers of 400 px |
 | `src/slideshow/pictures.ts` | Thumbnail files, 12 at a time |
 | `src/components/slideshow/` | `SlideshowPage` (lazy route), `SlideshowShow`, `SlideshowStage`, `SlideshowBar` |
 
 ## Rules
 
-- Route: the answer is `{ total, photos: [{ id, hash, bucket, rank }] }` in date order. No names, paths or dates.
-- The route reads the album by primary key first. An album that the viewer cannot see gives 404.
-- SQL builds the list and the Worker passes the text on. Keep all grouping in SQL.
-- Do not add a pass over the photos. `slideshow.test.ts` fails above 20,000 rows. A reason: `NTILE` read 4 rows per
-  photo (34,000 for 3,000), so the query counts places with `ROW_NUMBER`.
+- The show has no route of its own. It reads the album summary (`/albums?limit=1&name=`) and the picked thumbnails.
+- A summary with no album means not found: the viewer cannot see the album. Show nothing of the picks then.
+- Do not add a server pick of photos. The old pool route read every photo of an album and did not scale.
 - Thumbnails only, no originals. The preview card has `original={false}`. Do not add a loader of originals.
 - The screen, a picture and a video use `buildFrame` through the stage. A layout has no clock and no state.
 - The ribbon of the river has one formula in `river.ts` and one in the shader. Change both.
-- `SLIDESHOW_LIMITER` allows 20 requests in 60 s per viewer (`namespace_id` 7410065).
 
 ## Behaviour
 
-- The photos form 100 equal groups by place in date order. Each group keeps its 9 best by combined score, so the
-  answer has at most 900 photos. Undated photos come last and have their share of groups.
-- The browser asks once per album in a visit.
+- Photos play in pick order, 4 to 20 of them. A scene has 4 photos and lasts 12 s. The last scene can be short.
+- Each photo is at the front or in the middle for 2 s or more (`turn` in `layout/common.ts`; `layout.test.ts`).
 - No text over the photos. The album name shows only on the intro card of a video.
-- A scene lasts 6 s and has 10 photos. 1, 2 or 3 minutes give 10, 20 or 30 scenes. A small album has fewer.
 - The player is the Mosaic player with one face: its hold is all scenes.
 - Units: the shorter side of a frame is 1080. A frame taller than wide is "upright".
-- A photo of scene `k` shows from `k - 0.4` to `k + 1.2` scene times, so three loaded scenes are enough.
-- Upright, `drift` and `table` show a scene as 2 groups of 5. The river fades far cards.
 - A card with `blur` 2.5 or more is a soft background picture and cannot be picked.
-- Photo `i` uses texture layer `i % 48`. Each view (screen, picture, video) has its own layers: 41 MB each.
+- Photo `i` uses texture layer `i % 20`. Each view (screen, picture, video) has its own layers: about 17 MB each.
 - A frame source loads its photos in `prepare(t)`. A video draws a frame only after that.
 - Reduced motion: still moments with "Previous" and "Next", no play or music, and a silent video that moves.
-- Video: 3840 by 2160, else 1920 by 1080, with the two PixdeX cards. A phone gets 4K for 1 minute only.
-- Picture: 3840 by 2160.
+- Video: 3840 by 2160, else 1920 by 1080, with the two PixdeX cards. Picture: 3840 by 2160.
+- "Edit photos" and the "Pick photos" action replace the entry with pick mode (`?pick=1`).
 - Back state: `slideshow:seed`, `time`, `paused`, `still`. Saved choices: `pixdex.slideshow.show`.
 
 ## Costs
 
-Local D1 (2026-11-29), one album:
+- D1: the show reads only the album summary. The old pool read about 6 rows for each photo of the album.
+- Worker CPU: no per-photo work.
+- Thumbnails: 4 to 20 per show. Each is a proxy request, a D1 query and an R2 read. The browser keeps them for one
+  year.
+- Memory: each view has about 17 MB of texture (calculated).
 
-| Photos | Rows read | Rows written |
-|---|---|---|
-| 3,000 | 19,003 | 0 |
-| 16,000 | 97,003 | 0 |
-
-- 2 statements per request: the album by primary key, then the pool.
-- Worker CPU: the Worker passes one text on (900 rows at most) and builds no object per photo.
-- Thumbnails: about 100 for 1 minute and 300 for 3 minutes. Each is a proxy request, a D1 query and an R2 read. The
-  browser keeps them for one year.
-- Memory: each view has 41 MB of texture (calculated).
+The values below are from the earlier layouts (6 s scenes, 10 photos each). They are not measured again.
 
 Chrome, Apple GPU, mock data (891 candidates, 60 JPEG pictures of 400 px):
 
@@ -73,5 +61,4 @@ Chrome, Apple GPU, mock data (891 candidates, 60 JPEG pictures of 400 px):
 | JavaScript heap | 86 to 163 MB |
 | Page chunk | 35 kB (14 kB gzip), loads only on the slideshow |
 
-Not measured: a real iPhone (touch, speed, memory, video save), a 3 minute video, real photos, live D1 rows, live
-Worker CPU (`wrangler d1 insights`, `wrangler tail`), and a video in a hidden tab.
+Not measured: a real iPhone (touch, speed, memory, video save), real photos, and a video in a hidden tab.

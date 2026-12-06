@@ -304,8 +304,10 @@ export interface OnThisDayResponse {
   years: { year: number; photos: SerializedPhoto[] }[];
 }
 
-/** The pool of an album slideshow (`GET /albums/slideshow`): in date order, with the date group and score place. */
-export interface SlideshowPool {
+/** One page of an album for the carousel (`GET /albums/carousel`), oldest first. `next` is null at the end. */
+export interface CarouselPage {
   total: number;
-  photos: { id: string; hash: string; bucket: number; rank: number }[];
+  photos: { id: string; hash: string }[];
+  next: string | null;
 }
+

@@ -1,10 +1,10 @@
 import { Stack, Text, UnstyledButton } from '@mantine/core';
 import { useSyncExternalStore, type CSSProperties, type ReactElement, type ReactNode } from 'react';
-import { MdPause, MdPlayArrow, MdSkipNext, MdSkipPrevious, MdStyle, MdTimer } from 'react-icons/md';
+import { MdPause, MdPlayArrow, MdSkipNext, MdSkipPrevious, MdStyle } from 'react-icons/md';
 import type { Player } from '../../mosaic/player';
 import { clock, duration, INTRO_MS } from '../../mosaic/timeline';
 import { LOOKS, type Look } from '../../slideshow/layout/types';
-import { SCENE_MS, sceneAt, type Minutes } from '../../slideshow/timeline';
+import { SCENE_MS, sceneAt } from '../../slideshow/timeline';
 import { Control } from '../mosaic/MosaicControls';
 import { Panel } from '../mosaic/ShowControls';
 
@@ -34,31 +34,6 @@ export function LookPanel(props: { look: Look; onChange: (look: Look) => void })
               }}
             >
               {look.name}
-            </Choice>
-          ))}
-        </Stack>
-      )}
-    </Panel>
-  );
-}
-
-/** The length of the show. It shows only when the album has a choice. */
-export function LengthPanel(props: { minutes: Minutes; choices: Minutes[]; onChange: (minutes: Minutes) => void }) {
-  if (props.choices.length < 2) return null;
-  return (
-    <Panel label={`Length: ${props.minutes} min`} icon={<MdTimer size={22} />}>
-      {(close) => (
-        <Stack gap={4}>
-          {props.choices.map((minutes) => (
-            <Choice
-              key={minutes}
-              pressed={minutes === props.minutes}
-              onClick={() => {
-                props.onChange(minutes);
-                close();
-              }}
-            >
-              {minutes} {minutes === 1 ? 'minute' : 'minutes'}
             </Choice>
           ))}
         </Stack>
