@@ -20,6 +20,7 @@ Root, `worker/` and `agent/` are separate npm packages.
 | `agent/` | Local Node and TypeScript indexer, originals server, `move-album` script |
 | `agent/sidecar/` | Local Python services for faces and species. See its README. |
 | `agent/known/` | Curated list of known people |
+| `spikes/` | Throwaway experiments, kept as a record. Not shipped, not in the build. |
 | `docs/` | Guides, agent notes, plans, specs, screenshots (dummy data only) |
 
 ## Feature notes (read before you change an area)

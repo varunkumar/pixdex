@@ -21,6 +21,15 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md).
 Pipeline: hash the content, skip if indexed (`check-hashes`), read EXIF, make a thumbnail, ask Ollama for
 description, tags, caption and rating, then send to the Worker.
 
+## Photos from the iPhone app
+
+- The iPhone app (stage 3) uses the same `/ingest/*` routes and payloads as the agent. Only `source` is new: `iphone`.
+- An `iphone` photo has no `path` and no `drive_file_id`. The Worker keeps no original, and the Mac agent cannot open
+  one, so `ingest-species` (`OPENABLE`) skips it and the UI shows no original link.
+- The app sets `modelProvider` and `modelName` to the Apple model.
+- The app sends species only when its species step is on.
+- The app keeps `INGEST_TOKEN` in the iOS Keychain. It never goes to a browser.
+
 ## Rules
 
 - Never turn the photo date into a local `Date` or add a zone.

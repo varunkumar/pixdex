@@ -1,0 +1,8 @@
+models/
+data/
+app/Resources/
+app/*.xcodeproj/
+app/Info.plist
+build/
+__pycache__/
+app/Local.xcconfig
