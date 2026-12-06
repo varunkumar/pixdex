@@ -33,7 +33,8 @@ description, tags, caption and rating, then send to the Worker.
 - The Worker secrets `INGEST_TOKEN_PHONE` and `INGEST_TOKEN_PHONE_NEXT` are phone tokens. `INGEST_TOKEN` stays for the
   agent and works on every `/ingest/*` route.
 - A phone token works only on these routes: `POST /ingest/check-hashes`, `/ingest/photo`, `/ingest/faces`,
-  `/ingest/species`, `/ingest/places`, and `PUT /ingest/thumbnail/:contentHash`. Other routes give 401.
+  `/ingest/species`, `/ingest/places`, `PUT /ingest/thumbnail/:contentHash` and `PUT /ingest/faces/:faceId/crop`.
+  Other routes give 401. The crop route gives 409 for a face of a photo that is not `iphone`.
 - `requireIngestToken` (`worker/src/auth.ts`) compares in constant time.
   An unset secret or an empty bearer never matches. It marks a phone caller (`isPhoneCaller`).
 - A phone caller writes only `iphone` photos. A reason: the originals server streams the `path` of a `local` photo.
