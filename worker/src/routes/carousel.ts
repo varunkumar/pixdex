@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import { userOf } from '../access';
 import { scopeFor } from '../db/visibility';
+import { isFavouritesAlbum } from '../db/favorites';
 import type { Env } from '../types';
 
 export const CAROUSEL_PAGE = 500;
@@ -24,9 +25,14 @@ const PARTS: Record<Part, { where: string; order: string }> = {
  * `idx_photos_album_order`, so there is no sort (the index is partial, so the query states its condition). Binds: album, the key (date and id, or id), the scope, then the room
  * plus 1 and the room three times.
  */
-export const carouselSql = (part: Part, scopeSql: string) => `WITH page AS (
+export const carouselSql = (part: Part, scopeSql: string, favourites = false) => `WITH page AS (
   SELECT ph.id AS id, ph.content_hash AS hash, ph.date_time AS taken
-  FROM photos ph INDEXED BY idx_photos_album_order WHERE ph.album = ? AND ph.content_hash > '' AND ${PARTS[part].where}${scopeSql}
+  FROM ${
+    favourites
+      ? // The caller's favourites (at most MAX_FAVORITES rows) joined to photos by key. The sort covers those rows only.
+        'favorites fv CROSS JOIN photos ph ON ph.id = fv.photo_id WHERE fv.user_email = ?'
+      : 'photos ph INDEXED BY idx_photos_album_order WHERE ph.album = ?'
+  } AND ph.content_hash > '' AND ${PARTS[part].where}${scopeSql}
   ORDER BY ${PARTS[part].order} LIMIT ?
 ),
 placed AS (SELECT id, hash, taken, ROW_NUMBER() OVER () AS n FROM page)
@@ -57,19 +63,29 @@ export async function carouselRoute(c: Context<{ Bindings: Env }>) {
   if (!cursor) return c.json({ error: 'after is not valid' }, 400);
   const user = userOf(c);
   const vis = scopeFor(user, 'name');
-  const album = await c.env.DB.prepare(`SELECT photo_count AS total FROM albums WHERE name = ?${vis.sql}`)
-    .bind(name, ...vis.params)
-    .first<{ total: number }>();
-  if (!album) return c.json({ error: 'Not found' }, 404);
-
   const scope = scopeFor(user, 'ph.album');
+  const favourites = isFavouritesAlbum(name);
+  // Favourites has no album row: the total counts the caller's favourites that the caller can see now.
+  const album = favourites
+    ? await c.env.DB.prepare(
+        `SELECT COUNT(*) AS total FROM favorites fv CROSS JOIN photos ph ON ph.id = fv.photo_id
+         WHERE fv.user_email = ? AND ph.content_hash > ''${scope.sql}`
+      )
+        .bind(user.email, ...scope.params)
+        .first<{ total: number }>()
+    : await c.env.DB.prepare(`SELECT photo_count AS total FROM albums WHERE name = ?${vis.sql}`)
+        .bind(name, ...vis.params)
+        .first<{ total: number }>();
+  if (!album) return c.json({ error: 'Not found' }, 404);
+  const subject = favourites ? user.email : name;
+
   const lists: string[] = [];
   let room = CAROUSEL_PAGE;
   let next: string | null = null;
   let key = cursor.key;
   for (let part: number = cursor.part; part <= 2; part++, key = ['']) {
-    const row = (await c.env.DB.prepare(carouselSql(part as Part, scope.sql))
-      .bind(name, ...key, ...scope.params, room + 1, room, room, room)
+    const row = (await c.env.DB.prepare(carouselSql(part as Part, scope.sql, favourites))
+      .bind(subject, ...key, ...scope.params, room + 1, room, room, room)
       .first<{ found: number; photos: string; taken: string | null; id: string | null }>())!;
     // The array without its brackets, so the parts join into one.
     if (row.photos.length > 2) lists.push(row.photos.slice(1, -1));

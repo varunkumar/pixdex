@@ -75,6 +75,19 @@ describe('query plans (no unbounded scans on the new owner paths)', () => {
     expect(p).not.toMatch(/SCAN ph\b|SCAN photos\b|TEMP B-TREE FOR ORDER BY/);
   });
 
+  it.each([
+    { part: 0, key: ['2020', 'p1'] },
+    { part: 1, key: ['p1'] },
+    { part: 2, key: [''] },
+  ] as const)('part $part of a favourites carousel page reads the favorites of the caller and probes photos by key', async ({ part, key }) => {
+    const s = scopeFor(U, 'ph.album');
+    const p = await plan(carouselSql(part, s.sql, true), U.email, ...key, ...s.params, 501, 500, 500, 500);
+    expect(p).toMatch(/SEARCH fv USING/);
+    // Part 0 probes the primary key. Parts 1 and 2 probe the covering order index with the photo id fixed.
+    expect(p).toMatch(/SEARCH ph USING (COVERING )?INDEX \w+ \((album=\? AND date_time=\? AND )?id=\?/);
+    expect(p).not.toMatch(/SCAN fv\b|SCAN ph\b|SCAN photos\b/);
+  });
+
   it('shared photos walk one person index and probe the other person by photo', async () => {
     const s = scopeFor(U, 'ph.album');
     const p = await plan(togetherSql(s.sql), '2026-11-29', 'p1', 'p2', ...s.params);
@@ -323,6 +336,23 @@ describe('person label resolution', () => {
     const sp = await plan(SPECIES_SQL(sc.sql), 'Kanha', ...sc.params);
     expect(sp).toMatch(/SEARCH ph USING (COVERING )?INDEX idx_photos_album(_cover)? \(album=\?\)/);
     expect(sp).not.toMatch(/SCAN (ph|photos)\b/);
+  });
+
+  it('favourites contents start from the favorites rows of the caller and probe photos and faces by key', async () => {
+    const sc = scopeFor(U, 'ph.album');
+    const pick = albumPick(U, '@favourites', 'ph.album', 'ph.id');
+    const queries: [string, string, unknown[]][] = [
+      ['people counts', PEOPLE_COUNTS_SQL(sc.sql, pick.sql), [U.email, U.email, U.email, ...pick.params, ...sc.params]],
+      ['known counts', KNOWN_COUNTS_ALBUM_SQL(sc.sql, pick.sql), [...pick.params, ...sc.params]],
+      ['people covers', PEOPLE_COVERS_SQL(sc.sql, pick.sql), [U.email, U.email, ...pick.params, ...sc.params]],
+      ['known covers', KNOWN_COVERS_SQL(sc.sql, pick.sql), [U.email, U.email, ...pick.params, ...sc.params]],
+      ['species', SPECIES_SQL(sc.sql, pick.sql), [...pick.params, ...sc.params]],
+    ];
+    for (const [label, sql, params] of queries) {
+      const p = await plan(sql, ...params);
+      expect(p, label).toMatch(/SEARCH favorites USING/);
+      expect(p, label).not.toMatch(/SCAN (ph|photos|f|faces)\b/);
+    }
   });
 });
 
