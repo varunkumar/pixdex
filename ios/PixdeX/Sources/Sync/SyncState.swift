@@ -14,16 +14,28 @@ final class SyncState {
         var lastIndex = 0
     }
 
+    /// What the writer gets. A copy, so that encoding and writing run off the main actor.
+    struct Snapshot {
+        var idToLocalIdentifier: [String: String]
+        var doneIdentifiers: Set<String>
+        var lastIndex: Int
+    }
+
     static let fileName = "sync-state.json"
 
     let url: URL
     private(set) var idToLocalIdentifier: [String: String]
     private(set) var doneIdentifiers: Set<String>
     private(set) var lastIndex: Int
+    /// True when memory holds a change that the file does not. Read and written on the main actor only.
+    private var dirty = false
+    private let writer: (Snapshot, URL) -> Bool
+    private let queue = DispatchQueue(label: "app.pixdex.sync-state", qos: .utility)
 
-    /// `directory` is Application Support/PixdeX by default. Tests pass a temporary folder.
-    init(directory: URL = SyncState.defaultDirectory) {
+    /// `directory` is Application Support/PixdeX by default. Tests pass a temporary folder and may count writes.
+    init(directory: URL = SyncState.defaultDirectory, writer: @escaping (Snapshot, URL) -> Bool = SyncState.writeFile) {
         url = directory.appendingPathComponent(Self.fileName)
+        self.writer = writer
         let stored = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Stored.self, from: $0) } ?? Stored()
         idToLocalIdentifier = stored.idToLocalIdentifier
         doneIdentifiers = Set(stored.doneIdentifiers)
@@ -39,17 +51,45 @@ final class SyncState {
 
     /// A photo ended `sent`, or `skippedKnown`. `id` is nil when the Worker knows the bytes under another id.
     func markDone(localIdentifier: String, id: String?) {
-        doneIdentifiers.insert(localIdentifier)
-        if let id { idToLocalIdentifier[id] = localIdentifier }
+        if doneIdentifiers.insert(localIdentifier).inserted { dirty = true }
+        if let id, idToLocalIdentifier[id] != localIdentifier {
+            idToLocalIdentifier[id] = localIdentifier
+            dirty = true
+        }
     }
 
-    func setLastIndex(_ index: Int) { lastIndex = index }
+    func setLastIndex(_ index: Int) {
+        if index != lastIndex { lastIndex = index; dirty = true }
+    }
 
-    /// Atomic write. A failure is returned, not thrown, so that a full disk does not stop the sync.
+    private func takeSnapshot() -> Snapshot? {
+        guard dirty else { return nil }
+        dirty = false
+        return Snapshot(idToLocalIdentifier: idToLocalIdentifier, doneIdentifiers: doneIdentifiers, lastIndex: lastIndex)
+    }
+
+    /// Writes on a background queue, in order, only when something changed.
+    func saveInBackground() {
+        guard let snapshot = takeSnapshot() else { return }
+        queue.async { [writer, url] in _ = writer(snapshot, url) }
+    }
+
+    /// Waits until every write that was started has finished.
+    func flush() async {
+        await withCheckedContinuation { continuation in queue.async { continuation.resume() } }
+    }
+
+    /// Writes now and waits. Does nothing when nothing changed.
     @discardableResult
     func save() -> Bool {
-        let stored = Stored(idToLocalIdentifier: idToLocalIdentifier, doneIdentifiers: doneIdentifiers.sorted(),
-                            lastIndex: lastIndex)
+        guard let snapshot = takeSnapshot() else { return true }
+        return queue.sync { [writer, url] in writer(snapshot, url) }
+    }
+
+    /// Atomic write. A failure is returned, not thrown, so that a full disk does not stop the sync.
+    static func writeFile(_ snapshot: Snapshot, to url: URL) -> Bool {
+        let stored = Stored(idToLocalIdentifier: snapshot.idToLocalIdentifier,
+                            doneIdentifiers: snapshot.doneIdentifiers.sorted(), lastIndex: snapshot.lastIndex)
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             let encoder = JSONEncoder()

@@ -9,7 +9,26 @@ struct AssetRef: Equatable, Sendable {
 }
 
 protocol AssetListing {
-    func list() -> [AssetRef]
+    /// Identifiers only. The real listing runs off the main thread.
+    func list() async -> [AssetRef]
+}
+
+/// Asks iOS for a short time to finish the current photo after the app goes to the background. This is not a
+/// background mode.
+protocol BackgroundTasking {
+    /// `expiration` runs on the main thread when the time is over. It must end the task.
+    func begin(name: String, expiration: @escaping () -> Void) -> Int
+    func end(_ task: Int)
+}
+
+struct UIKitBackgroundTasks: BackgroundTasking {
+    func begin(name: String, expiration: @escaping () -> Void) -> Int {
+        UIApplication.shared.beginBackgroundTask(withName: name, expirationHandler: expiration).rawValue
+    }
+
+    func end(_ task: Int) {
+        UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: task))
+    }
 }
 
 protocol PhotoProcessing: Sendable {
@@ -21,9 +40,15 @@ protocol PhotoProcessing: Sendable {
 /// The photos of one `SourceFilter`, newest first.
 struct PhotoKitListing: AssetListing {
     let filter: SourceFilter
-    func list() -> [AssetRef] {
-        let result = filter.fetch()
-        return (0..<result.count).map { AssetRef(localIdentifier: result.object(at: $0).localIdentifier) }
+    func list() async -> [AssetRef] {
+        let filter = filter
+        return await Task.detached(priority: .utility) {
+            let result = filter.fetch()
+            var refs: [AssetRef] = []
+            refs.reserveCapacity(result.count)
+            result.enumerateObjects { asset, _, _ in refs.append(AssetRef(localIdentifier: asset.localIdentifier)) }
+            return refs
+        }.value
     }
 }
 
@@ -49,6 +74,9 @@ struct SyncEnvironment {
     var setIdleTimerDisabled: (Bool) -> Void
     var setBatteryMonitoring: (Bool) -> Void
     var now: () -> Date
+    var background: BackgroundTasking = UIKitBackgroundTasks()
+    /// Lets the main thread run other work. Called at least every `SyncEngine.yieldEvery` skipped photos.
+    var yield: () async -> Void = { await Task.yield() }
 
     @MainActor static var live: SyncEnvironment {
         SyncEnvironment(
@@ -64,6 +92,8 @@ struct SyncEnvironment {
 enum SyncStatus: Equatable {
     case idle
     case running
+    /// Stop was asked. The current photo finishes first.
+    case stopping
     /// Paused for heat (serious or critical).
     case paused
     /// Waiting for the charger (charging only).
@@ -97,6 +127,7 @@ struct SyncProgress: Equatable {
 final class SyncEngine: ObservableObject {
     static let batchSize = 25
     static let maxFailureReasons = 20
+    static let yieldEvery = 200
 
     @Published private(set) var progress = SyncProgress()
     @Published private(set) var needsToken = false
@@ -114,6 +145,8 @@ final class SyncEngine: ObservableObject {
     private var wakeContinuation: CheckedContinuation<Void, Never>?
     private var observers: [NSObjectProtocol] = []
     private var startedAt = Date()
+    private var stopRequested = false
+    private var expired = false
 
     init(listing: AssetListing, processor: PhotoProcessing, state: SyncState, chargingOnly: @escaping () -> Bool,
          environment: SyncEnvironment) {
@@ -121,12 +154,14 @@ final class SyncEngine: ObservableObject {
         (self.chargingOnly, self.env) = (chargingOnly, environment)
     }
 
-    var isActive: Bool { [.running, .paused, .waiting].contains(progress.status) }
+    var isActive: Bool { [.running, .paused, .waiting, .stopping].contains(progress.status) }
 
     func start() {
         guard !isActive else { return }
         runID += 1
         let id = runID
+        stopRequested = false
+        expired = false
         progress = SyncProgress()
         progress.status = .running
         needsToken = false
@@ -139,10 +174,13 @@ final class SyncEngine: ObservableObject {
         }
     }
 
-    /// Stops after the current photo (its request is cancelled) and saves the state.
+    /// Ends the run after the photo in flight. The photo is never cancelled: a cancelled request could leave a photo
+    /// on the Worker without faces or rating, and a later run would skip it.
     func stop() {
-        guard isActive else { return }
-        endRun(cancel: true)
+        guard isActive, !stopRequested else { return }
+        stopRequested = true
+        progress.status = .stopping
+        wake()
     }
 
     /// Resolves when the current run is over. For tests and for callers that must wait.
@@ -150,28 +188,23 @@ final class SyncEngine: ObservableObject {
 
     // MARK: Run
 
-    private func endRun(cancel: Bool) {
-        runID += 1
-        if cancel { task?.cancel() }
-        progress.status = .idle
-        state.save()
-        wake()
-    }
-
-    private func current(_ id: Int) -> Bool { id == runID && !Task.isCancelled }
+    private func current(_ id: Int) -> Bool { id == runID && !stopRequested }
 
     private func run(_ id: Int) async {
         guard id == runID else { return }
         env.setIdleTimerDisabled(true)
         env.setBatteryMonitoring(true)
         installObservers()
-        defer {
-            removeObservers()
-            // A newer run may already hold the idle timer: only let go when no run is active.
-            if !isActive { env.setIdleTimerDisabled(false) }
-            state.save()
-        }
+        await work(id)
+        removeObservers()
+        env.setBatteryMonitoring(false)
+        env.setIdleTimerDisabled(false)
+        state.saveInBackground()
+        await state.flush()
+        if progress.status == .stopping { progress.status = .idle }
+    }
 
+    private func work(_ id: Int) async {
         // Models load here (seconds). Without this check every photo would fail.
         let problems = await processor.availability()
         guard current(id) else { return }
@@ -181,29 +214,55 @@ final class SyncEngine: ObservableObject {
             return
         }
 
-        let refs = listing.list()
+        let refs = await listing.list()
+        guard current(id) else { return }
         progress.total = refs.count
-        var index = 0
-        while index < refs.count {
-            let end = min(index + Self.batchSize, refs.count)
-            for i in index..<end {
-                guard await gate(id) else { return }
-                let ref = refs[i]
-                if state.isDone(ref.localIdentifier) {
-                    progress.resumed += 1
-                    continue
-                }
-                let outcome = await processor.process(ref)
-                if !handle(outcome, for: ref, id: id) { return }
-                state.setLastIndex(i)
-                updateElapsed()
+        // Done photos need no request and no PHAsset: drop them by identifier, and let the main thread breathe.
+        var todo: [(index: Int, ref: AssetRef)] = []
+        var resumed = 0
+        for (i, ref) in refs.enumerated() {
+            if state.isDone(ref.localIdentifier) { resumed += 1 } else { todo.append((i, ref)) }
+            if (i + 1) % Self.yieldEvery == 0 {
+                await env.yield()
+                guard current(id) else { return }
             }
-            index = end
-            state.save()
+        }
+        progress.resumed = resumed
+
+        var inBatch = 0
+        for item in todo {
+            guard await gate(id) else { return }
+            let outcome = await processWithTime(item.ref)
+            if !handle(outcome, for: item.ref, id: id) { return }
+            state.setLastIndex(item.index)
+            updateElapsed()
+            inBatch += 1
+            if inBatch == Self.batchSize {
+                inBatch = 0
+                state.saveInBackground()
+            }
         }
         guard id == runID else { return }
         progress.status = .finished
         updateElapsed()
+    }
+
+    /// One photo, inside a background task so that iOS gives time to finish it after the app leaves the foreground.
+    /// If that time runs out, the photo may be half sent: do not count it as done.
+    private func processWithTime(_ ref: AssetRef) async -> PhotoOutcome {
+        let box = TaskBox()
+        let token = env.background.begin(name: "pixdex-photo") { [weak self] in
+            MainActor.assumeIsolated {
+                self?.expired = true
+                self?.stop()
+                if let id = box.id { self?.env.background.end(id); box.id = nil }
+            }
+        }
+        box.id = token
+        let outcome = await processor.process(ref)
+        if let id = box.id { env.background.end(id); box.id = nil }
+        if expired, case .sent = outcome { return .failed("ran out of background time") }
+        return outcome
     }
 
     /// Counts one outcome. False when the run must end.
@@ -218,13 +277,10 @@ final class SyncEngine: ObservableObject {
         case .skippedCloudOnly:
             progress.skippedCloudOnly += 1
         case .failed(let reason):
-            // A photo that fails because the user stopped the run is not a failure.
-            if current(id) {
-                progress.failed += 1
-                progress.failureReasons.append(Self.clean(reason))
-                if progress.failureReasons.count > Self.maxFailureReasons {
-                    progress.failureReasons.removeFirst(progress.failureReasons.count - Self.maxFailureReasons)
-                }
+            progress.failed += 1
+            progress.failureReasons.append(Self.clean(reason))
+            if progress.failureReasons.count > Self.maxFailureReasons {
+                progress.failureReasons.removeFirst(progress.failureReasons.count - Self.maxFailureReasons)
             }
         case .unauthorized:
             guard id == runID else { return false }
@@ -278,7 +334,7 @@ final class SyncEngine: ObservableObject {
         // iOS suspends the app in the background: finish the current photo, save and stop.
         observers.append(env.center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil,
                                                 queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { if self?.isActive == true { self?.endRun(cancel: false) } }
+            MainActor.assumeIsolated { self?.stop() }
         })
     }
 
@@ -299,9 +355,29 @@ final class SyncEngine: ObservableObject {
         }
     }
 
-    /// A short reason with no path: a word that holds a slash is dropped.
+    /// A short reason with no path, file name or quoted text. An error with a domain and a code keeps only those.
     static func clean(_ reason: String) -> String {
-        let words = reason.split(separator: " ").map { $0.contains("/") ? "<path>" : String($0) }
+        let text = reason as NSString
+        let whole = NSRange(location: 0, length: text.length)
+        if let match = domainPattern.firstMatch(in: reason, range: whole) {
+            let head = text.substring(to: match.range.location).trimmingCharacters(in: .whitespaces)
+                .replacingOccurrences(of: "\"", with: "")
+            let prefix = head.split(separator: ":").first.map(String.init) ?? ""
+            let domain = text.substring(with: match.range(at: 1)), code = text.substring(with: match.range(at: 2))
+            return String("\(prefix.isEmpty ? "error" : prefix + ": error") \(domain) \(code)".prefix(120))
+        }
+        let unquoted = quotedPattern.stringByReplacingMatches(in: reason, range: whole, withTemplate: "<name>")
+        let words = unquoted.split(separator: " ").map { word -> String in
+            word.contains("/") || filePattern.firstMatch(in: String(word), range: NSRange(location: 0, length: word.utf16.count)) != nil
+                ? "<name>" : String(word)
+        }
         return String(words.joined(separator: " ").prefix(120))
     }
+
+    private static let domainPattern = try! NSRegularExpression(pattern: "Error Domain=(\\S+) Code=(-?\\d+)")
+    private static let quotedPattern = try! NSRegularExpression(pattern: "[“\"][^”\"]*[”\"]")
+    private static let filePattern = try! NSRegularExpression(pattern: "\\w\\.[A-Za-z0-9]{2,5}\\b")
 }
+
+/// Holds the background task identifier, so the expiration handler can end it.
+private final class TaskBox { var id: Int? }
