@@ -21,9 +21,9 @@ Code: `ios/PixdeX/`. Build and test: [development guide](../development.md#iphon
 
 ## Ingest client
 
-`ios/PixdeX/Sources/Ingest/IngestClient.swift` calls the six routes that the phone token may use:
-`check-hashes`, `photo`, `thumbnail/:hash`, `faces`, `species` and `places`. The Worker limits them to `iphone`
-photos ([indexing](indexing.md#photos-from-the-iphone-app)).
+`ios/PixdeX/Sources/Ingest/IngestClient.swift` calls the seven routes that the phone token may use:
+`check-hashes`, `photo`, `thumbnail/:hash`, `faces`, `faces/:id/crop`, `species` and `places`.
+The Worker limits them to `iphone` photos ([indexing](indexing.md#photos-from-the-iphone-app)).
 
 - The token comes from `Keychain.token()` on each call. No token gives `IngestError.unauthorized`, no request.
 - 401 gives `unauthorized` (no retry), 413 `payloadTooLarge`, other errors `server(n)`.
@@ -65,8 +65,10 @@ Rules:
 - The photo id is a UUID from SHA-256 of `ph://<localIdentifier>` (version 5 bits), so it is the same on each run.
   The agent uses a random UUID.
 - Without a description, the species guard uses no subjects: a whole-frame answer needs a score of 0.9 or more.
-- The album is "iPhone YYYY-MM" from the local photo date (`albumName(for:)`). This is provisional.
-- `place` stays empty (no gazetteer on the phone).
+- The album is "iPhone YYYY" from the local photo date (`albumName(for:)`).
+- Face crops: `makeFaceCrop` cuts each face from the original (up to 4096 px) like the agent (1.6 padding, 192 px).
+  A failed crop is logged and does not fail the photo. Without a crop the site uses the 400 px thumbnail.
+- `place` stays empty.
 - Models: put these in `ios/PixdeX/models/` (git ignored, about 1.4 GB): the four `.mlpackage` files and
   `species/IN.json`, `IN.bin`, `IN-KA.json`, `IN-KA.bin`. The build copies the folder into the app when it exists.
   Without it each model step fails.
@@ -82,14 +84,12 @@ each. It runs in the foreground only.
   A paused or waiting engine sleeps until a thermal or battery notification. It uses no timer.
 - A 401 stops the run and sets `needsToken`. Other failures are counted, shown (last 20, no paths) and not retried
   in the same run. A cloud-only photo is counted and is not marked done.
-- Stop ends the run after the photo in flight (status "stopping"). A started photo is never cancelled.
+- Stop ends the run after the photo in flight. A started photo is never cancelled.
 - The idle timer is off while the engine runs. iOS suspends the app in the background, so the engine stops after the
-  current photo and saves. Each photo runs inside `beginBackgroundTask` (not a background mode) to get time to finish.
-  If that time ends first, the photo counts as failed and is not marked done. The user taps Start again.
-- The listing (identifiers only) and the state file write run off the main thread. Done photos are dropped by
-  identifier before the loop, with a yield each 200 photos. The file is written only when it changed.
-- `SourceFilter`: `favourites`, `album(localIdentifier)`, `year(Int)` (one calendar year), `all`. The fetch is images
-  only, no hidden assets, newest first.
+  current photo and saves. Each photo runs inside `beginBackgroundTask`. If that time ends first, the photo counts as
+  failed and is not marked done. The user taps Start again.
+- The listing and the state file write run off the main thread. The file is written only when it changed.
+- `SourceFilter`: `favourites`, `album(localIdentifier)`, `year(Int)`, `all`. Images only, no hidden assets.
 
 `SyncState` is one JSON file, `Application Support/PixdeX/sync-state.json`. It is excluded from iCloud backup. It is
 written atomically after each batch, and on stop. It holds:
@@ -99,11 +99,10 @@ written atomically after each batch, and on stop. It holds:
 - `doneIdentifiers`: local identifiers that ended `sent` or `skippedKnown`. A resume skips them with no request.
 - `lastIndex`: index of the last handled photo.
 
-Contract for the web view and the originals code: read `SyncState.idToLocalIdentifier` to open an original in Photos.
-The map is private: keep it out of UserDefaults and logs.
+The originals code reads `SyncState.idToLocalIdentifier`. The map is private: keep it out of UserDefaults and logs.
 
-Cost: 4 requests for each new photo, 1 for a known photo, 2 for a known photo with pending faces. Spike: 6.1 s
-per photo (species off), 12.8 s (on). The phone reached serious heat after 4 to 11 photos.
+Cost: 4 requests plus 1 for each face (crop) for a new photo, 1 for a known photo.
+Spike: 6.1 s per photo (species off). The phone reached serious heat after 4 to 11 photos.
 
 ## Web view and originals
 
@@ -118,11 +117,11 @@ Code: `ios/PixdeX/Sources/Web/` and `Sources/App/`. Two tabs: Site (web view) an
 - Session end: a main-frame move to another host with no tap, while a cookie exists, means Access ended the session.
   The app cancels it, removes the session and shows Sign in. The site host and its `www.` twin are one site.
   A tap on an external link opens Safari.
-- Sign out removes the cookies and web data of the site host and its parent domain (dot boundary). The Safari
-  Access session stays.
+- Sign out removes the cookies and web data of the site host and its parent domain. The Safari Access session stays.
 - The Sign in button shows only with no cookie and a site URL.
 - Deep links: `DeepLink.parse` accepts `pixdex://photo/<id>` (opens `/photos/<id>`) and the sign-in callback. An id
   has 1 to 64 lowercase hex characters or dashes. A token has at most 8 KB. `DeepLink` hides the token in `dump`.
+- An original opens in a full-screen viewer (`OriginalViewer`) with a Close button, never in the page itself.
 - User agent: the web view adds `PixdeXApp/1` (`applicationNameForUserAgent`). The page shows "Open original" for it.
 - Navigation: the main frame loads only the site host (https) and `pixdex-original`. A subframe loads only the
   site host or `about:blank`. `data:`, `blob:`, `file:` and `javascript:` loads are cancelled. A `target=_blank`

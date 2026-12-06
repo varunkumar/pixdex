@@ -116,10 +116,18 @@ private final class FakeIngest: IngestSending, @unchecked Sendable {
         if let thumbnailError { throw thumbnailError }
         thumbnailBytes.append(jpeg)
     }
-    func faces(contentHash: String, model: String, _ f: [FacePayload]) async throws {
+    private(set) var cropIds: [String] = []
+    var cropError: Error?
+    func faces(contentHash: String, model: String, _ f: [FacePayload]) async throws -> [String?] {
         calls.append("faces")
         if let facesError { throw facesError }
         faceBodies.append((contentHash, model, f))
+        return f.indices.map { "face-\($0)" }
+    }
+    func faceCrop(faceId: String, jpeg: Data) async throws {
+        calls.append("crop")
+        if let cropError { throw cropError }
+        cropIds.append(faceId)
     }
 }
 
@@ -142,7 +150,7 @@ final class PhotoPipelineTests: XCTestCase {
         let outcome = await pipeline(species: true).process(asset)
         guard case .sent(let id) = outcome else { return XCTFail("\(outcome)") }
         // No rating call: the photo request carries the score and the short caption.
-        XCTAssertEqual(ingest.calls, ["known", "thumbnail", "photo", "faces"])
+        XCTAssertEqual(ingest.calls, ["known", "thumbnail", "photo", "faces", "crop"])
         XCTAssertEqual(ingest.facesModels, ["buffalo_l"])
         let p = try XCTUnwrap(ingest.photos.first)
         XCTAssertEqual(p.id, id)
@@ -177,7 +185,7 @@ final class PhotoPipelineTests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Kolkata")!
         let date = ISO8601DateFormatter().date(from: "2026-03-31T20:00:00Z")! // 1 April, 01:30 in India
-        XCTAssertEqual(albumName(for: date, calendar: calendar), "iPhone 2026-04")
+        XCTAssertEqual(albumName(for: date, calendar: calendar), "iPhone 2026")
         XCTAssertEqual(albumName(for: nil), "iPhone unknown")
     }
 
@@ -290,7 +298,7 @@ final class PhotoPipelineTests: XCTestCase {
         models.faceList = [Face(bbox: [64, 48, 192, 144], detScore: 0.9, embedding: [Float](repeating: 0.5, count: 512))]
         let outcome = await pipeline(species: true).process(asset)
         XCTAssertEqual(outcome, .sent(id: photoId(forLocalIdentifier: asset.localIdentifier)))
-        XCTAssertEqual(ingest.calls, ["known", "faces"])
+        XCTAssertEqual(ingest.calls, ["known", "faces", "crop"])
         XCTAssertEqual(ingest.faceBodies.first?.0, hash)
         XCTAssertEqual(ingest.faceBodies.first?.2.count, 1)
         XCTAssertEqual(models.faceCalls, 1)

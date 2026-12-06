@@ -7,7 +7,8 @@ protocol IngestSending: Sendable {
     func check(_ hashes: [String], facesModel: String) async throws -> HashCheck
     func photo(_ p: PhotoPayload) async throws
     func thumbnail(hash: String, jpeg: Data) async throws
-    func faces(contentHash: String, model: String, _ f: [FacePayload]) async throws
+    func faces(contentHash: String, model: String, _ f: [FacePayload]) async throws -> [String?]
+    func faceCrop(faceId: String, jpeg: Data) async throws
 }
 
 extension IngestClient: IngestSending {}
@@ -23,11 +24,10 @@ enum PhotoOutcome: Equatable {
     case unauthorized
 }
 
-/// The provisional album name rule: "iPhone YYYY-MM" from the photo date in local time. Change only this function.
+/// The album name rule: "iPhone YYYY" from the photo date in local time. Change only this function.
 func albumName(for date: Date?, calendar: Calendar = .current) -> String {
     guard let date else { return "iPhone unknown" }
-    let parts = calendar.dateComponents([.year, .month], from: date)
-    return String(format: "iPhone %04d-%02d", parts.year ?? 0, parts.month ?? 0)
+    return String(format: "iPhone %04d", calendar.component(.year, from: date))
 }
 
 /// Reads one asset, hashes the original, and sends the thumbnail, photo and faces. One new photo costs 4 requests
@@ -43,6 +43,8 @@ func albumName(for date: Date?, calendar: Calendar = .current) -> String {
 struct PhotoPipeline: Sendable {
     static let faceModel = "buffalo_l"
     static let faceSide = 1280
+    /// The longest side of the picture that face crops are cut from. Larger than `faceSide`: a small face needs pixels.
+    static let cropSide = 4096
     static let pictureSide = 1600
 
     let source: PhotoSource
@@ -120,7 +122,7 @@ struct PhotoPipeline: Sendable {
             do { faceList = try await scanFaces(original: original.url, rendered: rendered, picture: picture) } catch {
                 return .failed("faces: \(error.localizedDescription)")
             }
-            return await sendFaces(faceList, hash: hash, id: id)
+            return await sendFaces(faceList, hash: hash, id: id, original: original.url, rendered: rendered)
         }
         let thumbnail = makeThumbnail(picture)
         guard !thumbnail.isEmpty else { return .failed("thumbnail") }
@@ -204,7 +206,7 @@ struct PhotoPipeline: Sendable {
 
         // The photo row exists now. The photo is done only when its faces are stored too.
         guard let faceList else { return .failed(faceFailure ?? "faces") }
-        return await sendFaces(faceList, hash: hash, id: id)
+        return await sendFaces(faceList, hash: hash, id: id, original: original.url, rendered: rendered)
     }
 
     /// Faces on a 1280 px upright picture, as payloads.
@@ -215,15 +217,32 @@ struct PhotoPipeline: Sendable {
         return Self.payloads(found, width: faceImage.width, height: faceImage.height)
     }
 
-    /// Sends the faces (an empty list records "scanned, no faces"). A 401 must reach the sync engine. Any other error
-    /// fails the photo, and the next run sends the faces again.
-    private func sendFaces(_ faceList: [FacePayload], hash: String, id: String) async -> PhotoOutcome {
+    /// Sends the faces (an empty list records "scanned, no faces"), then one sharp crop for each stored face, cut from
+    /// the upright original (up to `cropSide` px), not from the 400 px thumbnail. A 401 must reach the sync engine. Any
+    /// other faces error fails the photo, and the next run sends the faces again. A crop error is only logged: the
+    /// site then cuts that face from the thumbnail.
+    private func sendFaces(_ faceList: [FacePayload], hash: String, id: String, original: URL, rendered: Data?) async -> PhotoOutcome {
+        let ids: [String?]
         do {
-            try await ingest.faces(contentHash: hash, model: Self.faceModel, faceList)
+            ids = try await ingest.faces(contentHash: hash, model: Self.faceModel, faceList)
         } catch IngestError.unauthorized {
             return .unauthorized
         } catch {
             return .failed("send faces: \(error)")
+        }
+        let pairs = zip(faceList, ids).compactMap { face, faceId in faceId.map { (face.bbox, $0) } }
+        guard !pairs.isEmpty else { return .sent(id: id) }
+        let big = rendered.flatMap { ImageDecode.upright(data: $0, maxSide: Self.cropSide) }
+            ?? ImageDecode.upright(url: original, maxSide: Self.cropSide)
+        guard let big else { log("face crops skipped: cannot decode"); return .sent(id: id) }
+        for (box, faceId) in pairs {
+            let jpeg = makeFaceCrop(big, x: box.x, y: box.y, w: box.w, h: box.h)
+            guard !jpeg.isEmpty else { continue }
+            do { try await ingest.faceCrop(faceId: faceId, jpeg: jpeg) } catch IngestError.unauthorized {
+                return .unauthorized
+            } catch {
+                log("face crop failed: \(error)")
+            }
         }
         return .sent(id: id)
     }
