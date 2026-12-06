@@ -51,7 +51,6 @@ Read this note before you change the access model, sharing, roles, write authori
 - It returns 409 for an album that another user owns.
 - A viewer gets `path` and `driveFileId` as null.
 - `GET /albums` gives a viewer `ownerEmail`, not the other viewers. The owner gets `sharedWith`.
-- A thumbnail request is one D1 read: `content_hash` lookup joined to the album.
 
 | Route | Behaviour |
 |---|---|
@@ -89,7 +88,16 @@ Only these routes go through. `/ingest/*` is never reachable. `GET access/photo/
 | POST | `admin/requests/:id/approve`, `deny`, `revoke` |
 
 - Write bodies are JSON only. DELETE has no body. Writes use one shared helper.
-- Thumbnails are cached as immutable. Originals and crops are cached privately for a time. Others use `no-cache`.
+
+### App sign-in hand-off
+
+`GET /app/auth` (`functions/app/auth.ts`) signs in the iPhone app (`ASWebAuthenticationSession`).
+
+- The route is behind Access. The token comes from `Cf-Access-Jwt-Assertion` or the `CF_Authorization` cookie.
+- No verified email gives 401 `text/plain`. Else `302` to `pixdex://auth?token=<jwt>`, `no-store`. The token is
+  never in the body or a log.
+- `/api/app/auth` is not in the proxy allowlist (tested). Cost: one JWT check (cached JWKS), no D1.
+- The live check with the Google login is not done yet. Do it on a preview deploy in Safari first.
 
 ### Invite-only access
 
@@ -117,7 +125,6 @@ Requests are in `access_requests` (migration `0019`): `id`, unique lowercase `em
 - Worker `POST /enroll` always gives 202 for a valid body, also for a known email or a full queue (200 pending).
   Thus nobody can list addresses.
 - `ENROLL_LIMITER`: 5 in 60 s for each client IP, checked first. Without the binding there is no limit.
-- The public route relays 202, 400 and 429. Other statuses become 502 `Upstream unavailable`.
 - Admin routes give 404 to others, 409 for a wrong state or a lost race, 400 for deny or revoke of the admin.
 - A Cloudflare failure gives 502 and leaves the row. The error carries no token or response body.
 - Approve adds the email to the group (GET, change email includes, PUT, one retry on conflict).
@@ -140,9 +147,6 @@ Setup and rollout: [deployment](../deployment.md).
 | Approve | 1 key read, 1 write at most | 2 (1 if member, 4 with retry) |
 | Revoke | 1 key read, 1 write at most | 3 (2 if not member, 5 with retry) |
 | Deny | 1 key read, 1 write at most | none |
-
-The browse path is unchanged. Access stops strangers at the edge. Turnstile, the Access API, the bypass and the
-rate limiter cannot be measured locally.
 
 ### Album sharing
 
@@ -174,4 +178,3 @@ Measure with `wrangler tail` (`/thumbnails/:hash`) and `wrangler d1 insights pix
 - After a share ends, the browser can still show cached originals (`max-age=3600`) and thumbnails (immutable).
 - The album hero keeps cover originals in IndexedDB with no end date, also after access ends.
 - The Vite dev proxy forwards a client `X-Viewer-Email` when `DEV_VIEWER_EMAIL` and `OWNER_EMAIL` are not set.
-- The Cloudflare API token needs one permission, "Access: Organizations, Identity Providers, and Groups Write".
