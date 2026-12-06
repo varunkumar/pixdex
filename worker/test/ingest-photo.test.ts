@@ -33,6 +33,17 @@ describe('POST /ingest/photo', () => {
     await env.DB.prepare('DELETE FROM photos').run();
   });
 
+  it('rejects the reserved album name @favourites with 400', async () => {
+    const response = await SELF.fetch('https://example.com/ingest/photo', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.INGEST_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...payload, album: '@favourites' }),
+    });
+    expect(response.status).toBe(400);
+    const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM photos').first<{ n: number }>();
+    expect(row?.n).toBe(0);
+  });
+
   it('inserts a photo row that is immediately searchable', async () => {
     const response = await SELF.fetch('https://example.com/ingest/photo', {
       method: 'POST',

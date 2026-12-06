@@ -257,6 +257,9 @@ BEGIN SELECT RAISE(ABORT, 'emails on access_requests must be lowercase'); END;`,
   'CREATE TABLE IF NOT EXISTS insights_cache (email TEXT NOT NULL, topic TEXT NOT NULL, day TEXT NOT NULL, version INTEGER NOT NULL, data TEXT NOT NULL, computed_at TEXT NOT NULL, PRIMARY KEY (email, topic)) WITHOUT ROWID;',
   // Mirrors 0027_album_order.sql.
   'CREATE INDEX IF NOT EXISTS idx_photos_album_order ON photos(album, date_time, id, content_hash) WHERE content_hash > \'\';',
+  // Mirrors 0028_favorites.sql.
+  'CREATE TABLE IF NOT EXISTS favorites (user_email TEXT NOT NULL, photo_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (user_email, photo_id)) WITHOUT ROWID;',
+  'CREATE TABLE IF NOT EXISTS favorite_prefs (user_email TEXT PRIMARY KEY, cover_photo_id TEXT, cover_framing TEXT) WITHOUT ROWID;',
 ];
 
 export const PHOTOS_MIGRATION_STATEMENTS = [...BASE_MIGRATION_STATEMENTS, ...EXIF_MIGRATION_STATEMENTS];
