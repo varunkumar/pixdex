@@ -1023,6 +1023,24 @@ button.pdx-tile-pick {
   position: sticky;
   top: var(--mantine-spacing-md);
 }
+/* The panel reads brighter than the Mantine default. On wide screens it fits the viewport and scrolls inside only if
+   it must, so the page itself does not scroll by default. */
+.pdx-detail-panel {
+  --mantine-color-text: #14171c;
+  --mantine-color-dimmed: #667085;
+}
+[data-mantine-color-scheme='dark'] .pdx-detail-panel {
+  --mantine-color-text: #eef0f3;
+  --mantine-color-dimmed: #98a2b3;
+  background: #1c1f25;
+  color: var(--mantine-color-text);
+}
+@media (min-width: 861px) {
+  .pdx-detail-panel {
+    max-height: calc(100vh - 110px);
+    overflow-y: auto;
+  }
+}
 @media (max-width: 860px) {
   .pdx-detail {
     grid-template-columns: minmax(0, 1fr);

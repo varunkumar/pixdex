@@ -14,7 +14,7 @@ const SEASON_ICONS: Record<string, typeof TbSun> = {
   monsoon: TbCloudRain,
 };
 
-const VISIBLE_TAGS = 6;
+const VISIBLE_TAGS = 4;
 
 const Row = ({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) => (
   <Group gap="sm" align="flex-start" wrap="nowrap" role="group" aria-label={label}>
@@ -32,7 +32,7 @@ const Chips = ({ items }: { items: string[] }) => {
   return (
     <>
       {shown.map((item) => (
-        <Badge key={item} variant="outline" color="gray" size="md" tt="none" fw={400}>
+        <Badge key={item} variant="light" color="gray" size="md" tt="none" fw={400}>
           {item}
         </Badge>
       ))}
