@@ -2,7 +2,7 @@
 // Identity tests for the Pages Function: a real RS256 Access JWT, verified
 // against a stubbed team JWKS, decides the X-Viewer-Email sent to the Worker.
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { onRequestGet, onRequestPost, onRequestPut } from './[[path]]';
+import { onRequestDelete, onRequestGet, onRequestPost, onRequestPut } from './[[path]]';
 import { resetJwksCache } from '../_lib/access';
 import { AUD, CERTS_URL, TEAM_DOMAIN, certsResponse, makeKey, signJwt, validClaims, type TestKey } from '../../test/functions/accessJwt';
 
@@ -139,6 +139,34 @@ describe('Pages Function identity', () => {
     expect(h.get('content-type')).toBe('application/json');
     expect(h.get('x-viewer-email')).toBe('friend@example.com');
     expect(h.get('authorization')).toBe('Bearer secret-token');
+  });
+
+  it('forwards PUT and DELETE favorites/:id with the verified email, and refuses a deeper path', async () => {
+    const send = async (fn: typeof onRequestPut, method: string, path: string) =>
+      fn({
+        request: new Request(`https://pixdex.example.dev/api/${path}`, {
+          method,
+          headers: {
+            'content-type': 'application/json',
+            'Cf-Access-Jwt-Assertion': await signJwt(key, validClaims({ email: 'friend@example.com' })),
+            'X-Viewer-Email': 'owner@example.com',
+          },
+          ...(method === 'PUT' ? { body: '{}' } : {}),
+        }),
+        env,
+      });
+
+    expect((await send(onRequestPut, 'PUT', 'favorites/abc')).status).toBe(200);
+    const [url, init] = upstreamCalls()[0];
+    expect(String(url)).toBe('https://worker.example.dev/favorites/abc');
+    expect(init.method).toBe('PUT');
+    expect(new Headers(init.headers).get('x-viewer-email')).toBe('friend@example.com');
+
+    expect((await send(onRequestDelete, 'DELETE', 'favorites/abc')).status).toBe(200);
+    expect(upstreamCalls()[1][1].method).toBe('DELETE');
+
+    expect((await send(onRequestPut, 'PUT', 'favorites/a/b')).status).toBe(404);
+    expect(upstreamCalls()).toHaveLength(2);
   });
 
   it('forwards GET albums/carousel with the verified email', async () => {

@@ -43,6 +43,7 @@ import { dailyPickRoute } from './routes/daily-pick';
 import { insightsRoute, onThisDayRoute, refreshInsightsRoute } from './routes/insights';
 import { accessPhotoRoute, meRoute, putAlbumSharesRoute } from './routes/shares';
 import { putAlbumFramingRoute } from './routes/framing';
+import { deleteFavoriteRoute, putFavoriteRoute } from './routes/favorites';
 import type { Env } from './types';
 
 const app = new Hono<{ Bindings: Env }>();
@@ -150,6 +151,11 @@ guardedWrite('PUT', '/albums/shares', putAlbumSharesRoute);
 
 app.use('/albums/framing', requireReadToken);
 guardedWrite('PUT', '/albums/framing', putAlbumFramingRoute);
+
+// Each write touches only the caller's own row, and PUT checks that the photo is visible.
+app.use('/favorites/*', requireReadToken);
+guardedWrite('PUT', '/favorites/:photoId', putFavoriteRoute);
+guardedWrite('DELETE', '/favorites/:photoId', deleteFavoriteRoute);
 
 app.use('/access/*', requireReadToken);
 app.get('/access/photo/:id', accessPhotoRoute);
