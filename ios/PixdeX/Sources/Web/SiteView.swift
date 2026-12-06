@@ -20,10 +20,16 @@ enum NavigationDecision: Equatable {
 /// The web view stays on the site host. The main frame loads only the site host (https) and `pixdex-original`.
 /// A subframe loads only the site host or `about:blank`.
 enum NavigationPolicy {
+    /// A site-owned redirect between the apex host and its `www.` twin stays on the site.
+    private static func stripWww(_ host: String?) -> String? {
+        guard let host else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
     static func decide(url: URL, siteURL: URL, isMainFrame: Bool, userInitiated: Bool, hasSession: Bool) -> NavigationDecision {
         let scheme = url.scheme?.lowercased()
         let host = url.host?.lowercased()
-        let onSite = host != nil && host == siteURL.host?.lowercased()
+        let onSite = host != nil && stripWww(host) == stripWww(siteURL.host?.lowercased())
         if scheme == "about" { return !isMainFrame && url.absoluteString == "about:blank" ? .allow : .cancel }
         if scheme == OriginalSchemeHandler.scheme { return isMainFrame ? .allow : .cancel }
         guard scheme == "https" || scheme == "http" else { return .cancel }

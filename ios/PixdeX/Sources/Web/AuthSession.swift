@@ -92,8 +92,9 @@ struct WebViewSessionStore: SessionStore {
 }
 
 /// Signs in through the system browser (Google blocks sign-in in a web view). `/app/auth` redirects to
-/// `pixdex://auth?token=<jwt>` and the token becomes the `CF_Authorization` cookie of the web view. The route sets
-/// no state value, so there is none to check. The token goes only into that cookie: no file, no defaults, no log.
+/// `pixdex://auth?token=<jwt>&state=<state>` and the token becomes the `CF_Authorization` cookie of the web view.
+/// The app sends a random state and compares the echo: a mismatch throws. The token goes only into that cookie: no
+/// file, no defaults, no log.
 @MainActor
 final class AuthSession: Authenticating {
     private let siteURL: () -> URL

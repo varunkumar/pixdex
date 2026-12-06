@@ -33,6 +33,17 @@ final class FakeProvider: OriginalProviding, @unchecked Sendable {
     func release() { let w = waiter; waiter = nil; w?.resume() }
 }
 
+/// The first call never returns and ignores cancellation (like a stuck PhotoKit read). Later calls answer.
+final class StuckProvider: OriginalProviding, @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func data(forLocalIdentifier id: String) async throws -> (Data, String) {
+        lock.lock(); count += 1; let first = count == 1; lock.unlock()
+        if first { await withCheckedContinuation { (_: CheckedContinuation<Void, Never>) in } }
+        return (Data("img".utf8), "image/jpeg")
+    }
+}
+
 final class FakeSchemeTask: NSObject, WKURLSchemeTask {
     let request: URLRequest
     var events: [String] = []
@@ -200,5 +211,33 @@ final class OriginalSchemeHandlerTests: XCTestCase {
         handler.webView(WKWebView(), start: b)
         await waitFor(b.events.contains("finish"))
         XCTAssertEqual(b.response?.statusCode, 200)
+    }
+
+    func testTimeoutAnswersWhenProviderNeverReturns() async {
+        let id2 = "11111111-2222-4333-8444-555555555555"
+        let handler = OriginalSchemeHandler(lookup: FakeLookup([id: "L1", id2: "L2"]), provider: StuckProvider(), timeout: 0.05)
+        let a = FakeSchemeTask("pixdex-original://\(id)")
+        handler.webView(WKWebView(), start: a)
+        await waitFor(a.events.contains("finish"))
+        XCTAssertEqual(a.response?.statusCode, 504)
+        XCTAssertEqual(a.events, ["response", "finish"])
+        let b = FakeSchemeTask("pixdex-original://\(id2)")
+        handler.webView(WKWebView(), start: b)
+        await waitFor(b.events.contains("finish"))
+        XCTAssertEqual(b.response?.statusCode, 200)
+    }
+
+    func testStopWhenProviderNeverReturnsReleasesQueue() async {
+        let id2 = "11111111-2222-4333-8444-555555555555"
+        let handler = OriginalSchemeHandler(lookup: FakeLookup([id: "L1", id2: "L2"]), provider: StuckProvider(), timeout: 30)
+        let a = FakeSchemeTask("pixdex-original://\(id)")
+        handler.webView(WKWebView(), start: a)
+        let b = FakeSchemeTask("pixdex-original://\(id2)")
+        handler.webView(WKWebView(), start: b)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        handler.webView(WKWebView(), stop: a)
+        await waitFor(b.events.contains("finish"))
+        XCTAssertEqual(b.response?.statusCode, 200)
+        XCTAssertTrue(a.events.isEmpty)
     }
 }

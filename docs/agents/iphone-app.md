@@ -1,7 +1,5 @@
 # iPhone app
 
-Read this note before you change the iPhone app, its sign-in route or its phone token.
-
 Design: [iPhone app design](../superpowers/specs/2026-12-06-iphone-app-design.md).
 
 Code: `ios/PixdeX/`. Build and test: [development guide](../development.md#iphone-app).
@@ -17,20 +15,22 @@ Code: `ios/PixdeX/`. Build and test: [development guide](../development.md#iphon
 - `/api/app/auth` is not in the proxy allowlist (tested). `/ingest/*` stays out of it too.
 - Cost: one JWT check, no D1 and no Worker call.
 - The live check with the Google login is not done yet. Do it on a preview deploy first. If it fails, use an email code.
+- Accepted risk: `state` stops a web page from fetching the token and stops a replayed or foreign callback. It does
+  not stop another app that claims `pixdex://` or opens its own `ASWebAuthenticationSession`. Accepted for v1 (one
+  user, one phone). The fix is an https callback with an associated domain (needs a paid developer account).
 
 ## Ingest client
 
-`ios/PixdeX/Sources/Ingest/IngestClient.swift` calls the seven routes that the phone token may use. These are
+`ios/PixdeX/Sources/Ingest/IngestClient.swift` calls the seven routes that the phone token may use:
 `check-hashes`, `photo`, `thumbnail/:hash`, `faces`, `species`, `places` and `rating`.
 
 - The token comes from `Keychain.token()` on each call. A missing token gives `IngestError.unauthorized` and no request.
 - A 401 gives `unauthorized` (no retry). A 413 gives `payloadTooLarge`. Other errors give `server(n)`.
 - Limits (same as the Worker): 100 hashes per check, 100 photos per species or places request, 10 faces per photo
   (the first 10 given), thumbnail at most 2 MiB (refused before any request).
-- `faces` takes `contentHash`, not a photo id. This is the key that the Worker uses.
+- `faces` takes `contentHash`, not a photo id (the Worker key).
 - Fixtures: `ios/PixdeX/Tests/Fixtures/*.json`. The Swift tests compare the payloads with them.
   `worker/test/ios-fixtures.test.ts` parses them with the Worker schemas. Change both sides together.
-- Cost: about 5 requests for each new photo. No extra Worker CPU or D1 use.
 
 ## Photo pipeline
 
@@ -53,8 +53,8 @@ Rules:
 
 - Faces, species (when on) and description must be available. `PhotoPipeline.availability()` lists the problems
   (empty when ready). The sync engine checks it once at the start and shows the reasons.
-- The first call loads the models (species only when on) and caches the answer in `LoadGate` (an actor). A load
-  error gives a reason such as "faces model failed to load: ...".
+- The first call loads the models (species only when on) and caches the answer in `LoadGate` (an actor). Each photo
+  uses the same loaded models. A load error gives a reason such as "faces model failed to load: ...".
 - `process` checks it first. A missing model or an unavailable description gives `failed` before any send. The photo
   is not stored, so a later sync tries it again. No phone backfill exists, so a stored photo is never fixed.
 - A call that throws on one photo (faces, species, description) is logged and the photo is sent without that step.
@@ -64,10 +64,9 @@ Rules:
 - Without a description, the species guard uses no subjects: a whole-frame answer needs a score of 0.9 or more.
 - The album is "iPhone YYYY-MM" from the local photo date (`albumName(for:)`). This is provisional.
 - `place` stays empty (no gazetteer on the phone).
-- Models: put these files in `ios/PixdeX/models/` (git ignored, about 1.4 GB): the four `.mlpackage`
-  files and `species/IN.json`, `IN.bin`, `IN-KA.json`, `IN-KA.bin`. The build copies the folder into the app when
-  it exists. Without it the app builds and each model step fails.
-- Cost: about 5 requests for each new photo, 1 for a known photo. Spike: 6.1 s per photo with species off, 12.8 s on.
+- Models: put these in `ios/PixdeX/models/` (git ignored, about 1.4 GB): the four `.mlpackage` files and
+  `species/IN.json`, `IN.bin`, `IN-KA.json`, `IN-KA.bin`. The build copies the folder into the app when it exists.
+  Without it each model step fails.
 
 ## Sync
 
@@ -84,7 +83,7 @@ each. It runs in the foreground only.
 - Stop ends the run after the photo in flight. The engine never cancels a started photo: a cancelled send could
   leave a photo on the Worker without faces or rating. The status is "stopping" until the photo returns.
 - The idle timer is off while the engine runs. iOS suspends the app in the background, so the engine stops after the
-  current photo and saves. Each photo runs inside `beginBackgroundTask` to get time to finish.
+  current photo and saves. Each photo runs inside `beginBackgroundTask` (not a background mode) to get time to finish.
   If that time ends first, the photo counts as failed and is not marked done. The user taps Start again.
 - The listing runs off the main thread and gives identifiers only. Done photos are dropped by identifier before the
   loop, with a yield each 200 photos. The state file is written off the main thread, and only when it changed.
@@ -100,9 +99,9 @@ written atomically after each batch, and on stop. It holds:
 - `lastIndex`: index of the last handled photo.
 
 Contract for the web view and the originals code: read `SyncState.idToLocalIdentifier` to open an original in Photos.
-The map is private. Keep it out of UserDefaults and out of logs.
+The map is private: keep it out of UserDefaults and logs.
 
-Cost: about 5 requests for each new photo, and 1 for a known photo. No change to Worker CPU or D1 use. Spike: 6.1 s
+Cost: about 5 requests for each new photo, 1 for a known photo. No Worker CPU or D1 change. Spike: 6.1 s
 per photo (species off), 12.8 s (on). The phone reached serious heat after 4 to 11 photos.
 
 ## Web view and originals
@@ -112,13 +111,14 @@ Code: `ios/PixdeX/Sources/Web/` and `Sources/App/`. Two tabs: Site (web view) an
 - Sign-in: `AuthSession.signIn()` makes a state (32 random bytes, base64url). It opens `<siteURL>/app/auth?state=` in
   `ASWebAuthenticationSession` (not ephemeral). The callback must echo the state, else `badCallback`. The token becomes
   the cookie `CF_Authorization`: path `/`, secure, HTTP only, expiry from `exp`. A token that does not decode or is
-  expired is refused. A decodable token with no `exp` gets 24 hours. The token has no other home and no log.
+  expired is refused. No `exp` gives 24 hours. The token has no other home and no log.
 - A `pixdex://auth` link from outside is ignored (`AppModel.open`): any app or page can open one. Only `signIn()`
   sets the cookie. A user cancel gives `.cancelled` and no banner.
 - Session end: a main-frame move to another host with no tap, while a cookie exists, means Access ended the session.
-  The app cancels it, removes the session and shows Sign in. A tap on an external link opens Safari.
+  The app cancels it, removes the session and shows Sign in. The site host and its `www.` twin are one site.
+  A tap on an external link opens Safari.
 - Sign out removes the cookies and web data of the site host and its parent domain (dot boundary). The Safari
-  Access session stays, so the next sign-in is silent.
+  Access session stays.
 - The Sign in button shows only with no cookie and a site URL.
 - Deep links: `DeepLink.parse` accepts `pixdex://photo/<id>` (opens `/photos/<id>`) and the sign-in callback. An id
   has 1 to 64 lowercase hex characters or dashes. A token has at most 8 KB. `DeepLink` hides the token in `dump`.
@@ -133,5 +133,5 @@ Code: `ios/PixdeX/Sources/Web/` and `Sources/App/`. Two tabs: Site (web view) an
   `<img src>` works and `fetch` does not.
 - A stop cancels the PhotoKit request. A stopped task gets no more calls.
 - JPEG, PNG, HEIC, HEIF, GIF and WebP go as they are. Others become a full-size JPEG (q 0.92).
-- One original runs at a time. A second request waits. A read ends after 60 seconds with 504 and an empty body. The
-  PhotoKit request is cancelled and the next one starts. One original (up to about 60 MB) is in memory at a time.
+- One original runs at a time. A second request waits. A read ends after 60 seconds with 504 and an empty body,
+  even if PhotoKit never calls back. The next one then starts. One original (up to about 60 MB) is in memory at a time.
