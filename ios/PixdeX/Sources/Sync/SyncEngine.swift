@@ -175,7 +175,7 @@ final class SyncEngine: ObservableObject {
     }
 
     /// Ends the run after the photo in flight. The photo is never cancelled: a cancelled request could leave a photo
-    /// on the Worker without faces or rating, and a later run would skip it.
+    /// on the Worker without faces, and only a later run would send them.
     func stop() {
         guard isActive, !stopRequested else { return }
         stopRequested = true

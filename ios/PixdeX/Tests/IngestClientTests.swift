@@ -64,12 +64,12 @@ final class IngestClientTests: XCTestCase {
 
     func testChunksCheckHashesIn100s() async throws {
         StubProtocol.handler = { _, body in
-            let hashes = ((try? JSONSerialization.jsonObject(with: body)) as? [String: [String]])?["hashes"] ?? []
+            let hashes = ((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?["hashes"] as? [String] ?? []
             let known = hashes.filter { $0.hasSuffix("0") }
             return (200, try! JSONSerialization.data(withJSONObject: ["known": known]))
         }
         let hashes = (0..<250).map { "h\($0)" }
-        let known = try await makeClient().known(hashes)
+        let known = try await makeClient().check(hashes, facesModel: "m").known
         let sizes = try StubProtocol.seen.map { (try json($0.body)["hashes"] as! [String]).count }
         XCTAssertEqual(sizes, [100, 100, 50])
         XCTAssertEqual(known.count, 25)
@@ -80,14 +80,14 @@ final class IngestClientTests: XCTestCase {
 
     func testSendsBearerTokenAndNeverLogsIt() async throws {
         StubProtocol.handler = { _, _ in (200, Data("{\"known\":[]}".utf8)) }
-        _ = try await makeClient().known(["a"])
+        _ = try await makeClient().check(["a"], facesModel: "m")
         let request = try XCTUnwrap(StubProtocol.seen.first?.request)
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer \(token)")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
         XCTAssertFalse(request.url!.absoluteString.contains(token))
         StubProtocol.handler = { _, _ in (401, Data("{\"error\":\"\(self.token)\"}".utf8)) }
         do {
-            _ = try await makeClient().known(["a"])
+            _ = try await makeClient().check(["a"], facesModel: "m")
             XCTFail("expected an error")
         } catch {
             XCTAssertFalse("\(error)".contains(token))
@@ -98,7 +98,7 @@ final class IngestClientTests: XCTestCase {
     func test401ThrowsUnauthorizedAndStops() async {
         StubProtocol.handler = { _, _ in (401, Data()) }
         do {
-            _ = try await makeClient().known((0..<250).map { "h\($0)" })
+            _ = try await makeClient().check((0..<250).map { "h\($0)" }, facesModel: "m")
             XCTFail("expected unauthorized")
         } catch let error as IngestError {
             XCTAssertEqual(error, .unauthorized)
@@ -173,7 +173,7 @@ final class IngestClientTests: XCTestCase {
     func testOtherServerErrorsThrowServer() async {
         StubProtocol.handler = { _, _ in (500, Data()) }
         do {
-            try await makeClient().rating(contentHash: "h", score: 7, shortCaption: nil)
+            try await makeClient().places([.init(contentHash: "h", place: "Mysuru, IN")])
             XCTFail("expected server error")
         } catch let error as IngestError {
             XCTAssertEqual(error, .server(500))
@@ -182,16 +182,26 @@ final class IngestClientTests: XCTestCase {
         }
     }
 
-    func testSpeciesPlacesAndRatingBodies() async throws {
+    func testSpeciesAndPlacesBodies() async throws {
         let client = makeClient()
         try await client.species(model: "sm", [.init(contentHash: "h1", species: [])])
         try await client.places([.init(contentHash: "h1", place: "Mysuru, IN")])
-        try await client.rating(contentHash: "h1", score: 7.5, shortCaption: nil)
         let paths = StubProtocol.seen.map { $0.request.url!.path }
-        XCTAssertEqual(paths, ["/ingest/species", "/ingest/places", "/ingest/rating"])
+        XCTAssertEqual(paths, ["/ingest/species", "/ingest/places"])
         let s = try json(StubProtocol.seen[0].body)
         XCTAssertEqual(s["model"] as? String, "sm")
         XCTAssertEqual((s["photos"] as? [[String: Any]])?.first?["contentHash"] as? String, "h1")
-        XCTAssertEqual(try json(StubProtocol.seen[2].body), ["contentHash": "h1", "score": 7.5])
+    }
+
+    func testCheckSendsTheFacesModelAndReadsPendingFaces() async throws {
+        StubProtocol.handler = { _, _ in (200, Data("{\"known\":[\"a\",\"b\"],\"facesPending\":[\"b\"]}".utf8)) }
+        let reply = try await makeClient().check(["a", "b", "c"], facesModel: "buffalo_l")
+        XCTAssertEqual(reply, HashCheck(known: ["a", "b"], facesPending: ["b"]))
+        let sent = try json(try XCTUnwrap(StubProtocol.seen.first?.body))
+        XCTAssertEqual(sent["facesModel"] as? String, "buffalo_l")
+        // An older Worker leaves facesPending out: nothing is pending.
+        StubProtocol.handler = { _, _ in (200, Data("{\"known\":[\"a\"]}".utf8)) }
+        let old = try await makeClient().check(["a"], facesModel: "buffalo_l")
+        XCTAssertEqual(old, HashCheck(known: ["a"], facesPending: []))
     }
 }

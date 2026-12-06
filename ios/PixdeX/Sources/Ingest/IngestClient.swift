@@ -80,12 +80,18 @@ struct SpeciesItem: Codable, Equatable {
     var species: [SpeciesEntry]
 }
 
+/// Reply of `check-hashes` with `facesModel`.
+struct HashCheck: Equatable {
+    var known: Set<String> = []
+    var facesPending: Set<String> = []
+}
+
 struct PlaceItem: Codable, Equatable {
     var contentHash: String
     var place: String
 }
 
-/// Calls the seven ingest routes that the phone token may use. Sends the token from the Keychain on each call.
+/// Calls the six ingest routes that the phone token may use. Sends the token from the Keychain on each call.
 /// No retries: the sync engine decides what to do with an error.
 actor IngestClient {
     static let hashesPerRequest = 100
@@ -101,15 +107,17 @@ actor IngestClient {
         self.session = session
     }
 
-    /// Hashes that the Worker already holds.
-    func known(_ hashes: [String]) async throws -> Set<String> {
-        struct Reply: Decodable { var known: [String] }
-        var out = Set<String>()
+    /// Hashes that the Worker already holds, and the known iPhone photos that still need faces with `facesModel` (a
+    /// past run stored the photo but not its faces). One request for each 100 hashes.
+    func check(_ hashes: [String], facesModel: String) async throws -> HashCheck {
+        struct Reply: Decodable { var known: [String]; var facesPending: [String]? }
+        var out = HashCheck()
         for start in stride(from: 0, to: hashes.count, by: Self.hashesPerRequest) {
             let chunk = Array(hashes[start..<min(start + Self.hashesPerRequest, hashes.count)])
-            let data = try await send("POST", "/ingest/check-hashes", json: ["hashes": chunk])
+            let data = try await send("POST", "/ingest/check-hashes", json: ["hashes": chunk, "facesModel": facesModel])
             guard let reply = try? JSONDecoder().decode(Reply.self, from: data) else { throw IngestError.server(200) }
-            out.formUnion(reply.known)
+            out.known.formUnion(reply.known)
+            out.facesPending.formUnion(reply.facesPending ?? [])
         }
         return out
     }
@@ -146,13 +154,6 @@ actor IngestClient {
         for chunk in chunks(items) {
             _ = try await send("POST", "/ingest/places", body: JSONEncoder().encode(Body(photos: chunk)))
         }
-    }
-
-    /// The Worker needs a score or a short caption (or both).
-    func rating(contentHash: String, score: Double?, shortCaption: String?) async throws {
-        struct Body: Encodable { var contentHash: String; var score: Double?; var shortCaption: String? }
-        let body = Body(contentHash: contentHash, score: score, shortCaption: shortCaption)
-        _ = try await send("POST", "/ingest/rating", body: JSONEncoder().encode(body))
     }
 
     private func chunks<T>(_ items: [T]) -> [[T]] {
