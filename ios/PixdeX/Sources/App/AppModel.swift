@@ -1,0 +1,92 @@
+import Photos
+import SwiftUI
+
+enum AppTab: Hashable { case site, sync }
+
+/// The state of the app shell: the tab, the page to show and the sync engine. Plain on purpose.
+@MainActor
+final class AppModel: ObservableObject {
+    @Published var tab = AppTab.site
+    @Published private(set) var pageURL: URL
+    @Published private(set) var loadID = 0
+    @Published private(set) var signedIn = false
+    @Published var message: String?
+    @Published private(set) var engine: SyncEngine
+
+    let settings: Settings
+    let state: SyncState
+    let auth: Authenticating
+    let handler: OriginalSchemeHandler
+
+    init(settings: Settings = Settings(), state: SyncState = SyncState(), auth: Authenticating? = nil) {
+        self.settings = settings
+        self.state = state
+        self.auth = auth ?? AuthSession(siteURL: { settings.siteURL })
+        self.handler = OriginalSchemeHandler(lookup: SyncStateLookup(state: state))
+        self.pageURL = settings.siteURL
+        self.engine = AppModel.makeEngine(settings: settings, state: state)
+        Task { await refreshSession() }
+    }
+
+    static func makeEngine(settings: Settings, state: SyncState) -> SyncEngine {
+        let ingest = IngestClient(base: settings.workerURL, session: .shared)
+        let pipeline = PhotoPipeline(source: PhotoKitSource(), models: CoreMLModels(), describer: AppleDescriber(),
+                                     ingest: ingest, ownerEmail: settings.ownerEmail, speciesOn: settings.speciesOn)
+        return SyncEngine(listing: PhotoKitListing(filter: settings.filter), processor: PipelineProcessor(pipeline: pipeline),
+                          state: state, chargingOnly: { settings.chargingOnly }, environment: .live)
+    }
+
+    /// New settings reach the engine only when it is idle: a running sync keeps the settings it started with.
+    func rebuildEngineIfIdle() {
+        if !engine.isActive { engine = Self.makeEngine(settings: settings, state: state) }
+    }
+
+    func refreshSession() async { signedIn = await auth.hasSession() }
+
+    func signIn() async {
+        message = nil
+        do {
+            if try await auth.signIn() == .signedIn { show(settings.siteURL) }
+        } catch {
+            message = "Sign-in failed."
+        }
+        await refreshSession()
+    }
+
+    func signOut() async {
+        await auth.signOut()
+        await refreshSession()
+    }
+
+    func show(_ url: URL) {
+        tab = .site
+        pageURL = url
+        loadID += 1
+    }
+
+    /// A `pixdex://` link. A bad link does nothing. Never log the link: it can hold the token.
+    func open(_ url: URL) {
+        switch DeepLink.parse(url) {
+        case .photo(let id)?:
+            show(SiteRoutes.photoURL(id: id, siteURL: settings.siteURL))
+        case .auth(let token)?:
+            Task {
+                do {
+                    try await auth.complete(token: token)
+                    show(settings.siteURL)
+                } catch {
+                    message = "Sign-in failed."
+                }
+                await refreshSession()
+            }
+        case nil:
+            break
+        }
+    }
+
+    func requestPhotoAccess() async {
+        if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined {
+            _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        }
+    }
+}

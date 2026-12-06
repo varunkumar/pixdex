@@ -105,3 +105,30 @@ The map is private. Keep it out of UserDefaults and out of logs.
 
 Cost: about 5 requests for each new photo, and 1 for a known photo. No change to Worker CPU or D1 use. Spike: 6.1 s
 per photo (species off), 12.8 s (on). The phone reached serious heat after 4 to 11 photos.
+
+## Web view and originals
+
+Code: `ios/PixdeX/Sources/Web/` and `Sources/App/`. The app has two tabs: Site (web view) and Sync (with Settings).
+
+- Sign-in: `AuthSession.signIn()` opens `<siteURL>/app/auth` in `ASWebAuthenticationSession` (not ephemeral). The
+  token from `pixdex://auth?token=` becomes the cookie `CF_Authorization` in the web view store: host-only, path `/`,
+  secure, HTTP only, expiry from the JWT `exp` (24 hours if it cannot be read). An expired token is refused. The
+  route sets no state value, so the app checks none. The token is in no other place and in no log.
+- A user cancel gives `.cancelled` and no banner. A cold `pixdex://auth` link (from the system browser) goes to
+  `AuthSession.complete(token:)`. Sign out removes the cookie and the web data of the site host.
+- The Sign in button shows only when there is no cookie. Without it the site is not loaded.
+- Deep links: `DeepLink.parse` accepts `pixdex://photo/<id>` and `pixdex://auth?token=`. An id is 1 to 64 characters
+  of lowercase hex and dashes. A token is at most 8 KB. `DeepLink` hides the token in its description.
+- `pixdex://photo/<id>` opens the site route `/photos/<id>` on the Site tab.
+- User agent: the web view adds `PixdeXApp/1` (`applicationNameForUserAgent`). The page shows "Open original" for it.
+- Navigation: only the site host loads in the web view. Other hosts open in the system browser. A `target=_blank`
+  link or `window.open` loads in the same web view, because a web view drops a custom scheme there.
+- Scheme `pixdex-original://<id>` (`OriginalSchemeHandler`): the id must be a key of `SyncState.idToLocalIdentifier`.
+  An unknown id, an invalid id or a removed asset gives 404 and an empty body. An id that is not in the map never
+  reaches PhotoKit. A read error gives 500. Never log an id or a local identifier.
+- The answer is 200 with `Content-Type`, `Content-Length` and `Cache-Control: private, no-store`. It has no CORS
+  header: `<img src>` works, `fetch` and canvas from the page do not.
+- A stop cancels the PhotoKit request. The handler never calls `didReceive` or `didFinish` on a stopped task.
+- Formats: JPEG, PNG, HEIC, HEIF, GIF and WebP go as they are. Others become a full-size JPEG (q 0.92).
+- One original runs at a time. A second request waits. One original is in memory at a time (up to about 60 MB for a
+  48 MP file), given to WebKit in one piece. The handler adds no network use.
