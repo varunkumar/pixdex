@@ -42,4 +42,32 @@ final class SyncStateTests: XCTestCase {
         XCTAssertTrue(state.idToLocalIdentifier.isEmpty)
         XCTAssertEqual(state.lastIndex, 0)
     }
+
+    func testLastSyncDateSurvivesReloadAndForgetKeepsTheIdMap() {
+        let dir = makeDirectory()
+        let first = SyncState(directory: dir)
+        first.markDone(localIdentifier: "L1/001", id: "id-1")
+        first.setLastIndex(5)
+        first.setLastSyncDate(Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertTrue(first.save())
+        XCTAssertEqual(SyncState(directory: dir).lastSyncDate, Date(timeIntervalSince1970: 1_800_000_000))
+
+        first.forgetProgress()
+        XCTAssertTrue(first.save())
+        let reloaded = SyncState(directory: dir)
+        XCTAssertFalse(reloaded.isDone("L1/001"))
+        XCTAssertEqual(reloaded.lastIndex, 0)
+        XCTAssertNil(reloaded.lastSyncDate)
+        XCTAssertEqual(reloaded.idToLocalIdentifier, ["id-1": "L1/001"], "originals must still open")
+    }
+
+    func testAnOldFileWithoutADateStillLoads() throws {
+        let dir = makeDirectory()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let old = #"{"version":1,"doneIdentifiers":["L1"],"idToLocalIdentifier":{"a":"L1"},"lastIndex":2}"#
+        try Data(old.utf8).write(to: dir.appendingPathComponent(SyncState.fileName))
+        let state = SyncState(directory: dir)
+        XCTAssertTrue(state.isDone("L1"))
+        XCTAssertNil(state.lastSyncDate)
+    }
 }

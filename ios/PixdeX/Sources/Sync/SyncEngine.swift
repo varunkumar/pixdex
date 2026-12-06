@@ -10,7 +10,7 @@ struct AssetRef: Equatable, Sendable {
 
 protocol AssetListing {
     /// Identifiers only. The real listing runs off the main thread.
-    func list() async -> [AssetRef]
+    func list(since: Date?) async -> [AssetRef]
 }
 
 /// Asks iOS for a short time to finish the current photo after the app goes to the background. This is not a
@@ -40,10 +40,10 @@ protocol PhotoProcessing: Sendable {
 /// The photos of one `SourceFilter`, newest first.
 struct PhotoKitListing: AssetListing {
     let filter: SourceFilter
-    func list() async -> [AssetRef] {
+    func list(since: Date?) async -> [AssetRef] {
         let filter = filter
         return await Task.detached(priority: .utility) {
-            let result = filter.fetch()
+            let result = filter.fetch(since: since)
             var refs: [AssetRef] = []
             refs.reserveCapacity(result.count)
             result.enumerateObjects { asset, _, _ in refs.append(AssetRef(localIdentifier: asset.localIdentifier)) }
@@ -128,6 +128,7 @@ final class SyncEngine: ObservableObject {
     static let batchSize = 25
     static let maxFailureReasons = 20
     static let yieldEvery = 200
+    static let overlap: TimeInterval = 24 * 60 * 60
 
     @Published private(set) var progress = SyncProgress()
     @Published private(set) var needsToken = false
@@ -137,6 +138,7 @@ final class SyncEngine: ObservableObject {
     private let processor: PhotoProcessing
     private let state: SyncState
     private let chargingOnly: () -> Bool
+    private let onlyChanged: () -> Bool
     private let env: SyncEnvironment
     private let policy = ThermalPolicy()
 
@@ -149,9 +151,9 @@ final class SyncEngine: ObservableObject {
     private var expired = false
 
     init(listing: AssetListing, processor: PhotoProcessing, state: SyncState, chargingOnly: @escaping () -> Bool,
-         environment: SyncEnvironment) {
+         onlyChanged: @escaping () -> Bool = { false }, environment: SyncEnvironment) {
         (self.listing, self.processor, self.state) = (listing, processor, state)
-        (self.chargingOnly, self.env) = (chargingOnly, environment)
+        (self.chargingOnly, self.onlyChanged, self.env) = (chargingOnly, onlyChanged, environment)
     }
 
     var isActive: Bool { [.running, .paused, .waiting, .stopping].contains(progress.status) }
@@ -214,7 +216,10 @@ final class SyncEngine: ObservableObject {
             return
         }
 
-        let refs = await listing.list()
+        // Incremental run: only photos that changed since the last complete run, with a one-day overlap so that a
+        // photo that was in flight at the last stop is not lost. The known-hash check makes the overlap cheap.
+        let since = onlyChanged() ? state.lastSyncDate?.addingTimeInterval(-Self.overlap) : nil
+        let refs = await listing.list(since: since)
         guard current(id) else { return }
         progress.total = refs.count
         // Done photos need no request and no PHAsset: drop them by identifier, and let the main thread breathe.
@@ -243,6 +248,8 @@ final class SyncEngine: ObservableObject {
             }
         }
         guard id == runID else { return }
+        // Only a run with no failure and no iCloud-only photo may move the date: those photos are still to do.
+        if progress.failed == 0 && progress.skippedCloudOnly == 0 { state.setLastSyncDate(startedAt) }
         progress.status = .finished
         updateElapsed()
     }
