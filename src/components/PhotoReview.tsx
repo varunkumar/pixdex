@@ -68,14 +68,14 @@ const PhotoReview = ({ photo }: { photo: SerializedPhoto }) => {
                 aria-label="Clear rating"
                 onClick={() => save.mutate({ userRating: null })}
               >
-                <TbX aria-hidden />
+                <TbX size={20} aria-hidden />
               </ActionIcon>
             </Tooltip>
           )}
           {!editing && (
             <Tooltip label="Edit title, subjects and tags">
               <ActionIcon variant="subtle" color="gray" aria-label="Edit details" onClick={startEditing}>
-                <TbPencil aria-hidden />
+                <TbPencil size={20} aria-hidden />
               </ActionIcon>
             </Tooltip>
           )}

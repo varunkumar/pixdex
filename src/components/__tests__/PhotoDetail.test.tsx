@@ -117,8 +117,8 @@ describe('PhotoDetail', () => {
     renderWithRouter(routes, ['/photos/p1']);
 
     expect(await screen.findByLabelText('Species')).toBeInTheDocument();
-    expect(screen.getByText('Jungle myna · Acridotheres fuscus · 100%')).toBeInTheDocument();
-    expect(screen.getByText('Spotted Deer · Axis axis · 65%')).toBeInTheDocument();
+    expect(screen.getByLabelText('Jungle myna · Acridotheres fuscus · 100%')).toBeInTheDocument();
+    expect(screen.getByLabelText('Spotted Deer · Axis axis · 65%')).toBeInTheDocument();
   });
 
   it('shows no species section when there are none', async () => {
