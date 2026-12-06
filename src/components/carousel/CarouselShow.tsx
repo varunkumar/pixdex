@@ -7,7 +7,9 @@ import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { originalPath } from '../../services/originals';
 import type { CarouselPage } from '../../types/api';
 import { Control } from '../mosaic/MosaicControls';
+import { MusicPanel } from '../mosaic/ShowControls';
 import { useFullView } from '../mosaic/useFullView';
+import { useCarouselMusic } from './useCarouselMusic';
 import { useOriginals } from './useOriginals';
 
 /** A photo stays this long after it is on screen. */
@@ -39,6 +41,8 @@ export default function CarouselShow(props: {
   total: number;
   /** More pages are to come. */
   more: boolean;
+  /** Signed-in email, for the saved music. */
+  viewer: string | null;
   /** The next page did not load. */
   pageFailed: boolean;
   onRetry: () => void;
@@ -75,6 +79,7 @@ export default function CarouselShow(props: {
     return () => window.clearTimeout(timer);
   }, [playing, settled, at, loaded, more, setIndex, setPaused]);
   useEffect(() => (playing ? keepAwake() : undefined), [playing]);
+  const music = useCarouselMusic(props.viewer, playing);
 
   // The photo before stays below the new one while it fades.
   const [layers, setLayers] = useState<{ current: Photo; before: Photo | null }>({ current: photo, before: null });
@@ -100,11 +105,16 @@ export default function CarouselShow(props: {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === 'Escape') {
+        // A list has closed itself by now.
+        if (event.defaultPrevented) return;
         event.preventDefault();
         // One level back: full screen, then the page.
         if (view.full) view.leave();
         else props.onClose();
+        return;
       }
+      // A list has its own keys.
+      if ((event.target as Element).closest?.('.pdx-mosaic-list')) return;
       // Space on a button presses that button.
       if (event.key === ' ' && !(event.target as Element).closest?.('button')) {
         event.preventDefault();
@@ -173,6 +183,7 @@ export default function CarouselShow(props: {
         <Text size="sm" aria-live="off">
           {count}
         </Text>
+        {!alone && <MusicPanel track={music.track} onChange={music.pick} />}
       </div>
       {props.pageFailed && (
         <Group className="pdx-mosaic-warning">

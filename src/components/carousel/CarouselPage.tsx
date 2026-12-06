@@ -66,6 +66,7 @@ export default function CarouselPage() {
         // The album count can be older than the list, so the end of the list is the truth.
         total={hasNextPage ? Math.max(data!.pages[0].total, photos.length) : photos.length}
         more={hasNextPage}
+        viewer={me.email}
         pageFailed={isFetchNextPageError}
         onRetry={() => void fetchNextPage()}
         onClose={onClose}
