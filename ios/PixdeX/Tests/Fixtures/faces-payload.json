@@ -1,0 +1,17 @@
+{
+  "contentHash": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ",
+  "model": "apple-vision-faces",
+  "faces": [
+    {
+      "bbox": { "x": 0.1, "y": 0.2, "w": 0.3, "h": 0.4 },
+      "detScore": 0.97,
+      "embedding": "AAECAwQFBgc=",
+      "known": { "id": "known-1", "score": 0.81 }
+    },
+    {
+      "bbox": { "x": 0.5, "y": 0.5, "w": 0.2, "h": 0.2 },
+      "detScore": 0.88,
+      "embedding": "AAECAwQFBgc="
+    }
+  ]
+}

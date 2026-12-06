@@ -32,7 +32,7 @@ const faceSchema = z.object({
 });
 
 // z.object strips unknown keys, so person_id / assign_status in a body are dropped.
-const facesSchema = z.object({
+export const facesSchema = z.object({
   contentHash: z.string().check(z.minLength(1)),
   model: z.string().check(z.minLength(1)),
   // D1's free tier allows ~50 queries per invocation and each stored face is one INSERT,
