@@ -4,6 +4,8 @@ Read this note before you change the iPhone app, its sign-in route or its phone 
 
 Design: [iPhone app design](../superpowers/specs/2026-12-06-iphone-app-design.md).
 
+Code: `ios/PixdeX/`. Build and test: [development guide](../development.md#iphone-app).
+
 ## Sign-in hand-off
 
 `GET /app/auth` (`functions/app/auth.ts`) signs in the iPhone app (`ASWebAuthenticationSession`).
