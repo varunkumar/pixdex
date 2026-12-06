@@ -3,7 +3,7 @@ import Photos
 
 extension SourceFilter {
     /// The fetch options: images only, no hidden assets, newest first. A year keeps one calendar year.
-    func fetchOptions(calendar: Calendar = .current) -> PHFetchOptions {
+    func fetchOptions(since: Date? = nil, calendar: Calendar = .current) -> PHFetchOptions {
         var clauses = [NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)]
         switch self {
         case .favourites:
@@ -16,6 +16,8 @@ extension SourceFilter {
         case .album, .all:
             break
         }
+        // The modification date changes when a photo is added, edited or favourited. The creation date does not.
+        if let since { clauses.append(NSPredicate(format: "modificationDate >= %@", since as NSDate)) }
         let options = PHFetchOptions()
         options.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: clauses)
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
@@ -23,9 +25,9 @@ extension SourceFilter {
         return options
     }
 
-    /// The assets for this filter. An album that no longer exists gives an empty result.
-    func fetch() -> PHFetchResult<PHAsset> {
-        let options = fetchOptions()
+    /// The assets for this filter. `since` keeps only photos that changed on or after that date. An album that no longer exists gives an empty result.
+    func fetch(since: Date? = nil) -> PHFetchResult<PHAsset> {
+        let options = fetchOptions(since: since)
         if case .album(let id) = self {
             guard let album = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [id], options: nil).firstObject else {
                 return PHAsset.fetchAssets(withLocalIdentifiers: [], options: nil)

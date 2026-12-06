@@ -62,9 +62,17 @@ final class FakeBackground: BackgroundTasking {
     func expire() { handlers.values.forEach { $0() } }
 }
 
-struct FakeListing: AssetListing {
+final class FakeListing: AssetListing, @unchecked Sendable {
     let ids: [String]
-    func list() async -> [AssetRef] { ids.map(AssetRef.init) }
+    private let lock = NSLock()
+    private var _since: [Date?] = []
+    init(ids: [String]) { self.ids = ids }
+    /// The `since` value of each call.
+    var sinceCalls: [Date?] { lock.lock(); defer { lock.unlock() }; return _since }
+    func list(since: Date?) async -> [AssetRef] {
+        lock.lock(); _since.append(since); lock.unlock()
+        return ids.map(AssetRef.init)
+    }
 }
 
 /// Thermal, charging and the idle timer, with a private notification center.
@@ -103,9 +111,61 @@ final class SyncEngineTests: XCTestCase {
 
     func ids(_ count: Int) -> [String] { (0..<count).map { "L\($0)" } }
 
-    func makeEngine(_ list: [String], _ processor: FakeProcessor, _ world: FakeWorld, _ state: SyncState) -> SyncEngine {
-        SyncEngine(listing: FakeListing(ids: list), processor: processor, state: state,
-                   chargingOnly: { world.chargingOnly }, environment: world.environment)
+    func makeEngine(_ list: [String], _ processor: FakeProcessor, _ world: FakeWorld, _ state: SyncState,
+                    listing: FakeListing? = nil, onlyChanged: Bool = false) -> SyncEngine {
+        SyncEngine(listing: listing ?? FakeListing(ids: list), processor: processor, state: state,
+                   chargingOnly: { world.chargingOnly }, onlyChanged: { onlyChanged }, environment: world.environment)
+    }
+
+    func testACleanRunSavesTheStartDateAndAFailedRunDoesNot() async {
+        let world = FakeWorld()
+        let clean = makeState()
+        let before = Date()
+        let engine1 = makeEngine(ids(3), FakeProcessor(), world, clean)
+        engine1.start()
+        await engine1.waitForRun()
+        XCTAssertNotNil(clean.lastSyncDate)
+        XCTAssertGreaterThanOrEqual(clean.lastSyncDate!, before)
+
+        let failing = FakeProcessor()
+        failing.outcomes["L1"] = .failed("boom")
+        let dirty = makeState()
+        let engine2 = makeEngine(ids(3), failing, world, dirty)
+        engine2.start()
+        await engine2.waitForRun()
+        XCTAssertNil(dirty.lastSyncDate)
+
+        let cloud = FakeProcessor()
+        cloud.outcomes["L2"] = .skippedCloudOnly
+        let onlyCloud = makeState()
+        let engine3 = makeEngine(ids(3), cloud, world, onlyCloud)
+        engine3.start()
+        await engine3.waitForRun()
+        XCTAssertNil(onlyCloud.lastSyncDate)
+    }
+
+    func testOnlyChangedListsFromOneDayBeforeTheLastSyncAndTheFirstRunIsFull() async {
+        let world = FakeWorld()
+        let state = makeState()
+        let first = FakeListing(ids: ids(2))
+        let engine1 = makeEngine([], FakeProcessor(), world, state, listing: first, onlyChanged: true)
+        engine1.start()
+        await engine1.waitForRun()
+        XCTAssertEqual(first.sinceCalls.count, 1)
+        XCTAssertNil(first.sinceCalls[0] ?? nil, "no last sync date yet, so the run lists every photo")
+
+        let saved = state.lastSyncDate!
+        let second = FakeListing(ids: ids(2))
+        let engine2 = makeEngine([], FakeProcessor(), world, state, listing: second, onlyChanged: true)
+        engine2.start()
+        await engine2.waitForRun()
+        XCTAssertEqual(second.sinceCalls[0], saved.addingTimeInterval(-24 * 60 * 60))
+
+        let off = FakeListing(ids: ids(2))
+        let engine3 = makeEngine([], FakeProcessor(), world, state, listing: off, onlyChanged: false)
+        engine3.start()
+        await engine3.waitForRun()
+        XCTAssertNil(off.sinceCalls[0] ?? nil, "the switch is off, so the run lists every photo")
     }
 
     func waitFor(_ engine: SyncEngine, _ status: SyncStatus, file: StaticString = #filePath, line: UInt = #line) async {
@@ -323,7 +383,7 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertFalse(world.idleDisabled)
     }
 
-    func testResumeOver5000DonePhotosMakesNoCallYieldsAndDoesNotSave() async {
+    func testResumeOver5000DonePhotosMakesNoCallYieldsAndSavesOnlyTheDate() async {
         let world = FakeWorld(), processor = FakeProcessor()
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("big-\(UUID().uuidString)")
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
@@ -343,7 +403,7 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(engine.progress.done, 5000)
         XCTAssertEqual(engine.progress.status, .finished)
         XCTAssertGreaterThanOrEqual(world.yields, 5000 / SyncEngine.yieldEvery)
-        XCTAssertEqual(writes.count, 1, "nothing changed, so no write")
+        XCTAssertEqual(writes.count, 2, "only the new last sync date is written, once")
     }
 
     func testBackgroundTaskBeginsBeforeAndEndsAfterEachPhoto() async {
