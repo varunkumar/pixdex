@@ -1,7 +1,8 @@
 # iPhone on-device test (throwaway)
 
 This code answers the questions in the
-[design](../../docs/superpowers/specs/2026-12-05-iphone-test-design.md). It does not merge into `main`.
+[design](../../docs/superpowers/specs/2026-12-05-iphone-test-design.md). It is a record of the test.
+Nobody maintains it. The real app is in `ios/PixdeX/`, with its own design and plan in `docs/superpowers/`.
 The app uploads nothing and holds no PixdeX token.
 
 ## Folders
