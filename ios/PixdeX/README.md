@@ -1,29 +1,40 @@
 # PixdeX iPhone app
 
-The app indexes photos on the phone (faces, species, description, rating) and sends the result to the Worker. It also
-shows the PixdeX site and opens the original of a photo from Photos.
+The app indexes photos on the phone (faces, species, description, rating) and sends the result to the Worker.
+It also shows the PixdeX site and opens the original of a photo from Photos.
 
-Design and rules: [agent note](../../docs/agents/iphone-app.md). How to run it: [indexing guide](../../docs/indexing.md#iphone-app).
+Rules and design: [agent note](../../docs/agents/iphone-app.md).
 
 ## Build and test
 
-You need Xcode and `xcodegen`.
+You need Xcode and `xcodegen`. From a fresh clone:
 
 ```
 cd ios/PixdeX
+cp Signing.example.xcconfig Signing.xcconfig
+echo 'DEVELOPMENT_TEAM = YOUR_TEAM_ID' > Local.xcconfig
 xcodegen generate
 xcodebuild test -scheme PixdeX -destination 'platform=iOS Simulator,name=iPhone 18 Pro Max'
 ```
 
-Do not commit the generated `.xcodeproj` or `Info.plist`.
+- Replace `YOUR_TEAM_ID` with your Apple team ID. Git ignores `Signing.xcconfig` and `Local.xcconfig`.
+- To list the simulators, run `xcrun simctl list devices available`. Use any iPhone name in the destination.
+- Do not commit the generated `.xcodeproj` or `Info.plist`.
 
-## Sign for a real phone
+To run on a phone, open `PixdeX.xcodeproj` after `xcodegen generate` and run the app on the phone.
 
-1. Create `ios/PixdeX/Local.xcconfig` with the line `DEVELOPMENT_TEAM = <your team id>`.
-2. Make sure `Signing.xcconfig` has the line `#include? "Local.xcconfig"`.
-3. Run `xcodegen generate`, then open `PixdeX.xcodeproj` and run on the phone.
+## Run the app
 
-Neither `Signing.xcconfig` nor `Local.xcconfig` goes into git.
+1. In Settings, enter the Worker URL, the site URL, your owner email and the phone ingest token.
+   The app keeps the token in the iOS Keychain.
+2. Choose the photos: Favourites (default), an Album, a Year or All photos.
+3. Open Sync and select Start.
+
+- The app runs only while the phone charges. Turn off "Only while charging" to run on battery.
+- It pauses when the phone is hot, and continues when it cools.
+- "Find species" is off by default.
+- It skips a photo that is only in iCloud. It never downloads it.
+- If the token ends, the app asks you to sign in again.
 
 ## Models
 

@@ -1,7 +1,7 @@
 # Index photos
 
 The agent in `agent/` indexes photos on your computer. The web interface does not index photos. Implementation
-rules are in the [indexing note](agents/indexing.md). The [iPhone app](#iphone-app) indexes the photos on a phone.
+rules are in the [indexing note](agents/indexing.md).
 
 ## Set up
 
@@ -80,8 +80,8 @@ can have more than one model.
 Do not change the thinking levels of the model. Without thinking, the score of one photo differed by up to 6 points
 between runs.
 
-On an M1 Max (64 GB), one photo took about 50 seconds with `qwen4:35b-a3b-nvfp4` (estimate) and about 85 seconds
-with `qwen3.8:27b-mlx`.
+On an M1 Max (64 GB), one photo took about 50 seconds with `qwen4:35b-a3b-nvfp4` (estimate from step times on 20
+photos) and about 85 seconds with `qwen3.8:27b-mlx`.
 
 ## Google Drive
 
@@ -110,6 +110,9 @@ The album is the first folder below the folder that you select. For example,
 directly in the selected folder use its name. `index-local` uses the folder that
 contains the photo.
 
+The folder search shows each parent folder and ID. You can also give the folder
+URL with `--folder`.
+
 ### Dry run
 
 `index-drive --dry-run` shows a folder tree. It shows photo counts, sizes, indexed
@@ -121,8 +124,11 @@ models. It only asks the Worker which photos are indexed.
 - The agent starts to index while it lists. It reports a folder that it cannot list, and continues.
 - It tries temporary Drive errors again.
 - With `--folder`, the exit code is 1 if a photo failed.
-- Downloads go to `<tmpdir>/pixdex-drive-staging`. The agent deletes each file after use. At most 2 x `INDEX_PARALLEL`
-  files are there at one time, each up to `DRIVE_STAGING_MAX_MB` (default 1024).
+- Downloads go to `<tmpdir>/pixdex-drive-staging`. At most 2 x `INDEX_PARALLEL`
+  photos are there at one time. The agent deletes each after use.
+- `DRIVE_STAGING_MAX_MB` (default 1024) is the largest file size.
+  In the worst case, the folder uses 2 x `INDEX_PARALLEL` x this size.
+- A new run deletes files that are older than one hour.
 - If Google rejects your login, the agent deletes `agent/.google-token.json`. Run
   the command again to sign in. In "testing" mode, a login expires after 7 days.
 
@@ -142,9 +148,12 @@ Ollama must accept the same number of requests:
 2. Start it with `OLLAMA_NUM_PARALLEL` set to the value of `INDEX_PARALLEL`.
 3. Start `index-drive` again.
 
-Start with 2. For 4, also set `OLLAMA_TIMEOUT_SECONDS=900`.
+Increase the number in steps. Start with 2. For 4, also set
+`OLLAMA_TIMEOUT_SECONDS=900`.
 
-In a test (`qwen4:35b-a3b-nvfp4`, M1 Max), one photo took 36, 35 and 27 seconds at 1, 2 and 4 requests.
+In a test of the analysis step alone (`qwen4:35b-a3b-nvfp4`, M1 Max, 64 GB), one
+photo took 36, 35 and 27 seconds at 1, 2 and 4 requests. One request at 4 passed
+5 minutes and failed. The memory use at 4 with both sidecars is not known.
 
 `index-local` and the backfill commands process one photo at a time.
 
@@ -154,6 +163,7 @@ In a test (`qwen4:35b-a3b-nvfp4`, M1 Max), one photo took 36, 35 and 27 seconds 
 skips `Unprocessed`. It saves progress in `agent/.index-state/queue.json`.
 
 - You can stop it and start it again. It does not do finished albums again.
+- You can give album folders and folders of albums together.
 - A new run finds new albums. It queues a finished album again if the photo count
   changed.
 - `--priority=<regex,...>` indexes matching albums first. The default puts
@@ -174,6 +184,8 @@ npm run move-album -- /Volumes/T9/abc /Volumes/T9/xyz --index-only  # already mo
 ```
 
 - The script moves the folder and updates the photo paths in the index.
+- Between volumes, it copies the files, checks their sizes, then deletes the
+  source.
 - Captions, edits and faces stay. The album name does not change.
 - The destination must not exist.
 - If the update fails after the move, use `--index-only`.
@@ -198,7 +210,8 @@ photo and each bird in it.
 - Results are limited to species of the photo's region (GPS or album name, `agent/species/regions.json`).
 - It drops results with low confidence.
 - Search ranks species above the model's words. Your own edits have priority.
-- A sidecar error does not stop the photo. Photos stay on your computer. Only region names go to GBIF.
+- A sidecar error does not stop the photo.
+- Photos stay on your computer. Only region names go to GBIF.
 
 To add species to indexed photos:
 
@@ -215,14 +228,4 @@ A scanned photo is not scanned again. Drive photos need a stored login from `ind
 
 ## iPhone app
 
-The app in `ios/PixdeX/` indexes photos on the phone with the same Worker routes as the agent.
-Build it with the [app README](../ios/PixdeX/README.md).
-
-1. In Settings, enter the Worker URL, the site URL, your owner email and the phone ingest token.
-2. Choose the photos: Favourites (default), an Album, a Year or All photos.
-3. Open Sync and select Start.
-
-- It runs only while the phone charges. Turn off "Only while charging" to run on battery.
-- It pauses when the phone is hot and continues when it cools.
-- "Find species" is off by default.
-- It skips a photo that is only in iCloud.
+The [iPhone app](../ios/PixdeX/README.md) indexes photos on a phone.

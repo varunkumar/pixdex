@@ -43,7 +43,7 @@ Cloudflare
 | Flow | Path |
 |---|---|
 | Index | files > `agent` > Ollama and sidecars > `POST /ingest/*` > Worker > D1 and R2 |
-| Index (phone) | Photos > iPhone app (Core ML models) > `POST /ingest/*` > Worker > D1 and R2 |
+| Index (phone) | Photos > iPhone app (Core ML and Apple Foundation Models) > `POST /ingest/*` > Worker > D1 and R2 |
 | Browse | browser > Pages `/api/*` > proxy adds the token and the viewer email > Worker read route |
 | Write | browser > proxy (allowlist, JSON only) > Worker (checks the owner) > D1 |
 | Original | browser > `/api/originals/:id` > access check > tunnel > agent > local file or Drive |
