@@ -8,6 +8,7 @@ import { canEditFor, scopeFor } from '../db/visibility';
 import { knownFilterSql, MAX_FILTER_PEOPLE, parseKnown } from '../db/known';
 import { speciesFilterSql } from '../db/species';
 import { serializePhoto, type PhotoRow } from '../db/photos';
+import { isFavoriteSql } from '../db/favorites';
 
 export async function searchRoute(c: Context<{ Bindings: Env }>) {
   const q = c.req.query('q');
@@ -79,9 +80,10 @@ export async function searchRoute(c: Context<{ Bindings: Env }>) {
               : `ORDER BY last_indexed DESC`;
     const unfiltered = !match && !album && !dates.sql && people.length === 0 && !known.sql && !species.sql && access.sql === '';
     const [rows, count] = await Promise.all([
-      c.env.DB.prepare(`SELECT photos.* ${from} ${order} LIMIT ? OFFSET ?`)
-        .bind(...params, limit, offset)
-        .all<PhotoRow>(),
+      // The favourite flag is in the SELECT list: its parameter comes before the FROM parameters.
+      c.env.DB.prepare(`SELECT photos.*, ${isFavoriteSql('photos.id')} ${from} ${order} LIMIT ? OFFSET ?`)
+        .bind(user.email, ...params, limit, offset)
+        .all<PhotoRow & { is_favorite: number }>(),
       // No filter at all: the trigger-maintained counter instead of counting every photo.
       unfiltered
         ? c.env.DB.prepare("SELECT n AS total FROM counters WHERE name = 'photos'").first<{ total: number }>()
@@ -89,7 +91,7 @@ export async function searchRoute(c: Context<{ Bindings: Env }>) {
             .bind(...params)
             .first<{ total: number }>(),
     ]);
-    return { results: rows.results.map((r) => serializePhoto(r, canEdit(r.album))), total: count?.total ?? 0 };
+    return { results: rows.results.map((r) => serializePhoto(r, canEdit(r.album), r.is_favorite === 1)), total: count?.total ?? 0 };
   }
 
   if (!q) return c.json(await run(null));

@@ -2,6 +2,8 @@ import type { Framing } from '../services/framing';
 
 export interface SerializedPhoto {
   id: string;
+  /** Whether the current user favourited this photo. Absent where the Worker does not look it up (hide the heart). */
+  favorite?: boolean;
   /** True when the current user may edit this photo (owns its album). */
   canEdit: boolean;
   contentHash?: string;
