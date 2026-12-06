@@ -35,10 +35,11 @@ func albumName(for date: Date?, calendar: Calendar = .current) -> String {
 /// requests (check-hashes, thumbnail, photo, faces, rating). Species go inside the photo request, as the agent does.
 ///
 /// Order: read the original (never from iCloud), hash, check-hashes (a known hash stops here), decode (with the
-/// `rendered` fallback), thumbnail, faces, species, description, then send. Before all of this, `availability()` must
-/// be empty: a missing model or an unavailable description fails the photo before any send, so a later sync retries it
-/// (a stored photo is never fixed). One call that throws on one photo is logged and the photo goes on. A failed read, hash, decode, thumbnail or photo send fails
-/// the photo. The thumbnail goes before the photo row, as in the agent: a known hash is never retried.
+/// `rendered` fallback), thumbnail, faces, species, description, then send. Before all of this, `availability()`
+/// must be empty: a missing or unloadable model, or an unavailable description, fails the photo before any send, so
+/// a later sync retries it (a stored photo is never fixed). One call that throws on one photo is logged and the
+/// photo goes on. A failed read, hash, decode, thumbnail or photo send fails the photo.
+/// The thumbnail goes before the photo row, as in the agent: a known hash is never retried.
 struct PhotoPipeline: Sendable {
     static let faceModel = "buffalo_l"
     static let faceSide = 1280
@@ -122,7 +123,8 @@ struct PhotoPipeline: Sendable {
         do {
             let faceImage = rendered.flatMap { ImageDecode.upright(data: $0, maxSide: Self.faceSide) }
                 ?? ImageDecode.upright(url: original.url, maxSide: Self.faceSide) ?? picture
-            faceList = Self.payloads(try await models.faces(in: faceImage), width: faceImage.width, height: faceImage.height)
+            let found = try await models.faces(in: faceImage)
+            faceList = Self.payloads(found, width: faceImage.width, height: faceImage.height)
         } catch let error as ModelError {
             return .failed(error.localizedDescription)
         } catch {
@@ -132,7 +134,8 @@ struct PhotoPipeline: Sendable {
         var detection: SpeciesDetection?
         if speciesOn {
             do {
-                detection = try await models.species(in: picture, region: speciesRegion(latitude: info.latitude, longitude: info.longitude))
+                let region = speciesRegion(latitude: info.latitude, longitude: info.longitude)
+                detection = try await models.species(in: picture, region: region)
             } catch let error as ModelError {
                 return .failed(error.localizedDescription)
             } catch {
