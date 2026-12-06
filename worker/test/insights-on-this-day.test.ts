@@ -16,13 +16,13 @@ const ids = (body: any): string[] => body.years.flatMap((y: any) => y.photos.map
 describe('on this day windows', () => {
   it('builds one window for each earlier year, in camera time', () => {
     const r = onThisDayRanges('2026-11-28').find((x) => x.year === 2025)!;
-    expect(r).toEqual({ year: 2025, from: '2025-11-26T00:00:00', to: '2025-12-01T00:00:00' });
+    expect(r).toEqual({ year: 2025, from: '2025-11-27T00:00:00', to: '2025-11-30T00:00:00' });
     expect(onThisDayRanges('2026-11-28').map((x) => x.year)).not.toContain(2026);
   });
 
   it('crosses New Year and treats 29 February as 28 February', () => {
-    expect(onThisDayRanges('2027-01-01').find((x) => x.year === 2026)!.from).toBe('2025-12-30T00:00:00');
-    expect(onThisDayRanges('2028-02-29').find((x) => x.year === 2027)!.to).toBe('2027-03-03T00:00:00');
+    expect(onThisDayRanges('2027-01-01').find((x) => x.year === 2026)!.from).toBe('2025-12-31T00:00:00');
+    expect(onThisDayRanges('2028-02-29').find((x) => x.year === 2027)!.to).toBe('2027-03-02T00:00:00');
   });
 
   it('gives the India date of an instant', () => {
@@ -91,8 +91,8 @@ describe('GET /insights/on-this-day', () => {
   beforeEach(clearInsights);
 
   it('reads the window in camera time', async () => {
-    const inside = await seedPhoto({ dt: '2025-11-26T00:00:00' }); // the first instant of the window
-    await seedPhoto({ dt: '2025-11-25T23:59:59' }); // one second before it
+    const inside = await seedPhoto({ dt: '2025-11-27T00:00:00' }); // the first instant of the window
+    await seedPhoto({ dt: '2025-11-26T23:59:59' }); // one second before it
     expect(await onThisDayIds(env.DB, 'owner@example.com', '2026-11-28')).toEqual([{ year: 2025, ids: [inside] }]);
   });
 
