@@ -29,6 +29,7 @@ Read this note before you change the album page, the cover banner, framing, albu
 
 ## Rules
 
+- Favourites is a virtual album with the name `@favourites`. Read [favourites](favourites.md) before you change an album route.
 - The Worker stores and serves no banner image. The browser keeps the original.
 - Only the owner changes framing (`guardedWrite`). Only `PUT /albums/framing` writes `albums.cover_framing`.
 - Person names in `/albums/contents` come only from `PERSON_NAME_SQL`. Never select `p.name` raw.

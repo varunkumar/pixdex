@@ -31,6 +31,14 @@ The timeline has the same people filter as [Search](search.md).
   filter is active at a time. Remove its chip to clear it.
 - For a person that you created, a link opens all photos of that person.
 
+### Favourites
+
+- Select the heart on a photo tile or in photo details to add it to your Favourites. Select it again to remove it.
+- Favourites is an album in the album list. It has the cover banner, the tabs, the filters and the slideshow.
+- Only you see your Favourites. You cannot share them.
+- A photo leaves your Favourites if you lose access to its album.
+- You can keep 2000 favourites.
+
 ### Cover banner
 
 The album page shows a large cover with the album name and photo count.
