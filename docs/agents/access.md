@@ -2,6 +2,8 @@
 
 Read this note before you change the access model, sharing, roles, write authorization, invites or `functions/`.
 
+A favourite never gives access to a photo. See [favourites](favourites.md).
+
 ## Parts
 
 | Area | Files |

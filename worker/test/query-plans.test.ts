@@ -13,6 +13,8 @@ import { pendingSpeciesSql, SPECIES_ROWS_BY_HASH_SQL } from '../src/routes/inges
 import { mosaicPhotosSql } from '../src/routes/mosaic';
 import { galaxySql, togetherSql } from '../src/routes/galaxy';
 import { carouselSql } from '../src/routes/carousel';
+import { FAVOURITES_SUMMARY_SQL } from '../src/db/favorites';
+import { albumPick, isFavoriteSql } from '../src/db/favorites';
 
 import { ON_THIS_DAY_SQL } from '../src/insights/onThisDay';
 import { PEOPLE_SQL } from '../src/insights/people';
@@ -72,6 +74,28 @@ describe('query plans (no unbounded scans on the new owner paths)', () => {
     const p = await plan(carouselSql(part, s.sql), 'a', ...key, ...s.params, 501, 500, 500, 500);
     expect(p).toMatch(/SEARCH ph USING COVERING INDEX idx_photos_album_order \(album=\?/);
     expect(p).not.toMatch(/SCAN ph\b|SCAN photos\b|TEMP B-TREE FOR ORDER BY/);
+  });
+
+  it.each([
+    { part: 0, key: ['2020', 'p1'] },
+    { part: 1, key: ['p1'] },
+    { part: 2, key: [''] },
+  ] as const)('part $part of a favourites carousel page reads the favorites of the caller and probes photos by key', async ({ part, key }) => {
+    const s = scopeFor(U, 'ph.album');
+    const p = await plan(carouselSql(part, s.sql, true), U.email, ...key, ...s.params, 501, 500, 500, 500);
+    expect(p).toMatch(/SEARCH fv USING/);
+    // Part 0 probes the primary key. Parts 1 and 2 probe the covering order index with the photo id fixed.
+    expect(p).toMatch(/SEARCH ph USING (COVERING )?INDEX \w+ \((album=\? AND date_time=\? AND )?id=\?/);
+    expect(p).not.toMatch(/SCAN fv\b|SCAN ph\b|SCAN photos\b/);
+  });
+
+  it('the Favourites summary reads the favorites of the caller and probes photos and prefs by key', async () => {
+    const s = scopeFor(U, 'ph.album');
+    const p = await plan(FAVOURITES_SUMMARY_SQL(s.sql), U.email, ...s.params);
+    expect(p).toMatch(/SEARCH fv USING (COVERING )?INDEX sqlite_autoindex_favorites_1 \(user_email=\?\)|SEARCH fv USING PRIMARY KEY \(user_email=\?\)/);
+    expect(p).toMatch(/SEARCH ph USING INDEX sqlite_autoindex_photos_1 \(id=\?\)/);
+    expect(p).toMatch(/SEARCH pr USING (INDEX \w+|PRIMARY KEY) \(user_email=\?\)/);
+    expect(p).not.toMatch(/SCAN fv\b|SCAN ph\b|SCAN pr\b|SCAN photos\b/);
   });
 
   it('shared photos walk one person index and probe the other person by photo', async () => {
@@ -323,6 +347,23 @@ describe('person label resolution', () => {
     expect(sp).toMatch(/SEARCH ph USING (COVERING )?INDEX idx_photos_album(_cover)? \(album=\?\)/);
     expect(sp).not.toMatch(/SCAN (ph|photos)\b/);
   });
+
+  it('favourites contents start from the favorites rows of the caller and probe photos and faces by key', async () => {
+    const sc = scopeFor(U, 'ph.album');
+    const pick = albumPick(U, '@favourites', 'ph.album', 'ph.id');
+    const queries: [string, string, unknown[]][] = [
+      ['people counts', PEOPLE_COUNTS_SQL(sc.sql, pick.sql), [U.email, U.email, U.email, ...pick.params, ...sc.params]],
+      ['known counts', KNOWN_COUNTS_ALBUM_SQL(sc.sql, pick.sql), [...pick.params, ...sc.params]],
+      ['people covers', PEOPLE_COVERS_SQL(sc.sql, pick.sql), [U.email, U.email, ...pick.params, ...sc.params]],
+      ['known covers', KNOWN_COVERS_SQL(sc.sql, pick.sql), [U.email, U.email, ...pick.params, ...sc.params]],
+      ['species', SPECIES_SQL(sc.sql, pick.sql), [...pick.params, ...sc.params]],
+    ];
+    for (const [label, sql, params] of queries) {
+      const p = await plan(sql, ...params);
+      expect(p, label).toMatch(/SEARCH favorites USING/);
+      expect(p, label).not.toMatch(/SCAN (ph|photos|f|faces)\b/);
+    }
+  });
 });
 
 describe('insight query plans', () => {
@@ -348,6 +389,28 @@ describe('insight query plans', () => {
 });
 
 // Keep last: it gathers table statistics.
+describe('favourites', () => {
+  it('the favourites search starts from the favorites rows of the caller, with no scan of photos', async () => {
+    const pick = albumPick(U, '@favourites', 'album', 'photos.id');
+    const scope = scopeFor(U, 'photos.album');
+    const p = await plan(
+      `SELECT photos.*, ${isFavoriteSql('photos.id')} FROM photos WHERE 1=1 AND ${pick.sql}${scope.sql}
+       ORDER BY photos.date_time DESC, last_indexed DESC LIMIT 20 OFFSET 0`,
+      U.email,
+      ...pick.params,
+      ...scope.params
+    );
+    expect(p).not.toMatch(/SCAN photos/);
+    expect(p).toMatch(/SEARCH favorites USING/);
+    expect(p).toMatch(/SEARCH photos USING/);
+  });
+
+  it('the favourite flag probes the primary key of favorites, per returned row', async () => {
+    const p = await plan(`SELECT photos.id, ${isFavoriteSql('photos.id')} FROM photos LIMIT 5`, U.email);
+    expect(p).toMatch(/SEARCH favorites USING (COVERING )?INDEX sqlite_autoindex_favorites_\d \(user_email=\? AND photo_id=\?\)|SEARCH favorites USING PRIMARY KEY \(user_email=\? AND photo_id=\?\)/);
+  });
+});
+
 describe('ignored-face indexes leave the older queries alone, with or without table statistics', () => {
   const covers = `SELECT * FROM (SELECT ROW_NUMBER() OVER (PARTITION BY f.person_id ORDER BY f.det_score DESC, f.id) AS rn, f.id
     FROM faces f JOIN photos ph ON ph.id = f.photo_id WHERE f.assign_status IN ('confirmed', 'auto') AND f.person_id IS NOT NULL) WHERE rn = 1`;

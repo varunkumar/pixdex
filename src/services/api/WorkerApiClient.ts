@@ -235,6 +235,11 @@ export class WorkerApiClient {
     await this.sendJson('PUT', '/albums/framing', { album, contentHash, ...framing });
   }
 
+  /** Adds or removes the caller's own favourite. Idempotent. A refusal rejects with the status (409 at the cap). */
+  async setFavorite(photoId: string, on: boolean): Promise<void> {
+    await this.sendJson(on ? 'PUT' : 'DELETE', `/favorites/${encodeURIComponent(photoId)}`);
+  }
+
   private async sendJson(method: string, path: string, body?: unknown): Promise<Response> {
     let response: Response;
     try {

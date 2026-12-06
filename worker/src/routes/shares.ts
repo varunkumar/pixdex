@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import * as z from 'zod/mini';
 import { albumRole, userOf } from '../access';
 import { isAdmin } from '../admin';
+import { isFavouritesAlbum } from '../db/favorites';
 import { photoAccess } from '../db/visibility';
 import type { Env } from '../types';
 
@@ -26,6 +27,8 @@ export async function putAlbumSharesRoute(c: Context<{ Bindings: Env }>) {
   if (!parsed.success) return c.json({ error: z.flattenError(parsed.error) }, 400);
   const { album } = parsed.data;
   const emails = [...new Set(parsed.data.emails)];
+  // Favourites is never shared. It has no albums row, so refuse before any D1 call (a 404 would hide the rule).
+  if (isFavouritesAlbum(album)) return c.text('Forbidden', 403);
 
   const role = await albumRole(c.env.DB, userOf(c), album);
   if (role === null) return c.text('Not Found', 404);

@@ -42,6 +42,18 @@ describe('Albums', () => {
     expect(screen.getByText('Showing 1-12 of 30')).toBeInTheDocument();
   });
 
+  it('shows the Favourites card by its label, linked by the reserved name, with no Share', async () => {
+    vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue({
+      albums: [album('@favourites', { virtual: true, photoCount: 2 }), album('Kanha 2026', { role: 'viewer' as const })],
+      total: 1,
+    });
+    renderWithProviders(<Albums />, { route: '/albums' });
+    expect(await screen.findByText('Favourites')).toBeInTheDocument();
+    expect(screen.queryByText('@favourites')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Favourites/ })).toHaveAttribute('href', '/albums/%40favourites');
+    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
+  });
+
   it('loads the first four covers at once and the rest as they come into view', async () => {
     vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue({
       albums: ['a', 'b', 'c', 'd', 'e'].map((n) => album(n)),

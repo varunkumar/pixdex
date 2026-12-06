@@ -126,6 +126,17 @@ describe('PhotoDetail', () => {
     expect(screen.queryByText('Species')).not.toBeInTheDocument();
   });
 
+  it('shows the favourite heart next to the title for a photo with the flag, and none without it', async () => {
+    vi.mocked(workerApiClient.getPhoto).mockResolvedValue({ ...tiger, favorite: false });
+    const { unmount } = renderWithRouter(routes, ['/photos/p1']);
+    expect(await screen.findByRole('button', { name: 'Add to Favourites' })).toBeInTheDocument();
+    unmount();
+    vi.mocked(workerApiClient.getPhoto).mockResolvedValue({ ...tiger, favorite: undefined });
+    renderWithRouter(routes, ['/photos/p1']);
+    await screen.findByText('File name');
+    expect(screen.queryByRole('button', { name: /Favourites/ })).toBeNull();
+  });
+
   it('shows the file name as its own field next to the short caption title', async () => {
     vi.mocked(workerApiClient.getPhoto).mockResolvedValue({ ...tiger, shortCaption: 'Tiger on a rock' });
     renderWithRouter(routes, ['/photos/p1']);
