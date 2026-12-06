@@ -84,6 +84,8 @@ no timeline, video or WebGPU. The list is [`/albums/carousel`](albums.md).
 - A finished video stays in the panel. A phone (coarse pointer) must not save it without a tap. An iPhone showed no
   save choice after the long work (cause not confirmed).
 - "Share or open in" shows only if `navigator.canShare` takes the file. `AbortError` from the sheet is not a failure.
+- In the PixdeX app (`isPixdexApp()`), the web view cancels `blob:` loads. So `useShowExport` gives no `savePicture`
+  and no `download`, and the shows hide the camera and "Download". `choice` is null unless the app can share an MP4.
 - The panel shows stage, percent, time left (after 1.5 s and 5% of the frames) and "Cancel".
 
 ### Leave warning

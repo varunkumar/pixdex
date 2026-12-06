@@ -25,19 +25,23 @@ description, tags, caption and rating, then send to the Worker.
 
 - The iPhone app ([note](iphone-app.md)) uses the same `/ingest/*` routes and payloads as the agent.
   Only `source` is new: `iphone`.
-- An `iphone` photo has no `path` and no `drive_file_id`. The Worker keeps no original, and the Mac agent cannot open
-  one, so `ingest-species` (`OPENABLE`) skips it and the UI shows no original link.
+- An `iphone` photo has a `ph://<localIdentifier>` path and no `drive_file_id`. The Worker keeps no original, and the
+  Mac agent cannot open one, so `ingest-species` (`OPENABLE`) skips it. Only the app opens its original.
 - The app sets `modelProvider` and `modelName` to the Apple model.
 - The app sends species only when its species step is on.
 - The app keeps a phone token in the iOS Keychain. It never goes to a browser.
 - The Worker secrets `INGEST_TOKEN_PHONE` and `INGEST_TOKEN_PHONE_NEXT` are phone tokens. `INGEST_TOKEN` stays for the
   agent and works on every `/ingest/*` route.
 - A phone token works only on these routes: `POST /ingest/check-hashes`, `/ingest/photo`, `/ingest/faces`,
-  `/ingest/species`, `/ingest/places`, `/ingest/rating`, and `PUT /ingest/thumbnail/:contentHash`.
-  Other routes give 401.
+  `/ingest/species`, `/ingest/places`, and `PUT /ingest/thumbnail/:contentHash`. Other routes give 401.
 - `requireIngestToken` (`worker/src/auth.ts`) compares in constant time.
-  An unset secret or an empty bearer never matches.
-- Cost: one string compare per ingest request. No query, no row read or write.
+  An unset secret or an empty bearer never matches. It marks a phone caller (`isPhoneCaller`).
+- A phone caller writes only `iphone` photos. A reason: the originals server streams the `path` of a `local` photo.
+  - `photo` needs `source: iphone`, a `ph://` path and no `driveFileId`, else 400.
+  - `photo`, `faces`, `species`, `places` and `thumbnail` give 409 for a photo of another source.
+- `check-hashes` with `facesModel` also gives `facesPending`: known `iphone` photos whose faces are not stored.
+- Cost: one string compare per ingest request. The source checks read a column of a row that the route reads already.
+  Only a phone `thumbnail` adds a read: 1 row by the `content_hash` index.
 - To rotate the phone token:
   1. Set `INGEST_TOKEN_PHONE_NEXT` to a new value.
   2. Paste the new value in the app.

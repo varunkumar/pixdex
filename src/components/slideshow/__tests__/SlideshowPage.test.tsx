@@ -215,6 +215,19 @@ describe('slideshow page', () => {
     expect(await screen.findByRole('button', { name: 'Download video' })).toBeInTheDocument();
   });
 
+  it('in the PixdeX app, hides Save picture and a video that the app cannot share', async () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone) PixdeXApp/1');
+    try {
+      await show();
+      await act(async () => {});
+      expect(button('Save picture')).toBeNull();
+      // jsdom has no navigator.canShare, as a web view that cannot share files.
+      expect(button('Download video')).toBeNull();
+    } finally {
+      agent.mockRestore();
+    }
+  });
+
   it('saves a 4K picture of the moment, with no card', async () => {
     await show();
     act(() => props().player.seek(9000, 0));

@@ -50,8 +50,8 @@ Cloudflare
 | Ask for access | `/enroll` > `POST /api/enroll` (Turnstile) > Worker > `access_requests` > admin decides |
 
 - Ingest routes need `INGEST_TOKEN`. The proxy does not forward `/ingest/*`.
-- The iPhone app is a second pusher next to the agent. It uses `INGEST_TOKEN_PHONE` on seven routes only. See
-  [iPhone app](agents/iphone-app.md).
+- The iPhone app is a second pusher next to the agent. It uses `INGEST_TOKEN_PHONE` on six routes only, for `iphone`
+  photos only. See [iPhone app](agents/iphone-app.md).
 - Read and write routes need `READ_TOKEN` and the `X-Viewer-Email` header (`worker/src/auth.ts`).
 - Thumbnails are cached as immutable, because their address is the content hash.
 
@@ -110,7 +110,7 @@ Never put the `VITE_` prefix on a server secret. [Deployment](deployment.md) tel
 | Item | Contents |
 |---|---|
 | Secrets | `READ_TOKEN`, `INGEST_TOKEN`, `ADMIN_EMAIL`, `CF_API_TOKEN`, `CF_ACCOUNT_ID`, `CF_ACCESS_GROUP_ID` |
-| `INGEST_TOKEN_PHONE`, `INGEST_TOKEN_PHONE_NEXT` | Phone tokens (the second is for rotation). Valid on 7 ingest routes only. Stored in the iOS Keychain, never in a browser |
+| `INGEST_TOKEN_PHONE`, `INGEST_TOKEN_PHONE_NEXT` | Phone tokens (the second is for rotation). Valid on 6 ingest routes, for `iphone` photos only. Stored in the iOS Keychain, never in a browser |
 | `CF_API_TOKEN` | As sensitive as the admin login |
 | `OWNER_EMAIL` | The Worker does not read it. Delete an old secret of that name |
 | `worker/wrangler.toml` | `[[ratelimits]]` bindings, for example `ENROLL_LIMITER` and `MOSAIC_LIMITER` |

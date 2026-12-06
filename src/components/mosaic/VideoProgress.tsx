@@ -34,7 +34,8 @@ export default function VideoProgress(props: {
   job: VideoJob;
   onCancel: () => void;
   onClose: () => void;
-  onDownload: () => void;
+  /** Saves the file. Absent where a save cannot work (the PixdeX app). */
+  onDownload?: () => void;
   /** Opens the share sheet of the device. Absent if it cannot share the file. */
   onShare?: () => void;
 }): ReactElement {
@@ -69,9 +70,11 @@ export default function VideoProgress(props: {
               Share or open in
             </Button>
           )}
-          <Button size="xs" variant={props.onShare ? 'default' : 'filled'} onClick={props.onDownload}>
-            Download
-          </Button>
+          {props.onDownload && (
+            <Button size="xs" variant={props.onShare ? 'default' : 'filled'} onClick={props.onDownload}>
+              Download
+            </Button>
+          )}
         </Group>
       )}
       {!saved && (
