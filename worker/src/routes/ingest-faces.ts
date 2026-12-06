@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import * as z from 'zod/mini';
 import type { Env } from '../types';
+import { isPhoneCaller } from '../auth';
 import { embeddingFromBase64, embeddingToBytes } from '../people/embedding';
 import { autoMatchFaces } from '../people/autoMatch';
 
@@ -142,10 +143,11 @@ export async function ingestFacesRoute(c: Context<{ Bindings: Env }>) {
     return c.json({ error: 'Invalid embedding' }, 400);
   }
 
-  const photo = await c.env.DB.prepare('SELECT id FROM photos WHERE content_hash = ?')
+  const photo = await c.env.DB.prepare('SELECT id, source FROM photos WHERE content_hash = ?')
     .bind(contentHash)
-    .first<{ id: string }>();
+    .first<{ id: string; source: string }>();
   if (!photo) return c.json({ error: 'Unknown content hash' }, 404);
+  if (isPhoneCaller(c) && photo.source !== 'iphone') return c.json({ error: 'photo belongs to another source' }, 409);
 
   // One set-based lookup (only when some face carries a match) drops ids that are not in known_people.
   const knownIds = new Set<string>();
