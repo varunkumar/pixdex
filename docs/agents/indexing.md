@@ -28,7 +28,20 @@ description, tags, caption and rating, then send to the Worker.
   one, so `ingest-species` (`OPENABLE`) skips it and the UI shows no original link.
 - The app sets `modelProvider` and `modelName` to the Apple model.
 - The app sends species only when its species step is on.
-- The app keeps `INGEST_TOKEN` in the iOS Keychain. It never goes to a browser.
+- The app keeps a phone token in the iOS Keychain. It never goes to a browser.
+- The Worker secrets `INGEST_TOKEN_PHONE` and `INGEST_TOKEN_PHONE_NEXT` are phone tokens. `INGEST_TOKEN` stays for the
+  agent and works on every `/ingest/*` route.
+- A phone token works only on these routes: `POST /ingest/check-hashes`, `/ingest/photo`, `/ingest/faces`,
+  `/ingest/species`, `/ingest/places`, `/ingest/rating`, and `PUT /ingest/thumbnail/:contentHash`.
+  Other routes give 401.
+- `requireIngestToken` (`worker/src/auth.ts`) compares in constant time.
+  An unset secret or an empty bearer never matches.
+- Cost: one string compare per ingest request. No query, no row read or write.
+- To rotate the phone token:
+  1. Set `INGEST_TOKEN_PHONE_NEXT` to a new value.
+  2. Paste the new value in the app.
+  3. Set `INGEST_TOKEN_PHONE` to the new value.
+  4. Delete `INGEST_TOKEN_PHONE_NEXT`.
 
 ## Rules
 

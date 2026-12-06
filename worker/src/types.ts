@@ -2,6 +2,8 @@ export interface Env {
   DB: D1Database;
   THUMBNAILS: R2Bucket;
   INGEST_TOKEN: string;
+  INGEST_TOKEN_PHONE?: string;
+  INGEST_TOKEN_PHONE_NEXT?: string;
   READ_TOKEN: string;
   ADMIN_EMAIL: string;
   CF_API_TOKEN: string;
