@@ -49,8 +49,6 @@ touches two areas, read both.
 
 ## Commands
 
-Root, `worker/`, and `agent/` are separate npm packages.
-
 - Frontend: `npm run dev` (`PIXDEX_MOCK=1 npm run dev` serves dummy data from `dev/mockApi.ts`: dev only, needs no
   `.env` or secrets, never in the build), `npm test`, `npm run lint`, `npm run build`
 - Worker: `cd worker && npm test && npm run typecheck`
