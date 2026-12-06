@@ -103,6 +103,21 @@ enum PhotoLibrary {
         }
     }
 
+    /// The picture as Photos shows it, as JPEG bytes. Used when the original file cannot be decoded.
+    static func rendered(_ asset: PHAsset, maxSide: Int) async -> Data? {
+        let options = PHImageRequestOptions()
+        options.isNetworkAccessAllowed = true
+        options.deliveryMode = .highQualityFormat
+        options.resizeMode = .exact
+        let side = CGFloat(maxSide)
+        return await withCheckedContinuation { continuation in
+            PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: side, height: side),
+                                                  contentMode: .aspectFit, options: options) { image, _ in
+                continuation.resume(returning: image?.jpegData(compressionQuality: 0.95))
+            }
+        }
+    }
+
     static func cameraModel(_ data: Data) -> String? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],

@@ -1,5 +1,6 @@
 import CoreLocation
 import CoreML
+import ImageIO
 import Photos
 import UIKit
 
@@ -12,6 +13,11 @@ struct TestReport: Codable {
         var faceSeconds = 0.0
         var faces: [Face] = []
         var type: String? // the type of the original file
+        var source: String? // "original", or "rendered" when the original could not be decoded
+        var apple: DescribeResult? // the Apple Foundation Models description
+        var appleSeconds = 0.0
+        var appleError: String?
+        var decoderType: String? // the type that Image I/O found in the bytes
         var error: String?
         var speciesFile: String? // the 1600 px sRGB copy, which the species step read
         var region: String?
@@ -26,6 +32,7 @@ struct TestReport: Codable {
     var seconds = 0.0
     var modelLoadSeconds = 0.0
     var speciesLoadSeconds = 0.0
+    var appleStatus = ""
     var peakMemoryMB = 0.0
     var batteryStart: Float = -1
     var batteryEnd: Float = -1
@@ -83,6 +90,7 @@ enum TestRun {
         let loadedRegions = ["IN": try SpeciesRegion(folder: regions, name: "IN"),
                              "IN-KA": try SpeciesRegion(folder: regions, name: "IN-KA")]
         report.speciesLoadSeconds = Date().timeIntervalSince(speciesStart)
+        report.appleStatus = AppleDescribe.status
         for folder in [copies, speciesCopies] {
             try? FileManager.default.removeItem(at: folder)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -93,9 +101,18 @@ enum TestRun {
         for (index, asset) in chosen.enumerated() {
             var photo = TestReport.Photo(id: asset.localIdentifier, takenAt: asset.creationDate)
             let readStart = Date()
-            let (data, type, reason) = await PhotoLibrary.original(asset)
+            var (data, type, reason) = await PhotoLibrary.original(asset)
             photo.type = type
             photo.readSeconds = Date().timeIntervalSince(readStart)
+            photo.source = "original"
+            if let bytes = data, Raster.upright(bytes, maxSide: 1280) == nil {
+                // Some originals (for example very large RAW files) do not decode. Use the picture Photos shows.
+                photo.decoderType = CGImageSourceCreateWithData(bytes as CFData, nil).flatMap { CGImageSourceGetType($0) as String? }
+                if let shown = await PhotoLibrary.rendered(asset, maxSide: 1600) {
+                    data = shown
+                    photo.source = "rendered"
+                }
+            }
             autoreleasepool {
                 do {
                     guard let data else {
@@ -146,6 +163,17 @@ enum TestRun {
                 } catch {
                     photo.speciesError = error.localizedDescription
                 }
+            }
+            if AppleDescribe.isAvailable, photo.speciesFile != nil,
+               let bytes = try? Data(contentsOf: speciesCopies.appendingPathComponent(photo.speciesFile!)),
+               let image = Raster.upright(bytes, maxSide: 1536) {
+                let began = Date()
+                do {
+                    photo.apple = try await AppleDescribe.describe(image)
+                } catch {
+                    photo.appleError = "\(error)"
+                }
+                photo.appleSeconds = Date().timeIntervalSince(began)
             }
             faceCount += photo.faces.count
             report.photos.append(photo)
