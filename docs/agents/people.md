@@ -47,7 +47,7 @@ Read this note before you change people, faces, names, ignore or covers. For mat
 ### Face crops
 
 - `POST /ingest/faces` returns `faceIds`. A kept confirmed face keeps its id. At most 10 faces for each request.
-- The agent keeps the 10 largest faces.
+- The agent keeps the 10 largest faces. The iPhone app sends its own crops from the original.
 - Then it sends each crop (192 px square JPEG) to `PUT /ingest/faces/:faceId/crop`, one request for each face.
 - One request for each face, because base64 decode in ingest passed the CPU limit (HTTP 503).
 - The crop is in R2 at `faces/<faceId>.jpg`. `GET /faces/:id/crop` serves it. The proxy caches it for 1 day.
