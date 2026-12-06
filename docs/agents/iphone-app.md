@@ -32,3 +32,35 @@ Code: `ios/PixdeX/`. Build and test: [development guide](../development.md#iphon
 - Fixtures: `ios/PixdeX/Tests/Fixtures/*.json`. The Swift tests encode the payloads and compare them with the files.
   `worker/test/ios-fixtures.test.ts` parses the same files with the Worker schemas. Change both sides together.
 - Cost: about 5 requests for each new photo. The client adds no Worker CPU or D1 use beyond these routes.
+
+## Photo pipeline
+
+`PhotoPipeline.process` (`ios/PixdeX/Sources/Pipeline/`) handles one asset and sends the result itself.
+
+Order:
+
+1. Write the original to a temporary file with `isNetworkAccessAllowed = false`. An iCloud-only asset gives
+   `skippedCloudOnly` and starts no download.
+2. Hash the file (SHA-256, 1 MB chunks, same as `agent/src/hashing.ts`). Call `check-hashes`. A known hash gives
+   `skippedKnown` and runs no decode and no model.
+3. Decode. If Image I/O fails (large TIFF), use the `rendered` picture from Photos (1600 px JPEG). The hash stays
+   the hash of the original.
+4. Make the thumbnail (400 px, JPEG q80, upright, same as `agent/src/thumbnail.ts`). Run faces, then species (only
+   when `Settings.speciesOn`), then the Apple description and rating.
+5. Send: thumbnail, photo, faces, rating. Species go inside the photo request. The thumbnail goes first so that a
+   photo row never exists without a thumbnail.
+
+Rules:
+
+- Faces, species and description are optional. A failure is logged and the photo goes on. Missing models are such a
+  failure (`ModelError.missing`).
+- A failed read, hash, decode, thumbnail or photo send gives `failed`. A 401 gives `unauthorized`, at any step.
+- The photo id is a UUID from SHA-256 of `ph://<localIdentifier>` (version 5 bits), so it is the same on each run.
+  The agent uses a random UUID.
+- Without a description, the species guard uses no subjects: a whole-frame answer needs a score of 0.9 or more.
+- The album is "iPhone YYYY-MM" from the local photo date (`albumName(for:)`). This is provisional.
+- `place` stays empty: the phone has no gazetteer.
+- Models: put these files in `ios/PixdeX/models/` (git ignored, about 1.4 GB): the four `.mlpackage`
+  files and `species/IN.json`, `IN.bin`, `IN-KA.json`, `IN-KA.bin`. The build copies the folder into the app when
+  it exists. Without it the app builds and each model step fails.
+- Cost: about 5 requests for each new photo, 1 for a known photo. Spike: 6.1 s per photo with species off, 12.8 s on.
