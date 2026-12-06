@@ -4,29 +4,43 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPlayer } from '../../../mosaic/player';
 import SlideshowStage, { type SlideshowStageHandle } from '../SlideshowStage';
 
-const view = () => ({ photos: new Set<number>(), setPhoto: vi.fn(), has: vi.fn(), draw: vi.fn() });
+const view = () => ({ photos: new Set<number>(), sharp: new Set<number>(), setPhoto: vi.fn(), has: vi.fn(), draw: vi.fn() });
 const gpu = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock('../../../slideshow/renderer', () => ({ createSlideshowRenderer: gpu.create }));
-const pictures = vi.hoisted(() => ({ failed: false }));
+const pictures = vi.hoisted(() => ({ failed: false, original: (): Promise<boolean> => Promise.resolve(false) }));
 vi.mock('../../../slideshow/pictures', () => ({
-  createPhotoStore: () => ({
-    load: async () => {},
-    bitmap: async () => ({ close() {} }),
-    aspect: () => 1.5,
-    failed: () => pictures.failed,
-    destroy() {},
-  }),
+  createPhotoStore: () => {
+    const sharp = new Set<number>();
+    return {
+      load: async () => {},
+      sharpen: async (i: number) => {
+        const got = await pictures.original();
+        if (got) sharp.add(i);
+        return got;
+      },
+      sharp: (i: number) => sharp.has(i),
+      sharpFailed: () => false,
+      bitmap: async () => ({ close() {} }),
+      aspect: () => 1.5,
+      failed: () => pictures.failed,
+      destroy() {},
+    };
+  },
 }));
 
 let screenView: ReturnType<typeof view>;
 let still: ReturnType<typeof view>;
 const holding = (v: ReturnType<typeof view>) => {
-  v.setPhoto.mockImplementation((i: number) => void v.photos.add(i));
-  v.has.mockImplementation((i: number) => v.photos.has(i));
+  v.setPhoto.mockImplementation((i: number, _bitmap: unknown, _aspect: number, sharp: boolean) => {
+    v.photos.add(i);
+    if (sharp) v.sharp.add(i);
+  });
+  v.has.mockImplementation((i: number, sharp?: boolean) => (sharp ? v.sharp : v.photos).has(i));
   return v;
 };
 beforeEach(() => {
   pictures.failed = false;
+  pictures.original = () => Promise.resolve(false);
   screenView = holding(view());
   still = holding(view());
   gpu.create.mockReset().mockResolvedValue({
@@ -49,6 +63,7 @@ function show(o: { quiet?: boolean; still?: number | null } = {}) {
     <SlideshowStage
       ref={ref}
       thumbnails={Array.from({ length: 20 }, (_, i) => `/thumbnails/${i}`)}
+      ids={Array.from({ length: 20 }, (_, i) => `${i}`)}
       look="table" seed={1} scenes={5} player={player} still={o.still === undefined ? 9000 : o.still}
       locked={false} full={false} quiet={o.quiet} label="Slideshow of Trip" {...calls}
     />
@@ -68,6 +83,27 @@ describe('SlideshowStage', () => {
     expect(screenView.photos.size).toBe(8);
     await waitFor(() => expect(screenView.draw).toHaveBeenCalled());
     expect(player.get().started).toBe(true);
+  });
+
+  it('starts on thumbnails, and shows each original when it arrives', async () => {
+    let arrive!: (got: boolean) => void;
+    const original = new Promise<boolean>((done) => (arrive = done));
+    pictures.original = () => original;
+    const { onReady } = show();
+    await waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true));
+    expect(screenView.photos.size).toBe(8);
+    expect(screenView.sharp.size).toBe(0);
+    await act(async () => arrive(true));
+    await waitFor(() => expect(screenView.sharp.size).toBe(8));
+  });
+
+  it('puts the originals into a video before it draws', async () => {
+    pictures.original = () => Promise.resolve(true);
+    const { ref, onReady } = show();
+    await waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true));
+    const source = ref.current!.frames(3840, 2160, true)!;
+    await act(() => source.prepare!(0));
+    expect(still.sharp.size).toBe(8);
   });
 
   it('tells when no picture of the first scenes loads', async () => {

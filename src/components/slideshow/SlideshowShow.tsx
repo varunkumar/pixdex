@@ -50,6 +50,7 @@ export default function SlideshowShow(props: {
   const [seed] = useHistoryState('slideshow:seed', firstSeed);
   const scenes = scenesFor(photos.length);
   const thumbnails = useMemo(() => photos.map((p) => `/thumbnails/${p.hash}`), [photos]);
+  const ids = useMemo(() => photos.map((p) => p.id), [photos]);
 
   const [timeBefore, setTime] = useHistoryState<number | null>('slideshow:time', null);
   const [pausedBefore, setPaused] = useHistoryState('slideshow:paused', false);
@@ -168,6 +169,7 @@ export default function SlideshowShow(props: {
       <SlideshowStage
         ref={stage}
         thumbnails={thumbnails}
+        ids={ids}
         look={look}
         seed={seed}
         scenes={scenes}
@@ -241,7 +243,7 @@ export default function SlideshowShow(props: {
           </Text>
         </Group>
       )}
-      <TileCard picked={picked} original={false} onClose={() => setPicked(null)} onOpen={(id) => void open(id)} />
+      <TileCard picked={picked} onClose={() => setPicked(null)} onOpen={(id) => void open(id)} />
       <LeaveDialog guard={exports.guard} />
     </div>
   );
