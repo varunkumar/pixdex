@@ -54,6 +54,8 @@ Rules:
 
 - Faces, species (when on) and description must be available. `PhotoPipeline.availability()` lists the problems
   (empty when ready). The sync engine checks it once at the start and shows the reasons.
+- The first call loads the models (species only when on) and caches the answer in `LoadGate` (an actor). A load
+  error gives a reason such as "faces model failed to load: ...". Each photo uses the same loaded models.
 - `process` checks it first. A missing model or an unavailable description gives `failed` before any send. The photo
   is not stored, so a later sync tries it again. No phone backfill exists, so a stored photo is never fixed.
 - A call that throws on one photo (faces, species, description) is logged and the photo is sent without that step.

@@ -53,6 +53,23 @@ private final class FakeModels: PhotoModels, @unchecked Sendable {
     }
 }
 
+/// Models whose availability is a counted load behind a `LoadGate`, like `CoreMLModels`.
+private final class GatedModels: PhotoModels, @unchecked Sendable {
+    let gate = LoadGate()
+    var loadError: Error?
+    private(set) var loads = 0
+    func availability(species: Bool) async -> [String] {
+        let fail = loadError
+        let answer = await gate.problem("faces") { [self] in
+            loads += 1
+            if let fail { throw fail }
+        }
+        return answer.map { [$0] } ?? []
+    }
+    func faces(in image: CGImage) async throws -> [Face] { [] }
+    func species(in image: CGImage, region: String) async throws -> SpeciesDetection { SpeciesDetection(whole: [], boxes: []) }
+}
+
 private struct Boom: Error, LocalizedError { var errorDescription: String? { "boom" } }
 
 private final class FakeDescriber: PhotoDescriber, @unchecked Sendable {
@@ -221,6 +238,28 @@ final class PhotoPipelineTests: XCTestCase {
         describer.unavailable = nil
         let none = await pipeline(species: true).availability()
         XCTAssertEqual(none, [])
+    }
+
+    func testALoadErrorFailsThePhotoWithNoIngestCall() async {
+        let gated = GatedModels()
+        gated.loadError = Boom()
+        let p = PhotoPipeline(source: source, models: gated, describer: describer, ingest: ingest,
+                              ownerEmail: "o@example.com", speciesOn: false, log: { _ in })
+        for _ in 0..<2 {
+            let outcome = await p.process(asset)
+            XCTAssertEqual(outcome, .failed("faces model failed to load: boom"))
+        }
+        XCTAssertEqual(ingest.calls, [])
+        XCTAssertEqual(gated.loads, 1)
+    }
+
+    func testAGoodLoadHappensOnceAcrossManyPhotos() async {
+        let gated = GatedModels()
+        let p = PhotoPipeline(source: source, models: gated, describer: describer, ingest: ingest,
+                              ownerEmail: "o@example.com", speciesOn: false, log: { _ in })
+        for _ in 0..<3 { _ = await p.process(asset) }
+        XCTAssertEqual(gated.loads, 1)
+        XCTAssertEqual(ingest.photos.count, 3)
     }
 
     func testAPerPhotoFacesThrowStillSendsThePhoto() async {
