@@ -26,8 +26,8 @@ The Galaxy and the slideshow use the player, `music/` (`Span`, `renderSpans`, th
 ## Album carousel
 
 `src/components/carousel/` shows all photos of an album at `/albums/:name/carousel`. It uses `useFullView`,
-`Control`, `keepAwake`, `ShowDialog.tsx` (with the slideshow) and the `.pdx-mosaic*` classes. It has no player,
-music, video or WebGPU. The list is [`/albums/carousel`](albums.md).
+`Control`, `MusicPanel`, `keepAwake`, `ShowDialog.tsx` (with the slideshow) and the `.pdx-mosaic*` classes. It has
+no timeline, video or WebGPU. The list is [`/albums/carousel`](albums.md).
 
 - `useOriginals` loads the originals of the current and next photo only, after the photo stays 250 ms. It cancels the
   others. Do not preload more: each one is a request through the originals server.
@@ -35,6 +35,9 @@ music, video or WebGPU. The list is [`/albums/carousel`](albums.md).
 - The thumbnail is always below the original, so a photo is never blank.
 - The page asks for the next page of the list 20 photos before the end. Back state is `carousel:index` and
   `carousel:paused`.
+- `useCarouselMusic` gives the soundtrack its own clock: a player with 4 parts of 8 s that goes round. It moves only
+  while the carousel plays, so a step or a slow original does not change the music. The saved track of each viewer is
+  in localStorage `pixdex.carousel.show`.
 - Cost: one original for each photo seen (a browser cache of 1 hour applies). No list request for each photo.
 
 ## Rules

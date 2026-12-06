@@ -102,6 +102,8 @@ All photos of one album, one after another, in date order. It works in every bro
 - Space plays or pauses. Escape leaves full screen, then closes the carousel.
 - The carousel stops at the last photo. Select play to start again.
 - If an original does not load (for example the originals computer is off), the preview picture stays.
+- Select the music icon for a track: Sunshine, Forever, Celebration, Serenity or Festival. "Off" is the first
+  choice. The music stops when the carousel is paused. PixdeX remembers your choice in this browser.
 - Select the full screen icon for a larger photo. Move or tap to show the controls.
 - "Back" returns to the same photo. The screen stays awake while the carousel plays.
 - With reduced motion, the carousel starts paused and has no cross-fade.

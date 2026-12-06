@@ -1,11 +1,27 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { workerApiClient } from '../../../services/api/WorkerApiClient';
+import type { Player } from '../../../mosaic/player';
 import { leaveAndGoBack, renderWithRouter } from '../../../test/renderWithProviders';
 import CarouselPage from '../CarouselPage';
 
 const wake = vi.hoisted(() => ({ release: vi.fn(), keepAwake: vi.fn() }));
 vi.mock('../../../mosaic/wakeLock', () => ({ keepAwake: wake.keepAwake }));
+
+const music = vi.hoisted(() => ({ setTrack: vi.fn(), destroy: vi.fn(), players: [] as Player[] }));
+vi.mock('../../../mosaic/music/soundtrack', () => ({
+  createSoundtrack: (player: Player) => {
+    music.players.push(player);
+    return { setTrack: music.setTrack, destroy: music.destroy };
+  },
+}));
+const heard = () => music.players[music.players.length - 1];
+const sounds = () => heard().playing(Date.now());
+const pick = async (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name: /^Music/ }));
+  fireEvent.click(await screen.findByRole('button', { name }));
+};
+const saved = () => JSON.parse(window.localStorage.getItem('pixdex.carousel.show') ?? '{}');
 
 /** Stands for the loader of an original: the test says when and how it ends. */
 class FakeImage {
@@ -75,6 +91,10 @@ const hide = (hidden: boolean) => {
 };
 
 beforeEach(() => {
+  window.localStorage.clear();
+  music.setTrack.mockReset();
+  music.destroy.mockReset();
+  music.players = [];
   vi.useFakeTimers({ shouldAdvanceTime: true });
   FakeImage.all = [];
   vi.stubGlobal('Image', FakeImage);
@@ -228,6 +248,69 @@ describe('carousel page', () => {
     await arrive('p0');
     await pass(10_000);
     on(1);
+  });
+
+  it('has no music until the viewer picks a track, and saves the pick for the viewer', async () => {
+    const { router } = await show();
+    expect(button('Music: Off')).not.toBeNull();
+    expect(music.setTrack).toHaveBeenLastCalledWith(null);
+    await pick('Forever');
+    expect(music.setTrack).toHaveBeenLastCalledWith('forever');
+    expect(button('Music: Forever')).not.toBeNull();
+    expect(saved()).toEqual({ 'v@x': 'forever' });
+    await act(() => router.navigate('/elsewhere'));
+    expect(music.destroy).toHaveBeenCalled();
+    await act(() => router.navigate('/albums/Trip/carousel'));
+    await screen.findByRole('button', { name: 'Music: Forever' });
+    expect(music.setTrack).toHaveBeenLastCalledWith('forever');
+  });
+
+  it('moves the music time only while the carousel plays', async () => {
+    await show();
+    await pick('Sunshine');
+    await pass(1000);
+    expect(sounds()).toBe(true);
+    const t = heard().get().t;
+    expect(t).toBeGreaterThan(500);
+    click('Pause');
+    expect(sounds()).toBe(false);
+    await pass(1000);
+    expect(heard().get().t - t).toBeLessThan(100);
+    click('Play');
+    expect(sounds()).toBe(true);
+    hide(true);
+    expect(sounds()).toBe(false);
+  });
+
+  it('goes round the parts of the music, so a long album does not end in silence', async () => {
+    await show();
+    await pick('Sunshine');
+    await pass(60_000);
+    expect(heard().get().faces).toBeGreaterThan(1);
+    expect(sounds()).toBe(true);
+  });
+
+  it('stops the music at the last photo', async () => {
+    await show(2);
+    await pick('Sunshine');
+    await arrive('p0');
+    await pass(5100);
+    await arrive('p1');
+    await pass(5100);
+    expect(sounds()).toBe(false);
+  });
+
+  it('keeps the page open when Escape closes the music list', async () => {
+    const { router } = await show();
+    fireEvent.click(screen.getByRole('button', { name: 'Music: Off' }));
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'Forever' }), { key: 'Escape' });
+    await pass(100);
+    expect(router.state.location.pathname).toBe('/albums/Trip/carousel');
+  });
+
+  it('has no music control for an album with one photo', async () => {
+    await show(1);
+    expect(button('Music: Off')).toBeNull();
   });
 
   it('asks for the next page near the end of the one it has', async () => {
