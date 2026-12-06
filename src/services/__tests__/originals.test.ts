@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { getDriveUrl, getOriginalImageUrl, getOriginalUrl } from '../originals';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getDriveUrl, getOriginalImageUrl, getOriginalUrl, isPixdexApp } from '../originals';
 import type { SerializedPhoto } from '../../types/api';
 
 const basePhoto: SerializedPhoto = {
@@ -23,7 +23,50 @@ const basePhoto: SerializedPhoto = {
   instagramSuggested: null,
 };
 
+const CHROME_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 Chrome/130.0 Safari/605.1.15';
+const APP_UA = `${CHROME_UA} PixdeXApp/1`;
+
+function setUserAgent(userAgent: string) {
+  vi.stubGlobal('navigator', { userAgent });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('isPixdexApp', () => {
+  it('is true for the PixdeXApp user agent suffix', () => {
+    expect(isPixdexApp(APP_UA)).toBe(true);
+  });
+
+  it('is false for a normal browser user agent', () => {
+    expect(isPixdexApp(CHROME_UA)).toBe(false);
+  });
+
+  it('is false for an empty user agent', () => {
+    expect(isPixdexApp('')).toBe(false);
+  });
+});
+
 describe('getOriginalUrl', () => {
+  it('iphone photo has no original in Chrome', () => {
+    setUserAgent(CHROME_UA);
+    const photo: SerializedPhoto = { ...basePhoto, source: 'iphone' };
+    expect(getOriginalUrl(photo)).toBeNull();
+  });
+
+  it('iphone photo gives pixdex-original://<id> in the app', () => {
+    setUserAgent(APP_UA);
+    const photo: SerializedPhoto = { ...basePhoto, id: 'ph42', source: 'iphone' };
+    expect(getOriginalUrl(photo)).toBe('pixdex-original://ph42');
+  });
+
+  it('local and google_drive photos are unchanged in the app', () => {
+    setUserAgent(APP_UA);
+    expect(getOriginalUrl({ ...basePhoto, source: 'local' })).toBe('/api/originals/p1');
+    expect(getOriginalUrl({ ...basePhoto, source: 'google_drive', driveFileId: 'abc' })).toBe('/api/originals/p1');
+  });
+
   it('returns the proxy URL for google_drive photos too', () => {
     const photo: SerializedPhoto = { ...basePhoto, source: 'google_drive', driveFileId: 'abc123' };
     expect(getOriginalUrl(photo)).toBe('/api/originals/p1');
