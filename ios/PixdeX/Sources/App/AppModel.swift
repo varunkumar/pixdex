@@ -33,7 +33,8 @@ final class AppModel: ObservableObject {
         let pipeline = PhotoPipeline(source: PhotoKitSource(), models: CoreMLModels(), describer: AppleDescriber(),
                                      ingest: ingest, ownerEmail: settings.ownerEmail, speciesOn: settings.speciesOn)
         return SyncEngine(listing: PhotoKitListing(filter: settings.filter), processor: PipelineProcessor(pipeline: pipeline),
-                          state: state, chargingOnly: { settings.chargingOnly }, environment: .live)
+                          state: state, chargingOnly: { settings.chargingOnly },
+                          onlyChanged: { settings.onlyChanged }, environment: .live)
     }
 
     /// New settings reach the engine only when it is idle: a running sync keeps the settings it started with.

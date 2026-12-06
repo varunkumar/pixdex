@@ -15,6 +15,8 @@ struct SettingsView: View {
     @State private var albums: [(id: String, title: String)] = []
     @State private var speciesOn = false
     @State private var chargingOnly = true
+    @State private var onlyChanged = false
+    @State private var confirmForget = false
     @State private var token = ""
     @State private var hasToken = Keychain.token() != nil
     @State private var tokenError = false
@@ -49,6 +51,13 @@ struct SettingsView: View {
                 }
                 Toggle("Find species", isOn: $speciesOn)
                 Toggle("Only while charging", isOn: $chargingOnly)
+                Toggle("Only new and changed photos", isOn: $onlyChanged)
+                if let date = model.state.lastSyncDate {
+                    Text("Last complete sync: \(date.formatted(date: .abbreviated, time: .shortened))").font(.footnote)
+                }
+                if !model.engine.isActive {
+                    Button("Forget sync progress", role: .destructive) { confirmForget = true }
+                }
             }
             if model.signedIn {
                 Section("Site") { Button("Sign out", role: .destructive) { Task { await model.signOut() } } }
@@ -57,6 +66,10 @@ struct SettingsView: View {
         .navigationTitle("Settings")
         .toolbar { Button("Done") { commit(); dismiss() } }
         .onAppear(perform: load)
+        .confirmationDialog("Forget which photos are done? The next sync checks every photo again. Photos on the server stay.",
+                            isPresented: $confirmForget, titleVisibility: .visible) {
+            Button("Forget sync progress", role: .destructive) { model.state.forgetProgress(); model.state.saveInBackground() }
+        }
     }
 
     private func load() {
@@ -66,6 +79,7 @@ struct SettingsView: View {
         ownerEmail = s.ownerEmail
         speciesOn = s.speciesOn
         chargingOnly = s.chargingOnly
+        onlyChanged = s.onlyChanged
         albums = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil)
             .objects(at: IndexSet(0..<PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil).count))
             .map { ($0.localIdentifier, $0.localizedTitle ?? "Untitled") }
@@ -84,6 +98,7 @@ struct SettingsView: View {
         s.ownerEmail = ownerEmail.trimmingCharacters(in: .whitespaces).lowercased()
         s.speciesOn = speciesOn
         s.chargingOnly = chargingOnly
+        s.onlyChanged = onlyChanged
         switch filterKind {
         case .favourites: s.filter = .favourites
         case .all: s.filter = .all
