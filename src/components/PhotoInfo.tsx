@@ -6,7 +6,9 @@ import {
   TbChevronRight,
   TbCircleDot,
   TbFile,
+  TbLayoutGrid,
   TbRuler2,
+  TbTrees,
   TbSparkles,
   TbLicense,
 } from 'react-icons/tb';
@@ -45,20 +47,26 @@ const PhotoInfo = ({ photo }: { photo: SerializedPhoto }) => {
   const size = formatBytes(photo.fileSize);
   const fileLine = [photo.format?.toUpperCase(), size].filter(Boolean).join(' · ');
   const candidates: (InfoRow | false | null | undefined | '')[] = [
-    photo.cameraModel && { key: 'Camera', icon: <TbCamera aria-hidden />, value: photo.cameraModel },
-    photo.lensModel && { key: 'Lens', icon: <TbCircleDot aria-hidden />, value: photo.lensModel },
-    exposure.length > 0 && { key: 'Exposure', icon: <TbAperture aria-hidden />, value: exposure.join(' · ') },
-    dimensions && { key: 'Dimensions', icon: <TbRuler2 aria-hidden />, value: dimensions },
-    fileLine && { key: 'Format and size', icon: <TbFile aria-hidden />, value: fileLine },
+    photo.cameraModel && { key: 'Camera', icon: <TbCamera size={20} aria-hidden />, value: photo.cameraModel },
+    photo.lensModel && { key: 'Lens', icon: <TbCircleDot size={20} aria-hidden />, value: photo.lensModel },
+    photo.environment && { key: 'Scene', icon: <TbTrees size={20} aria-hidden />, value: photo.environment },
+    photo.patterns.length > 0 && {
+      key: 'Patterns',
+      icon: <TbLayoutGrid size={20} aria-hidden />,
+      value: photo.patterns.map(String).join(', '),
+    },
+    exposure.length > 0 && { key: 'Exposure', icon: <TbAperture size={20} aria-hidden />, value: exposure.join(' · ') },
+    dimensions && { key: 'Dimensions', icon: <TbRuler2 size={20} aria-hidden />, value: dimensions },
+    fileLine && { key: 'Format and size', icon: <TbFile size={20} aria-hidden />, value: fileLine },
     photo.aestheticScore != null && {
       key: 'AI aesthetics',
-      icon: <TbSparkles aria-hidden />,
+      icon: <TbSparkles size={20} aria-hidden />,
       value: `${photo.aestheticScore.toFixed(1)} / 10`,
     },
     // Unknown (null) is left out entirely rather than shown as "Unknown".
     photo.hasWatermark != null && {
       key: 'Watermark',
-      icon: <TbLicense aria-hidden />,
+      icon: <TbLicense size={20} aria-hidden />,
       value: photo.hasWatermark ? 'Yes' : 'No',
     },
   ];
