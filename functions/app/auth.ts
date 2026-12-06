@@ -20,13 +20,21 @@ function cookieValue(header: string | null, name: string): string | null {
 const deny = (): Response =>
   new Response('Unauthorized', { status: 401, headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
 
+// The app makes a random state, sends it, and compares the echo. A page that sends the user here cannot give the
+// token to another app without a state that the app made.
+const STATE_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
+
 export const onRequestGet = async ({ request, env }: { request: Request; env: Env }): Promise<Response> => {
+  const state = new URL(request.url).searchParams.get('state') ?? '';
+  if (!STATE_PATTERN.test(state)) {
+    return new Response('Bad request', { status: 400, headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
+  }
   if (!env.ACCESS_TEAM_DOMAIN?.trim() || !env.ACCESS_AUD?.trim()) return deny();
   const token = request.headers.get('Cf-Access-Jwt-Assertion') ?? cookieValue(request.headers.get('Cookie'), 'CF_Authorization');
   if (!token || !(await verifyAccessJwt(token, env))) return deny();
   // The token is never logged and never in the body.
   return new Response(null, {
     status: 302,
-    headers: { Location: `pixdex://auth?token=${encodeURIComponent(token)}`, 'Cache-Control': 'no-store' },
+    headers: { Location: `pixdex://auth?token=${encodeURIComponent(token)}&state=${state}`, 'Cache-Control': 'no-store' },
   });
 };

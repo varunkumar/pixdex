@@ -58,6 +58,14 @@ final class AppModel: ObservableObject {
         await refreshSession()
     }
 
+    /// The web view went to the Access login page with no tap: the token ended. Remove the session, show Sign in.
+    func sessionEnded() async {
+        await auth.signOut()
+        await refreshSession()
+    }
+
+    var siteConfigured: Bool { settings.siteURL != Settings.placeholderURL }
+
     func show(_ url: URL) {
         tab = .site
         pageURL = url
@@ -69,17 +77,8 @@ final class AppModel: ObservableObject {
         switch DeepLink.parse(url) {
         case .photo(let id)?:
             show(SiteRoutes.photoURL(id: id, siteURL: settings.siteURL))
-        case .auth(let token)?:
-            Task {
-                do {
-                    try await auth.complete(token: token)
-                    show(settings.siteURL)
-                } catch {
-                    message = "Sign-in failed."
-                }
-                await refreshSession()
-            }
-        case nil:
+        case .auth?, nil:
+            // A token never comes from a link: any app or web page can open one. The sign-in sheet gets the token.
             break
         }
     }

@@ -18,6 +18,8 @@ enum OriginalError: Error {
     /// No asset for the identifier (removed, or no access).
     case notFound
     case failed
+    /// The read did not end in time.
+    case timeout
 }
 
 protocol OriginalProviding: Sendable {
@@ -122,13 +124,15 @@ final class OriginalSchemeHandler: NSObject, WKURLSchemeHandler {
 
     private let lookup: LocalIdentifierLookup
     private let provider: OriginalProviding
+    private let timeout: TimeInterval
     private let lock = NSLock()
     private var jobs: [ObjectIdentifier: Job] = [:]
     private var tail: Task<Void, Never>?
 
-    init(lookup: LocalIdentifierLookup, provider: OriginalProviding = PhotoLibraryOriginals()) {
+    init(lookup: LocalIdentifierLookup, provider: OriginalProviding = PhotoLibraryOriginals(), timeout: TimeInterval = 60) {
         self.lookup = lookup
         self.provider = provider
+        self.timeout = timeout
     }
 
     /// The photo id of `pixdex-original://<id>`, or nil if the URL is not valid.
@@ -146,18 +150,33 @@ final class OriginalSchemeHandler: NSObject, WKURLSchemeHandler {
         let key = ObjectIdentifier(urlSchemeTask)
         lock.lock()
         let previous = tail
-        let provider = provider
+        let provider = provider, timeout = timeout
         let work = Task { [weak self] in
             await previous?.value // one at a time
             if Task.isCancelled { return }
             let result: Result<(Data, String), Error>
-            do { result = .success(try await provider.data(forLocalIdentifier: localIdentifier)) }
+            do { result = .success(try await Self.read(localIdentifier, provider: provider, timeout: timeout)) }
             catch { result = .failure(error) }
             await self?.finish(key, result)
         }
         tail = work
         jobs[key] = Job(task: urlSchemeTask, work: work)
         lock.unlock()
+    }
+
+    /// The read, with a time limit. At the limit the PhotoKit request is cancelled and the queue moves on.
+    private static func read(_ id: String, provider: OriginalProviding, timeout: TimeInterval) async throws -> (Data, String) {
+        try await withThrowingTaskGroup(of: (Data, String)?.self) { group in
+            group.addTask { try await provider.data(forLocalIdentifier: id) }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                return nil
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { throw OriginalError.failed }
+            guard let value = first else { throw OriginalError.timeout }
+            return value
+        }
     }
 
     func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {
@@ -184,7 +203,13 @@ final class OriginalSchemeHandler: NSObject, WKURLSchemeHandler {
             task.didReceive(data) // once: one copy in memory, no chunks
             task.didFinish()
         case .failure(let error):
-            respond(task, status: (error as? OriginalError) == .notFound ? 404 : 500)
+            let status: Int
+            switch error as? OriginalError {
+            case .notFound?: status = 404
+            case .timeout?: status = 504
+            default: status = 500
+            }
+            respond(task, status: status)
         }
     }
 

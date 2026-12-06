@@ -15,16 +15,27 @@ final class SiteViewTests: XCTestCase {
 
     func testNavigationPolicy() {
         let site = URL(string: "https://photos.example.test")!
-        func decide(_ text: String, main: Bool = true) -> NavigationDecision {
-            NavigationPolicy.decide(url: URL(string: text)!, siteURL: site, isMainFrame: main)
+        func decide(_ text: String, main: Bool = true, tap: Bool = false, session: Bool = true) -> NavigationDecision {
+            NavigationPolicy.decide(url: URL(string: text)!, siteURL: site, isMainFrame: main, userInitiated: tap, hasSession: session)
         }
         XCTAssertEqual(decide("https://photos.example.test/albums"), .allow)
         XCTAssertEqual(decide("pixdex-original://abc"), .allow)
-        XCTAssertEqual(decide("https://other.example/x"), .external)
-        XCTAssertEqual(decide("https://other.example/x", main: false), .allow)
-        XCTAssertEqual(decide("http://photos.example.test.evil.test/"), .external)
-        XCTAssertEqual(decide("javascript:alert(1)"), .cancel)
-        XCTAssertEqual(decide("file:///etc/passwd"), .cancel)
+        XCTAssertEqual(decide("http://photos.example.test/albums"), .cancel)
+        // A tap on another host opens the system browser.
+        XCTAssertEqual(decide("https://other.example/x", tap: true), .external)
+        XCTAssertEqual(decide("http://photos.example.test.evil.test/", tap: true), .external)
+        // No tap, other host, with a session: the Access login page. The session ended.
+        XCTAssertEqual(decide("https://team.cloudflareaccess.com/login"), .sessionEnded)
+        XCTAssertEqual(decide("https://team.cloudflareaccess.com/login", session: false), .cancel)
+        // Subframes only to the site host.
+        XCTAssertEqual(decide("https://photos.example.test/x", main: false), .allow)
+        XCTAssertEqual(decide("https://other.example/x", main: false), .cancel)
+        XCTAssertEqual(decide("about:blank", main: false), .allow)
+        for text in ["about:blank", "about:srcdoc", "data:text/html,hi", "blob:https://photos.example.test/1",
+                     "file:///etc/passwd", "javascript:alert(1)"] {
+            XCTAssertEqual(decide(text), .cancel, text)
+        }
+        XCTAssertEqual(decide("data:text/html,hi", main: false), .cancel)
     }
 
     func testPhotoLinkUsesSitePhotoRoute() {

@@ -11,12 +11,12 @@ Code: `ios/PixdeX/`. Build and test: [development guide](../development.md#iphon
 `GET /app/auth` (`functions/app/auth.ts`) signs in the iPhone app (`ASWebAuthenticationSession`).
 
 - The route is behind Access. The token comes from `Cf-Access-Jwt-Assertion` or the `CF_Authorization` cookie.
-- No verified email gives 401 `text/plain`. Else `302` to `pixdex://auth?token=<jwt>`, `no-store`. The token is
-  never in the body or a log.
+- The query must have `state` (`^[A-Za-z0-9_-]{16,64}$`). Without it the answer is 400 and has no token and no redirect.
+- No verified email gives 401 `text/plain`. Else `302` to `pixdex://auth?token=<jwt>&state=<state>`, `no-store`. The
+  token is never in the body or a log.
 - `/api/app/auth` is not in the proxy allowlist (tested). `/ingest/*` stays out of it too.
-- Cost: one JWT check (cached JWKS), no D1 and no Worker call.
-- The live check with the Google login is not done yet. Do it on a preview deploy in Safari first. If the cookie is
-  not readable there, use a one-time email code.
+- Cost: one JWT check, no D1 and no Worker call.
+- The live check with the Google login is not done yet. Do it on a preview deploy first. If it fails, use an email code.
 
 ## Ingest client
 
@@ -24,14 +24,13 @@ Code: `ios/PixdeX/`. Build and test: [development guide](../development.md#iphon
 `check-hashes`, `photo`, `thumbnail/:hash`, `faces`, `species`, `places` and `rating`.
 
 - The token comes from `Keychain.token()` on each call. A missing token gives `IngestError.unauthorized` and no request.
-- A 401 gives `unauthorized` and the client does not retry. A 413 gives `payloadTooLarge`.
-  Other errors give `server(n)`.
+- A 401 gives `unauthorized` (no retry). A 413 gives `payloadTooLarge`. Other errors give `server(n)`.
 - Limits (same as the Worker): 100 hashes per check, 100 photos per species or places request, 10 faces per photo
   (the first 10 given), thumbnail at most 2 MiB (refused before any request).
 - `faces` takes `contentHash`, not a photo id. This is the key that the Worker uses.
-- Fixtures: `ios/PixdeX/Tests/Fixtures/*.json`. The Swift tests encode the payloads and compare them with the files.
-  `worker/test/ios-fixtures.test.ts` parses the same files with the Worker schemas. Change both sides together.
-- Cost: about 5 requests for each new photo. The client adds no Worker CPU or D1 use beyond these routes.
+- Fixtures: `ios/PixdeX/Tests/Fixtures/*.json`. The Swift tests compare the payloads with them.
+  `worker/test/ios-fixtures.test.ts` parses them with the Worker schemas. Change both sides together.
+- Cost: about 5 requests for each new photo. No extra Worker CPU or D1 use.
 
 ## Photo pipeline
 
@@ -55,7 +54,7 @@ Rules:
 - Faces, species (when on) and description must be available. `PhotoPipeline.availability()` lists the problems
   (empty when ready). The sync engine checks it once at the start and shows the reasons.
 - The first call loads the models (species only when on) and caches the answer in `LoadGate` (an actor). A load
-  error gives a reason such as "faces model failed to load: ...". Each photo uses the same loaded models.
+  error gives a reason such as "faces model failed to load: ...".
 - `process` checks it first. A missing model or an unavailable description gives `failed` before any send. The photo
   is not stored, so a later sync tries it again. No phone backfill exists, so a stored photo is never fixed.
 - A call that throws on one photo (faces, species, description) is logged and the photo is sent without that step.
@@ -64,7 +63,7 @@ Rules:
   The agent uses a random UUID.
 - Without a description, the species guard uses no subjects: a whole-frame answer needs a score of 0.9 or more.
 - The album is "iPhone YYYY-MM" from the local photo date (`albumName(for:)`). This is provisional.
-- `place` stays empty: the phone has no gazetteer.
+- `place` stays empty (no gazetteer on the phone).
 - Models: put these files in `ios/PixdeX/models/` (git ignored, about 1.4 GB): the four `.mlpackage`
   files and `species/IN.json`, `IN.bin`, `IN-KA.json`, `IN-KA.bin`. The build copies the folder into the app when
   it exists. Without it the app builds and each model step fails.
@@ -85,8 +84,8 @@ each. It runs in the foreground only.
 - Stop ends the run after the photo in flight. The engine never cancels a started photo: a cancelled send could
   leave a photo on the Worker without faces or rating. The status is "stopping" until the photo returns.
 - The idle timer is off while the engine runs. iOS suspends the app in the background, so the engine stops after the
-  current photo and saves. Each photo runs inside `beginBackgroundTask` (not a background mode) to get time to
-  finish. If that time ends first, the photo counts as failed and is not marked done. The user taps Start again.
+  current photo and saves. Each photo runs inside `beginBackgroundTask` to get time to finish.
+  If that time ends first, the photo counts as failed and is not marked done. The user taps Start again.
 - The listing runs off the main thread and gives identifiers only. Done photos are dropped by identifier before the
   loop, with a yield each 200 photos. The state file is written off the main thread, and only when it changed.
 - `SourceFilter`: `favourites`, `album(localIdentifier)`, `year(Int)` (one calendar year), `all`. The fetch is images
@@ -108,27 +107,31 @@ per photo (species off), 12.8 s (on). The phone reached serious heat after 4 to 
 
 ## Web view and originals
 
-Code: `ios/PixdeX/Sources/Web/` and `Sources/App/`. The app has two tabs: Site (web view) and Sync (with Settings).
+Code: `ios/PixdeX/Sources/Web/` and `Sources/App/`. Two tabs: Site (web view) and Sync (with Settings).
 
-- Sign-in: `AuthSession.signIn()` opens `<siteURL>/app/auth` in `ASWebAuthenticationSession` (not ephemeral). The
-  token from `pixdex://auth?token=` becomes the cookie `CF_Authorization` in the web view store: host-only, path `/`,
-  secure, HTTP only, expiry from the JWT `exp` (24 hours if it cannot be read). An expired token is refused. The
-  route sets no state value, so the app checks none. The token is in no other place and in no log.
-- A user cancel gives `.cancelled` and no banner. A cold `pixdex://auth` link (from the system browser) goes to
-  `AuthSession.complete(token:)`. Sign out removes the cookie and the web data of the site host.
-- The Sign in button shows only when there is no cookie. Without it the site is not loaded.
-- Deep links: `DeepLink.parse` accepts `pixdex://photo/<id>` and `pixdex://auth?token=`. An id is 1 to 64 characters
-  of lowercase hex and dashes. A token is at most 8 KB. `DeepLink` hides the token in its description.
-- `pixdex://photo/<id>` opens the site route `/photos/<id>` on the Site tab.
+- Sign-in: `AuthSession.signIn()` makes a state (32 random bytes, base64url). It opens `<siteURL>/app/auth?state=` in
+  `ASWebAuthenticationSession` (not ephemeral). The callback must echo the state, else `badCallback`. The token becomes
+  the cookie `CF_Authorization`: path `/`, secure, HTTP only, expiry from `exp`. A token that does not decode or is
+  expired is refused. A decodable token with no `exp` gets 24 hours. The token has no other home and no log.
+- A `pixdex://auth` link from outside is ignored (`AppModel.open`): any app or page can open one. Only `signIn()`
+  sets the cookie. A user cancel gives `.cancelled` and no banner.
+- Session end: a main-frame move to another host with no tap, while a cookie exists, means Access ended the session.
+  The app cancels it, removes the session and shows Sign in. A tap on an external link opens Safari.
+- Sign out removes the cookies and web data of the site host and its parent domain (dot boundary). The Safari
+  Access session stays, so the next sign-in is silent.
+- The Sign in button shows only with no cookie and a site URL.
+- Deep links: `DeepLink.parse` accepts `pixdex://photo/<id>` (opens `/photos/<id>`) and the sign-in callback. An id
+  has 1 to 64 lowercase hex characters or dashes. A token has at most 8 KB. `DeepLink` hides the token in `dump`.
 - User agent: the web view adds `PixdeXApp/1` (`applicationNameForUserAgent`). The page shows "Open original" for it.
-- Navigation: only the site host loads in the web view. Other hosts open in the system browser. A `target=_blank`
-  link or `window.open` loads in the same web view, because a web view drops a custom scheme there.
+- Navigation: the main frame loads only the site host (https) and `pixdex-original`. A subframe loads only the
+  site host or `about:blank`. `data:`, `blob:`, `file:` and `javascript:` loads are cancelled. A `target=_blank`
+  link loads in the same web view, because a web view drops a custom scheme there. `window.open` needs a tap.
 - Scheme `pixdex-original://<id>` (`OriginalSchemeHandler`): the id must be a key of `SyncState.idToLocalIdentifier`.
   An unknown id, an invalid id or a removed asset gives 404 and an empty body. An id that is not in the map never
   reaches PhotoKit. A read error gives 500. Never log an id or a local identifier.
-- The answer is 200 with `Content-Type`, `Content-Length` and `Cache-Control: private, no-store`. It has no CORS
-  header: `<img src>` works, `fetch` and canvas from the page do not.
-- A stop cancels the PhotoKit request. The handler never calls `didReceive` or `didFinish` on a stopped task.
-- Formats: JPEG, PNG, HEIC, HEIF, GIF and WebP go as they are. Others become a full-size JPEG (q 0.92).
-- One original runs at a time. A second request waits. One original is in memory at a time (up to about 60 MB for a
-  48 MP file), given to WebKit in one piece. The handler adds no network use.
+- A 200 has `Content-Type`, `Content-Length` and `Cache-Control: private, no-store`. It has no CORS header, so
+  `<img src>` works and `fetch` does not.
+- A stop cancels the PhotoKit request. A stopped task gets no more calls.
+- JPEG, PNG, HEIC, HEIF, GIF and WebP go as they are. Others become a full-size JPEG (q 0.92).
+- One original runs at a time. A second request waits. A read ends after 60 seconds with 504 and an empty body. The
+  PhotoKit request is cancelled and the next one starts. One original (up to about 60 MB) is in memory at a time.

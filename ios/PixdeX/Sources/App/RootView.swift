@@ -3,6 +3,7 @@ import SwiftUI
 /// Two tabs: the site and the sync. The sync tab holds the settings.
 struct RootView: View {
     @ObservedObject var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView(selection: $model.tab) {
@@ -12,6 +13,9 @@ struct RootView: View {
             SyncScreen(model: model)
                 .tabItem { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }
                 .tag(AppTab.sync)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await model.refreshSession() } }
         }
     }
 }
@@ -25,7 +29,12 @@ private struct SiteScreen: View {
                 Text(message).font(.footnote).padding(8).frame(maxWidth: .infinity).background(.thinMaterial)
             }
             if model.signedIn {
-                SiteWebView(siteURL: model.settings.siteURL, url: model.pageURL, loadID: model.loadID, handler: model.handler)
+                SiteWebView(siteURL: model.settings.siteURL, url: model.pageURL, loadID: model.loadID, handler: model.handler,
+                            hasSession: model.signedIn, onSessionEnded: { Task { await model.sessionEnded() } })
+            } else if !model.siteConfigured {
+                Text("Open Sync, then Settings, and enter the site URL.")
+                    .multilineTextAlignment(.center).padding()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 // No cookie: the site would redirect to the Access login page, which Google blocks here.
                 VStack(spacing: 16) {

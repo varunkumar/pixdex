@@ -24,14 +24,15 @@ describe('GET /app/auth', () => {
     vi.stubGlobal('fetch', fetchMock);
   });
 
-  const call = (headers: Record<string, string>) =>
-    onRequestGet({ request: new Request('https://pixdex.example.dev/app/auth', { headers }), env });
+  const STATE = 'abcdEFGH1234_-xyz0123456789';
+  const call = (headers: Record<string, string>, query = `?state=${STATE}`) =>
+    onRequestGet({ request: new Request(`https://pixdex.example.dev/app/auth${query}`, { headers }), env });
 
   it('redirects to pixdex://auth with the token', async () => {
     const jwt = await signJwt(key, validClaims());
     const res = await call({ Cookie: `other=1; CF_Authorization=${jwt}` });
     expect(res.status).toBe(302);
-    expect(res.headers.get('Location')).toBe(`pixdex://auth?token=${encodeURIComponent(jwt)}`);
+    expect(res.headers.get('Location')).toBe(`pixdex://auth?token=${encodeURIComponent(jwt)}&state=${STATE}`);
     expect(res.headers.get('Cache-Control')).toBe('no-store');
   });
 
@@ -40,6 +41,16 @@ describe('GET /app/auth', () => {
     const res = await call({ 'Cf-Access-Jwt-Assertion': jwt });
     expect(res.status).toBe(302);
     expect(res.headers.get('Location')).toContain(encodeURIComponent(jwt));
+  });
+
+  it('400 without a valid state, with no token and no redirect', async () => {
+    const jwt = await signJwt(key, validClaims());
+    for (const query of ['', '?state=', '?state=short', `?state=${'a'.repeat(65)}`, '?state=abcdefghijklmnop%0d%0a', '?state=abcdefghijklmnop!']) {
+      const res = await call({ Cookie: `CF_Authorization=${jwt}` }, query);
+      expect(res.status).toBe(400);
+      expect(res.headers.get('Location')).toBeNull();
+      expect(await res.text()).not.toContain(jwt);
+    }
   });
 
   it('401 with no Access email', async () => {

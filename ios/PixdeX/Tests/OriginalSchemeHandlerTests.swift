@@ -183,4 +183,22 @@ final class OriginalSchemeHandlerTests: XCTestCase {
         XCTAssertEqual(heicMime, "image/heic")
         XCTAssertEqual(same, Data("x".utf8))
     }
+
+    func testTimeoutGives504AndQueueMovesOn() async {
+        let provider = FakeProvider()
+        provider.gated = true
+        let id2 = "11111111-2222-4333-8444-555555555555"
+        let handler = OriginalSchemeHandler(lookup: FakeLookup([id: "L1", id2: "L2"]), provider: provider, timeout: 0.05)
+        let a = FakeSchemeTask("pixdex-original://\(id)")
+        handler.webView(WKWebView(), start: a)
+        await waitFor(a.events.contains("finish"))
+        XCTAssertEqual(a.response?.statusCode, 504)
+        XCTAssertTrue(a.body.isEmpty)
+        XCTAssertTrue(provider.sawCancel)
+        provider.gated = false
+        let b = FakeSchemeTask("pixdex-original://\(id2)")
+        handler.webView(WKWebView(), start: b)
+        await waitFor(b.events.contains("finish"))
+        XCTAssertEqual(b.response?.statusCode, 200)
+    }
 }

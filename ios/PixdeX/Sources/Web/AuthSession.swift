@@ -18,8 +18,6 @@ enum AuthError: Error, Equatable {
 @MainActor
 protocol Authenticating: AnyObject {
     func signIn() async throws -> SignInResult
-    /// A token that came from a `pixdex://auth` link outside the sign-in sheet.
-    func complete(token: String) async throws
     func hasSession() async -> Bool
     func signOut() async
 }
@@ -32,14 +30,22 @@ protocol SessionStore: Sendable {
     func removeSession(host: String) async
 }
 
+/// Does a cookie or website-data domain apply to a host? Equal, or a parent on a dot boundary. Never a plain suffix.
+enum HostMatch {
+    static func applies(domain: String, to host: String) -> Bool {
+        let domain = domain.hasPrefix(".") ? String(domain.dropFirst()) : domain
+        let host = host.lowercased(), domain2 = domain.lowercased()
+        return !domain2.isEmpty && (host == domain2 || host.hasSuffix("." + domain2))
+    }
+}
+
 /// The Access cookie of the web view. Built from the token that `/app/auth` returns.
 enum SessionCookie {
     static let name = "CF_Authorization"
     static let fallbackLifetime: TimeInterval = 24 * 3600
 
     static func make(token: String, host: String, now: Date = Date()) -> HTTPCookie? {
-        let expiry = expiryDate(of: token, now: now)
-        guard expiry > now else { return nil }
+        guard let expiry = expiryDate(of: token, now: now), expiry > now else { return nil }
         return HTTPCookie(properties: [
             .name: name,
             .value: token,
@@ -51,15 +57,16 @@ enum SessionCookie {
         ])
     }
 
-    /// The `exp` claim of the JWT, or 24 hours from now when the payload cannot be read.
-    static func expiryDate(of token: String, now: Date) -> Date {
+    /// The `exp` claim of the JWT. A payload that decodes but has no `exp` gets 24 hours from now. A token that does
+    /// not decode gives nil: it is refused.
+    static func expiryDate(of token: String, now: Date) -> Date? {
         let parts = token.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 3 else { return now.addingTimeInterval(fallbackLifetime) }
+        guard parts.count == 3 else { return nil }
         var base64 = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
         guard let data = Data(base64Encoded: base64),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let exp = (object["exp"] as? NSNumber)?.doubleValue else { return now.addingTimeInterval(fallbackLifetime) }
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        guard let exp = (object["exp"] as? NSNumber)?.doubleValue else { return now.addingTimeInterval(fallbackLifetime) }
         return Date(timeIntervalSince1970: exp)
     }
 }
@@ -73,11 +80,14 @@ struct WebViewSessionStore: SessionStore {
 
     func removeSession(host: String) async {
         let data = WKWebsiteDataStore.default()
-        for cookie in await data.httpCookieStore.allCookies() where cookie.domain.hasSuffix(host) {
-            await data.httpCookieStore.deleteCookie(cookie)
+        let cookies = data.httpCookieStore
+        for cookie in await cookies.allCookies() where HostMatch.applies(domain: cookie.domain, to: host) {
+            await cookies.deleteCookie(cookie)
         }
-        let records = await data.dataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes())
-        await data.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), for: records.filter { $0.displayName.hasSuffix(host) })
+        // A record name is the registrable domain, for example example.test for photos.example.test.
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        let records = await data.dataRecords(ofTypes: types).filter { HostMatch.applies(domain: $0.displayName, to: host) }
+        await data.removeData(ofTypes: types, for: records)
     }
 }
 
@@ -90,28 +100,44 @@ final class AuthSession: Authenticating {
     private let store: SessionStore
     private let run: (URL) async throws -> URL
     private let now: () -> Date
+    private let makeState: () -> String
 
     init(siteURL: @escaping () -> URL, store: SessionStore = WebViewSessionStore(),
          run: @escaping (URL) async throws -> URL = AuthSession.runWebAuthentication,
-         now: @escaping () -> Date = { Date() }) {
-        (self.siteURL, self.store, self.run, self.now) = (siteURL, store, run, now)
+         now: @escaping () -> Date = { Date() }, makeState: @escaping () -> String = AuthSession.randomState) {
+        (self.siteURL, self.store, self.run, self.now, self.makeState) = (siteURL, store, run, now, makeState)
+    }
+
+    /// 32 random bytes as base64url (43 characters).
+    nonisolated static func randomState() -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        precondition(SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess)
+        return Data(bytes).base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
     func signIn() async throws -> SignInResult {
         let site = siteURL()
-        guard site.host != nil else { throw AuthError.noSiteHost }
+        guard site.host != nil,
+              var parts = URLComponents(url: site.appendingPathComponent("app/auth"), resolvingAgainstBaseURL: false)
+        else { throw AuthError.noSiteHost }
+        let state = makeState()
+        parts.queryItems = [URLQueryItem(name: "state", value: state)]
+        guard let start = parts.url else { throw AuthError.noSiteHost }
         let callback: URL
         do {
-            callback = try await run(site.appendingPathComponent("app/auth"))
+            callback = try await run(start)
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             return .cancelled
         }
-        guard case .auth(let token)? = DeepLink.parse(callback) else { throw AuthError.badCallback }
-        try await complete(token: token)
+        // The token comes only from this sheet and only with the state that this call made. A link from outside
+        // (`onOpenURL`) never sets a cookie.
+        guard case .auth(let token, let echoed)? = DeepLink.parse(callback), echoed == state else { throw AuthError.badCallback }
+        try await setCookie(token: token)
         return .signedIn
     }
 
-    func complete(token: String) async throws {
+    private func setCookie(token: String) async throws {
         guard let host = siteURL().host else { throw AuthError.noSiteHost }
         guard let cookie = SessionCookie.make(token: token, host: host, now: now()) else { throw AuthError.badToken }
         await store.set(cookie)
@@ -119,7 +145,10 @@ final class AuthSession: Authenticating {
 
     func hasSession() async -> Bool {
         guard let host = siteURL().host else { return false }
-        return await store.allCookies().contains { $0.name == SessionCookie.name && $0.domain.hasSuffix(host) }
+        let current = now()
+        return await store.allCookies().contains {
+            $0.name == SessionCookie.name && HostMatch.applies(domain: $0.domain, to: host) && ($0.expiresDate.map { $0 > current } ?? true)
+        }
     }
 
     func signOut() async {
