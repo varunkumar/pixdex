@@ -151,9 +151,13 @@ export async function getAlbumsRoute(c: Context<{ Bindings: Env }>) {
 
   // The `albums` table is maintained by triggers (migration 0015): cover, newest date and average score
   // are already worked out per album, so a page reads at most one row per album and never touches photos.
-  // Favourites is a virtual album (no albums row, never in `total`). It is asked for by name, or it leads page 1 when the
-  // caller has at least one favourite. D1: +1 statement on those requests only (see favouritesSummary), none on page 2.
-  const wantsFavourites = !only ? offset === 0 : isFavouritesAlbum(only);
+  // Favourites is a virtual album (no albums row). When the caller has a visible favourite it is item 0 of the list:
+  // it takes one slot of page 1, and `total` counts it. Every page then needs to know that, so the summary runs on each
+  // list page (+1 statement, bounded by the favourites cap; see favouritesSummary). The real albums are read from
+  // offset-1 with one extra row, and the page is cut to `limit` below.
+  const wantsFavourites = !only || isFavouritesAlbum(only);
+  const realOffset = only ? offset : Math.max(offset - 1, 0);
+  const realLimit = only ? limit : limit + 1;
   const [rows, totalRow, favourites] = await Promise.all([
     isFavouritesAlbum(only)
       ? Promise.resolve({ results: [] as AlbumRow[] })
@@ -161,7 +165,7 @@ export async function getAlbumsRoute(c: Context<{ Bindings: Env }>) {
           `SELECT name, photo_count, cover_photo_id, content_hash, latest_date, owner_email, shared_with, cover_framing FROM albums
            ${only ? 'WHERE name = ?' : ''}${only ? filter.and : filter.where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
         )
-          .bind(...(only ? [only] : []), ...filter.params, limit, offset)
+          .bind(...(only ? [only] : []), ...filter.params, realLimit, realOffset)
           .all<AlbumRow>(),
     // Counts every visible album, not just a filtered one.
     c.env.DB.prepare(`SELECT COUNT(*) AS total FROM albums${filter.where}`)
@@ -169,10 +173,21 @@ export async function getAlbumsRoute(c: Context<{ Bindings: Env }>) {
       .first<{ total: number }>(),
     wantsFavourites ? favouritesEntry(c.env.DB, user) : Promise.resolve(null),
   ]);
-  const lead = favourites && (isFavouritesAlbum(only) || favourites.photoCount > 0) ? [favourites] : [];
+  const hasFavourites = !!favourites && (isFavouritesAlbum(only) || favourites.photoCount > 0);
+  // The entry is drawn on page 1 only; on later pages it only shifts the real albums by one.
+  const lead = hasFavourites && (only || offset === 0) ? [favourites] : [];
+  // With the entry: page 1 is the entry and limit-1 albums, later pages start one album earlier. Without it: the rows
+  // were read from `offset` on page 1, and from offset-1 (one row too early) on later pages.
+  const real = only
+    ? rows.results
+    : hasFavourites
+      ? rows.results.slice(0, offset === 0 ? limit - 1 : limit)
+      : offset === 0
+        ? rows.results.slice(0, limit)
+        : rows.results.slice(1, limit + 1);
 
   return c.json({
-    albums: [...lead, ...rows.results].map((r) => {
+    albums: [...lead, ...real].map((r) => {
       if ('virtual' in r) return r;
       const owns = r.owner_email === user.email;
       return {
@@ -186,6 +201,6 @@ export async function getAlbumsRoute(c: Context<{ Bindings: Env }>) {
         ...(owns ? { sharedWith: parseShared(r.shared_with) } : { ownerEmail: r.owner_email }),
       };
     }),
-    total: totalRow?.total ?? 0,
+    total: (totalRow?.total ?? 0) + (!only && hasFavourites ? 1 : 0),
   });
 }
