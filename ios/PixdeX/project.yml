@@ -18,6 +18,14 @@ targets:
     type: application
     platform: iOS
     sources: [Sources, Assets.xcassets]
+    postCompileScripts:
+      # Core ML models and species regions (about 1.4 GB, git ignored). A clean checkout builds without them.
+      - name: Copy models
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ -d "$SRCROOT/models" ]; then
+            rsync -a --delete "$SRCROOT/models/" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/models/"
+          fi
     info:
       path: Info.plist
       properties:
@@ -38,6 +46,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.pixdex.ios
         CODE_SIGN_STYLE: Automatic
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
   PixdeXTests:

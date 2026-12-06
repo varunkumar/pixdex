@@ -1,0 +1,261 @@
+import CoreGraphics
+import XCTest
+@testable import PixdeX
+
+private final class FakeSource: PhotoSource, @unchecked Sendable {
+    var cloudOnly = false
+    var decodeFails = false
+    var failWith: String?
+    private(set) var originalCalls = 0
+    private(set) var renderedCalls = 0
+    private(set) var written: [URL] = []
+
+    func writeOriginal(of asset: AssetInfo, into folder: URL) async throws -> OriginalFile {
+        originalCalls += 1
+        if cloudOnly { throw PhotoSourceError.cloudOnly }
+        if let failWith { throw PhotoSourceError.failed(failWith) }
+        let url = folder.appendingPathComponent("original.jpg")
+        let bytes = decodeFails ? Data(repeating: 7, count: 5000) : TestImages.jpeg(width: 640, height: 480)
+        try bytes.write(to: url)
+        written.append(url)
+        return OriginalFile(url: url, filename: "IMG_0001.JPG")
+    }
+
+    func rendered(_ asset: AssetInfo, maxSide: Int) async -> Data? {
+        renderedCalls += 1
+        return TestImages.jpeg(width: 320, height: 240)
+    }
+}
+
+private final class FakeModels: PhotoModels, @unchecked Sendable {
+    var faceError: Error?
+    var speciesError: Error?
+    var faceList: [Face] = []
+    var speciesResult = SpeciesDetection(whole: [Candidate(common: "Gray Langur", scientific: "Semnopithecus entellus",
+                                                           kind: "Mammalia", score: 0.97)], boxes: [])
+    private(set) var faceCalls = 0
+    private(set) var speciesCalls = 0
+    private(set) var faceSize: (Int, Int)?
+
+    func faces(in image: CGImage) async throws -> [Face] {
+        faceCalls += 1
+        faceSize = (image.width, image.height)
+        if let faceError { throw faceError }
+        return faceList
+    }
+
+    func species(in image: CGImage, region: String) async throws -> SpeciesDetection {
+        speciesCalls += 1
+        if let speciesError { throw speciesError }
+        return speciesResult
+    }
+}
+
+private struct Boom: Error, LocalizedError { var errorDescription: String? { "boom" } }
+
+private final class FakeDescriber: PhotoDescriber, @unchecked Sendable {
+    var error: Error?
+    private(set) var calls = 0
+    func describe(_ image: CGImage) async throws -> PhotoDescription {
+        calls += 1
+        if let error { throw error }
+        return PhotoDescription(subjects: ["langur", "monkey"], colors: ["green"], patterns: [], tags: ["wildlife"],
+                                season: "winter", environment: "forest", description: "A langur sits.",
+                                watermark: false, score: 7, caption: "Langur at rest")
+    }
+}
+
+private final class FakeIngest: IngestSending, @unchecked Sendable {
+    var knownHashes: Set<String> = []
+    var knownError: Error?
+    var photoError: Error?
+    var thumbnailError: Error?
+    var facesError: Error?
+    private(set) var calls: [String] = []
+    private(set) var photos: [PhotoPayload] = []
+    private(set) var faceBodies: [(String, String, [FacePayload])] = []
+    private(set) var ratings: [(Double?, String?)] = []
+    private(set) var thumbnailBytes: [Data] = []
+
+    func known(_ hashes: [String]) async throws -> Set<String> {
+        calls.append("known")
+        if let knownError { throw knownError }
+        return Set(hashes).intersection(knownHashes)
+    }
+    func photo(_ p: PhotoPayload) async throws {
+        calls.append("photo")
+        if let photoError { throw photoError }
+        photos.append(p)
+    }
+    func thumbnail(hash: String, jpeg: Data) async throws {
+        calls.append("thumbnail")
+        if let thumbnailError { throw thumbnailError }
+        thumbnailBytes.append(jpeg)
+    }
+    func faces(contentHash: String, model: String, _ f: [FacePayload]) async throws {
+        calls.append("faces")
+        if let facesError { throw facesError }
+        faceBodies.append((contentHash, model, f))
+    }
+    func rating(contentHash: String, score: Double?, shortCaption: String?) async throws {
+        calls.append("rating")
+        ratings.append((score, shortCaption))
+    }
+}
+
+final class PhotoPipelineTests: XCTestCase {
+    private let asset = AssetInfo(localIdentifier: "ABCD-1234/L0/001", creationDate: Date(timeIntervalSince1970: 1_767_000_000),
+                                  latitude: nil, longitude: nil, pixelWidth: 640, pixelHeight: 480)
+    private let source = FakeSource()
+    private let models = FakeModels()
+    private let describer = FakeDescriber()
+    private let ingest = FakeIngest()
+    private var logs: [String] = []
+
+    private func pipeline(species: Bool = false) -> PhotoPipeline {
+        PhotoPipeline(source: source, models: models, describer: describer, ingest: ingest,
+                      ownerEmail: "owner@example.com", speciesOn: species, log: { _ in })
+    }
+
+    func testASentPhotoRunsEveryStepInOrder() async throws {
+        models.faceList = [Face(bbox: [64, 48, 192, 144], detScore: 0.9, embedding: [Float](repeating: 0.5, count: 512))]
+        let outcome = await pipeline(species: true).process(asset)
+        guard case .sent(let id) = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(ingest.calls, ["known", "thumbnail", "photo", "faces", "rating"])
+        let p = try XCTUnwrap(ingest.photos.first)
+        XCTAssertEqual(p.id, id)
+        XCTAssertEqual(p.id, photoId(forLocalIdentifier: asset.localIdentifier))
+        XCTAssertEqual(p.path, "ph://ABCD-1234/L0/001")
+        XCTAssertEqual(p.source, "iphone")
+        XCTAssertEqual(p.filename, "IMG_0001.JPG")
+        XCTAssertEqual(p.ownerEmail, "owner@example.com")
+        XCTAssertEqual(p.width, 640)
+        XCTAssertEqual(p.subjects, ["langur", "monkey"])
+        XCTAssertEqual(p.species?.first?.scientific, "Semnopithecus entellus")
+        XCTAssertEqual(p.speciesModel, "bioclip-2.5")
+        XCTAssertEqual(p.aestheticScore, 7)
+        XCTAssertEqual(p.album, albumName(for: asset.creationDate))
+        XCTAssertEqual(ingest.faceBodies.first?.1, "buffalo_l")
+        let face = try XCTUnwrap(ingest.faceBodies.first?.2.first)
+        XCTAssertEqual(face.bbox.x, 0.1, accuracy: 0.001)
+        XCTAssertEqual(Data(base64Encoded: face.embedding)?.count, 512 * 4)
+        XCTAssertEqual(ingest.ratings.first?.1, "Langur at rest")
+        // The temporary original is removed.
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.written[0].path))
+    }
+
+    func testPhotoIdIsStableAndAUuid() {
+        XCTAssertEqual(photoId(forLocalIdentifier: "A"), photoId(forLocalIdentifier: "A"))
+        XCTAssertNotEqual(photoId(forLocalIdentifier: "A"), photoId(forLocalIdentifier: "B"))
+        XCTAssertNotNil(UUID(uuidString: photoId(forLocalIdentifier: "A")))
+        XCTAssertEqual(Array(photoId(forLocalIdentifier: "A"))[14], "5")
+    }
+
+    func testAlbumNameUsesTheLocalMonth() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Kolkata")!
+        let date = ISO8601DateFormatter().date(from: "2026-03-31T20:00:00Z")! // 1 April, 01:30 in India
+        XCTAssertEqual(albumName(for: date, calendar: calendar), "iPhone 2026-04")
+        XCTAssertEqual(albumName(for: nil), "iPhone unknown")
+    }
+
+    func testAStepFailureDoesNotFailThePhoto() async {
+        models.faceError = Boom()
+        models.speciesError = Boom()
+        describer.error = Boom()
+        let outcome = await pipeline(species: true).process(asset)
+        guard case .sent = outcome else { return XCTFail("\(outcome)") }
+        // No faces call, no rating call, and the photo still has the fields that it can have.
+        XCTAssertEqual(ingest.calls, ["known", "thumbnail", "photo"])
+        XCTAssertNil(ingest.photos.first?.species)
+        XCTAssertNil(ingest.photos.first?.aestheticScore)
+    }
+
+    func testAFailedFacesSendDoesNotFailThePhoto() async {
+        ingest.facesError = IngestError.server(500)
+        let outcome = await pipeline().process(asset)
+        guard case .sent = outcome else { return XCTFail("\(outcome)") }
+    }
+
+    func testSpeciesOffMakesNoSpeciesCall() async {
+        _ = await pipeline(species: false).process(asset)
+        XCTAssertEqual(models.speciesCalls, 0)
+        XCTAssertNil(ingest.photos.first?.species)
+    }
+
+    func testCloudOnlyAssetGivesSkippedCloudOnlyWithNoDownload() async {
+        source.cloudOnly = true
+        let outcome = await pipeline().process(asset)
+        XCTAssertEqual(outcome, .skippedCloudOnly)
+        XCTAssertEqual(source.renderedCalls, 0)
+        XCTAssertEqual(ingest.calls, [])
+        XCTAssertEqual(models.faceCalls, 0)
+    }
+
+    func testRenderedFallbackIsUsedWhenDecodeFails() async {
+        source.decodeFails = true
+        let outcome = await pipeline().process(asset)
+        guard case .sent = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(source.renderedCalls, 1)
+        XCTAssertEqual(models.faceCalls, 1)
+        XCTAssertEqual(ingest.thumbnailBytes.count, 1)
+        // The hash is still the hash of the original bytes.
+        XCTAssertEqual(ingest.photos.first?.contentHash,
+                       sha256Hex(of: Data(repeating: 7, count: 5000)))
+    }
+
+    func testDecodeFailureWithoutARenderedPictureFailsThePhoto() async {
+        source.decodeFails = true
+        let noRender = NoRenderSource(base: source)
+        let p = PhotoPipeline(source: noRender, models: models, describer: describer, ingest: ingest,
+                              ownerEmail: "o@example.com", speciesOn: false, log: { _ in })
+        let outcome = await p.process(asset)
+        guard case .failed = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertFalse(ingest.calls.contains("photo"))
+    }
+
+    func testAKnownHashMakesNoModelNoThumbnailAndNoSendCall() async {
+        ingest.knownHashes = [sha256Hex(of: TestImages.jpeg(width: 640, height: 480))]
+        let outcome = await pipeline(species: true).process(asset)
+        XCTAssertEqual(outcome, .skippedKnown(id: photoId(forLocalIdentifier: asset.localIdentifier)))
+        XCTAssertEqual(ingest.calls, ["known"])
+        XCTAssertEqual(models.faceCalls, 0)
+        XCTAssertEqual(models.speciesCalls, 0)
+        XCTAssertEqual(describer.calls, 0)
+    }
+
+    func testUnauthorizedReachesTheCaller() async {
+        ingest.knownError = IngestError.unauthorized
+        var outcome = await pipeline().process(asset)
+        XCTAssertEqual(outcome, .unauthorized)
+        ingest.knownError = nil
+        ingest.photoError = IngestError.unauthorized
+        outcome = await pipeline().process(asset)
+        XCTAssertEqual(outcome, .unauthorized)
+        ingest.photoError = nil
+        ingest.facesError = IngestError.unauthorized
+        outcome = await pipeline().process(asset)
+        XCTAssertEqual(outcome, .unauthorized)
+    }
+
+    func testAFailedPhotoSendFailsThePhoto() async {
+        ingest.photoError = IngestError.server(500)
+        let outcome = await pipeline().process(asset)
+        guard case .failed = outcome else { return XCTFail("\(outcome)") }
+    }
+
+    func testAFailedThumbnailSendFailsThePhotoBeforeTheRowExists() async {
+        ingest.thumbnailError = IngestError.network("URLError -1009")
+        let outcome = await pipeline().process(asset)
+        guard case .failed = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertFalse(ingest.calls.contains("photo"))
+    }
+}
+
+private struct NoRenderSource: PhotoSource {
+    let base: FakeSource
+    func writeOriginal(of asset: AssetInfo, into folder: URL) async throws -> OriginalFile {
+        try await base.writeOriginal(of: asset, into: folder)
+    }
+    func rendered(_ asset: AssetInfo, maxSide: Int) async -> Data? { nil }
+}
