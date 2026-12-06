@@ -183,7 +183,7 @@ describe('slideshow page', () => {
     expect(JSON.parse(window.localStorage.getItem('pixdex.slideshow.show')!)['v@x']).toEqual({ look: 'river', track: 'forever' });
   });
 
-  it('opens a card with the thumbnail only, pauses, and keeps the show after Back', async () => {
+  it('opens a card with its original, pauses, and keeps the show after Back', async () => {
     vi.spyOn(workerApiClient, 'getPhoto').mockResolvedValue({} as never);
     const loaded: string[] = [];
     vi.stubGlobal('Image', class { set src(value: string) { loaded.push(value); } decode = () => Promise.resolve(); });
@@ -194,7 +194,7 @@ describe('slideshow page', () => {
     expect(props().player.get().paused).toBe(true);
     expect(props().locked).toBe(true);
     expect(screen.getByAltText('Selected photo')).toHaveAttribute('src', `/api${props().thumbnails[3]}`);
-    expect(loaded).toEqual([]);
+    expect(loaded).toEqual(['/api/originals/p3']);
     await act(async () => click('Open photo'));
     await screen.findByText('photo page');
     await act(() => router.navigate(-1));

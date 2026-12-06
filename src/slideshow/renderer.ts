@@ -1,13 +1,16 @@
 /// <reference types="@webgpu/types" />
 import type { Frame, Look } from './layout/types';
 import { packSprites } from './pack';
-import { LAYER_PX, LAYERS, LOOK_NUMBER, MIP_LEVELS, SHADER, SPRITE_FLOATS, UNIFORM_FLOATS } from './shader';
+import { layerPx, LAYERS, LOOK_NUMBER, MIP_LEVELS, SHADER, SPRITE_FLOATS, UNIFORM_FLOATS } from './shader';
 
 /** One picture surface with its own photos: the screen, or a picture or video outside the page. */
 export interface SlideshowView {
+  /** The side of the pictures that this view holds. */
+  layer: number;
   /** Copies the picture, so the caller may close the bitmap at once. `aspect` is the real width by height. */
-  setPhoto(photo: number, bitmap: ImageBitmap, aspect: number): void;
-  has(photo: number): boolean;
+  setPhoto(photo: number, bitmap: ImageBitmap, aspect: number, sharp: boolean): void;
+  /** With `sharp`: its original is there. */
+  has(photo: number, sharp?: boolean): boolean;
   /** Draws at once: call it from an animation frame, or outside the page. */
   draw(frame: Frame, look: Look): void;
 }
@@ -74,9 +77,9 @@ export async function createSlideshowRenderer(canvas: HTMLCanvasElement, onLost:
   const sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
 
   /** The pictures and buffers of one view. All views share the pipelines. */
-  const createView = () => {
+  const createView = (side: number) => {
     const pictures = device.createTexture({
-      size: [LAYER_PX, LAYER_PX, LAYERS],
+      size: [side, side, LAYERS],
       format: 'rgba8unorm',
       mipLevelCount: MIP_LEVELS,
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
@@ -94,19 +97,20 @@ export async function createSlideshowRenderer(canvas: HTMLCanvasElement, onLost:
       ],
     });
     /** The photo in each layer, and its shape. */
-    const held = new Array<{ photo: number; aspect: number } | undefined>(LAYERS);
+    const held = new Array<{ photo: number; aspect: number; sharp: boolean } | undefined>(LAYERS);
     const find = (photo: number) => {
       const layer = photo % LAYERS;
       const there = held[layer];
-      return there?.photo === photo ? { layer, aspect: there.aspect } : null;
+      return there?.photo === photo ? { layer, aspect: there.aspect, sharp: there.sharp } : null;
     };
     return {
-      setPhoto(photo: number, bitmap: ImageBitmap, aspect: number) {
+      layer: side,
+      setPhoto(photo: number, bitmap: ImageBitmap, aspect: number, sharp: boolean) {
         const layer = photo % LAYERS;
         let source: ImageBitmap | OffscreenCanvas = bitmap;
         for (let level = 0; level < MIP_LEVELS; level++) {
-          const size = LAYER_PX >> level;
-          if (level > 0 || bitmap.width !== LAYER_PX || bitmap.height !== LAYER_PX) {
+          const size = side >> level;
+          if (level > 0 || bitmap.width !== side || bitmap.height !== side) {
             const smaller: OffscreenCanvas = new OffscreenCanvas(size, size);
             smaller.getContext('2d')!.drawImage(source, 0, 0, size, size);
             source = smaller;
@@ -117,9 +121,12 @@ export async function createSlideshowRenderer(canvas: HTMLCanvasElement, onLost:
             [size, size]
           );
         }
-        held[layer] = { photo, aspect };
+        held[layer] = { photo, aspect, sharp };
       },
-      has: (photo: number) => find(photo) !== null,
+      has(photo: number, sharp = false) {
+        const there = find(photo);
+        return there !== null && (!sharp || there.sharp);
+      },
       clear: () => void held.fill(undefined),
       render(target: GPUCanvasContext, targetWidth: number, frame: Frame, look: Look) {
         uniforms.set([
@@ -162,7 +169,8 @@ export async function createSlideshowRenderer(canvas: HTMLCanvasElement, onLost:
     };
   };
 
-  const screen = createView();
+  const dense = Math.min(window.devicePixelRatio || 1, 2);
+  const screen = createView(layerPx(Math.min(window.screen.width, window.screen.height) * dense));
   let destroyed = false;
   device.lost.then(() => {
     if (!destroyed) onLost();
@@ -175,10 +183,11 @@ export async function createSlideshowRenderer(canvas: HTMLCanvasElement, onLost:
       canvas.width = Math.max(1, Math.round(width * ratio));
       canvas.height = Math.max(1, Math.round(height * ratio));
     },
-    setPhoto(photo, bitmap, aspect) {
-      if (!destroyed) screen.setPhoto(photo, bitmap, aspect);
+    layer: screen.layer,
+    setPhoto(photo, bitmap, aspect, sharp) {
+      if (!destroyed) screen.setPhoto(photo, bitmap, aspect, sharp);
     },
-    has: (photo) => screen.has(photo),
+    has: (photo, sharp) => screen.has(photo, sharp),
     clear: () => screen.clear(),
     draw(frame, look) {
       if (!destroyed) screen.render(context, canvas.width, frame, look);
@@ -188,11 +197,12 @@ export async function createSlideshowRenderer(canvas: HTMLCanvasElement, onLost:
       const target = output.getContext('webgpu');
       if (destroyed || !target) throw new Error('No WebGPU canvas');
       target.configure({ device, format, alphaMode: 'opaque' });
-      const own = createView();
+      const own = createView(layerPx(Math.min(width, height)));
       return {
         canvas: output,
-        setPhoto: (photo, bitmap, aspect) => {
-          if (!destroyed) own.setPhoto(photo, bitmap, aspect);
+        layer: own.layer,
+        setPhoto: (photo, bitmap, aspect, sharp) => {
+          if (!destroyed) own.setPhoto(photo, bitmap, aspect, sharp);
         },
         has: own.has,
         draw: (frame, look) => {

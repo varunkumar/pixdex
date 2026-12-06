@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildFrame } from '../layout';
+import { buildFrame, visiblePhotos } from '../layout';
 import { packSprites } from '../pack';
 import { MAX_PICKS } from '../picks';
-import { LAYERS, SHADER, SPRITE_FLOATS, UNIFORM_FLOATS } from '../shader';
+import { scenesFor, showMs } from '../timeline';
+import { LAYERS, layerPx, SHADER, SPRITE_FLOATS, UNIFORM_FLOATS } from '../shader';
 
 describe('slideshow shader', () => {
   it('has a uniform block of the size that the renderer writes', () => {
@@ -16,7 +17,20 @@ describe('slideshow shader', () => {
     expect(SHADER).not.toMatch(/\* \d+u \^/);
   });
 
-  it('holds a layer for each picked photo', () => expect(LAYERS).toBe(MAX_PICKS));
+  it('has a layer of its own for each photo of a moment', () => {
+    const scenes = scenesFor(MAX_PICKS);
+    for (let t = 0; t <= showMs(scenes); t += 500) {
+      const ids = visiblePhotos(t, scenes, MAX_PICKS);
+      expect(new Set(ids.map((i) => i % LAYERS)).size).toBe(ids.length);
+    }
+  });
+
+  it('uses large layers only for a large picture', () => {
+    expect(layerPx(780)).toBe(1024);
+    expect(layerPx(1080)).toBe(1024);
+    expect(layerPx(1600)).toBe(1536);
+    expect(layerPx(2160)).toBe(1536);
+  });
 });
 
 describe('packSprites', () => {

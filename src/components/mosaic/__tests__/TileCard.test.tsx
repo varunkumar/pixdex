@@ -152,11 +152,3 @@ function renderCard(first: Picked) {
   renderWithProviders(<Host />);
   return { rerender: (value: Picked | null) => act(() => set(value)) };
 }
-
-describe('TileCard without originals', () => {
-  it('keeps the thumbnail and loads nothing', () => {
-    renderWithProviders(<TileCard picked={picked} original={false} onClose={() => {}} onOpen={() => {}} />);
-    expect(picture()).toHaveAttribute('src', '/api/thumbnails/h1');
-    expect(loads).toEqual([]);
-  });
-});
