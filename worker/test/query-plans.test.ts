@@ -13,6 +13,7 @@ import { pendingSpeciesSql, SPECIES_ROWS_BY_HASH_SQL } from '../src/routes/inges
 import { mosaicPhotosSql } from '../src/routes/mosaic';
 import { galaxySql, togetherSql } from '../src/routes/galaxy';
 import { carouselSql } from '../src/routes/carousel';
+import { FAVOURITES_SUMMARY_SQL } from '../src/db/favorites';
 import { albumPick, isFavoriteSql } from '../src/db/favorites';
 
 import { ON_THIS_DAY_SQL } from '../src/insights/onThisDay';
@@ -86,6 +87,15 @@ describe('query plans (no unbounded scans on the new owner paths)', () => {
     // Part 0 probes the primary key. Parts 1 and 2 probe the covering order index with the photo id fixed.
     expect(p).toMatch(/SEARCH ph USING (COVERING )?INDEX \w+ \((album=\? AND date_time=\? AND )?id=\?/);
     expect(p).not.toMatch(/SCAN fv\b|SCAN ph\b|SCAN photos\b/);
+  });
+
+  it('the Favourites summary reads the favorites of the caller and probes photos and prefs by key', async () => {
+    const s = scopeFor(U, 'ph.album');
+    const p = await plan(FAVOURITES_SUMMARY_SQL(s.sql), U.email, ...s.params);
+    expect(p).toMatch(/SEARCH fv USING (COVERING )?INDEX sqlite_autoindex_favorites_1 \(user_email=\?\)|SEARCH fv USING PRIMARY KEY \(user_email=\?\)/);
+    expect(p).toMatch(/SEARCH ph USING INDEX sqlite_autoindex_photos_1 \(id=\?\)/);
+    expect(p).toMatch(/SEARCH pr USING (INDEX \w+|PRIMARY KEY) \(user_email=\?\)/);
+    expect(p).not.toMatch(/SCAN fv\b|SCAN ph\b|SCAN pr\b|SCAN photos\b/);
   });
 
   it('shared photos walk one person index and probe the other person by photo', async () => {

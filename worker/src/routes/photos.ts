@@ -3,7 +3,8 @@ import * as z from 'zod/mini';
 import type { Env } from '../types';
 import { albumRole, userOf } from '../access';
 import { canEditPhoto, photoAccess, visibleAlbumsSql } from '../db/visibility';
-import { isFavoriteSql } from '../db/favorites';
+import { favouritesEntry, isFavoriteSql, isFavouritesAlbum } from '../db/favorites';
+import { putFavouritesCover } from './favorites';
 import { parseFraming } from '../db/framing';
 import { primaryTextForRow, serializePhoto, searchTextForRow, type PhotoRow } from '../db/photos';
 
@@ -107,6 +108,8 @@ export async function putAlbumCoverRoute(c: Context<{ Bindings: Env }>) {
   const parsed = coverBody.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'album and photoId are required' }, 400);
   const { album, photoId } = parsed.data;
+  // Favourites has no albums row: its cover belongs to the caller and lives in favorite_prefs.
+  if (isFavouritesAlbum(album)) return putFavouritesCover(c, photoId);
 
   const role = await albumRole(c.env.DB, userOf(c), album);
   if (role === null) return c.text('Not Found', 404);
@@ -148,21 +151,29 @@ export async function getAlbumsRoute(c: Context<{ Bindings: Env }>) {
 
   // The `albums` table is maintained by triggers (migration 0015): cover, newest date and average score
   // are already worked out per album, so a page reads at most one row per album and never touches photos.
-  const [rows, totalRow] = await Promise.all([
-    c.env.DB.prepare(
-      `SELECT name, photo_count, cover_photo_id, content_hash, latest_date, owner_email, shared_with, cover_framing FROM albums
-       ${only ? 'WHERE name = ?' : ''}${only ? filter.and : filter.where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
-    )
-      .bind(...(only ? [only] : []), ...filter.params, limit, offset)
-      .all<AlbumRow>(),
+  // Favourites is a virtual album (no albums row, never in `total`). It is asked for by name, or it leads page 1 when the
+  // caller has at least one favourite. D1: +1 statement on those requests only (see favouritesSummary), none on page 2.
+  const wantsFavourites = !only ? offset === 0 : isFavouritesAlbum(only);
+  const [rows, totalRow, favourites] = await Promise.all([
+    isFavouritesAlbum(only)
+      ? Promise.resolve({ results: [] as AlbumRow[] })
+      : c.env.DB.prepare(
+          `SELECT name, photo_count, cover_photo_id, content_hash, latest_date, owner_email, shared_with, cover_framing FROM albums
+           ${only ? 'WHERE name = ?' : ''}${only ? filter.and : filter.where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
+        )
+          .bind(...(only ? [only] : []), ...filter.params, limit, offset)
+          .all<AlbumRow>(),
     // Counts every visible album, not just a filtered one.
     c.env.DB.prepare(`SELECT COUNT(*) AS total FROM albums${filter.where}`)
       .bind(...filter.params)
       .first<{ total: number }>(),
+    wantsFavourites ? favouritesEntry(c.env.DB, user) : Promise.resolve(null),
   ]);
+  const lead = favourites && (isFavouritesAlbum(only) || favourites.photoCount > 0) ? [favourites] : [];
 
   return c.json({
-    albums: rows.results.map((r) => {
+    albums: [...lead, ...rows.results].map((r) => {
+      if ('virtual' in r) return r;
       const owns = r.owner_email === user.email;
       return {
         name: r.name,
