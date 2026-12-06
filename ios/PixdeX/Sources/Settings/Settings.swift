@@ -1,9 +1,12 @@
 import Foundation
 
-/// Which photos the app indexes. The album case holds a Photos album local identifier.
+/// Which photos the app indexes. The album case holds a Photos album local identifier. The year case holds a
+/// calendar year. Stored values from older builds (favourites, album) still decode.
 enum SourceFilter: Codable, Equatable {
     case favourites
     case album(String)
+    case year(Int)
+    case all
 }
 
 /// App settings in UserDefaults. Pass a test suite to keep tests away from the app defaults.

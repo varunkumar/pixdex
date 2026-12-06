@@ -69,3 +69,34 @@ Rules:
   files and `species/IN.json`, `IN.bin`, `IN-KA.json`, `IN-KA.bin`. The build copies the folder into the app when
   it exists. Without it the app builds and each model step fails.
 - Cost: about 5 requests for each new photo, 1 for a known photo. Spike: 6.1 s per photo with species off, 12.8 s on.
+
+## Sync
+
+`SyncEngine` (`ios/PixdeX/Sources/Sync/`) walks the photos of `Settings.filter` and calls `PhotoPipeline.process` for
+each. It runs in the foreground only.
+
+- At the start, it calls `availability()` once. If the list has problems, it processes no photo and shows them in
+  `blocked`.
+- Photos run one at a time, in batches of 25, newest first. The engine checks the thermal policy before each photo.
+- `ThermalPolicy`: serious or critical heat pauses. Not charging waits when `chargingOnly` is on. Otherwise it runs.
+  A paused or waiting engine sleeps until a thermal or battery notification. It uses no timer.
+- A 401 stops the run and sets `needsToken`. Other failures are counted, shown (last 20, no paths) and not retried
+  in the same run. A cloud-only photo is counted and is not marked done.
+- The idle timer is off while the engine runs. iOS suspends the app in the background, so the engine stops after the
+  current photo and saves. The user taps Start again. There are no background modes.
+- `SourceFilter`: `favourites`, `album(localIdentifier)`, `year(Int)` (one calendar year), `all`. The fetch is images
+  only, no hidden assets, newest first.
+
+`SyncState` is one JSON file, `Application Support/PixdeX/sync-state.json`. It is excluded from iCloud backup. It is
+written atomically after each batch, and on stop. It holds:
+
+- `idToLocalIdentifier`: photo id to Photos local identifier. The engine writes it for `sent` and for `skippedKnown`
+  with an id.
+- `doneIdentifiers`: local identifiers that ended `sent` or `skippedKnown`. A resume skips them with no request.
+- `lastIndex`: index of the last handled photo.
+
+Contract for the web view and the originals code: read `SyncState.idToLocalIdentifier` to open an original in Photos.
+The map is private. Keep it out of UserDefaults and out of logs.
+
+Cost: about 5 requests for each new photo, and 1 for a known photo. No change to Worker CPU or D1 use. Spike: 6.1 s
+per photo (species off), 12.8 s (on). The phone reached serious heat after 4 to 11 photos.
