@@ -80,6 +80,8 @@ A moving collage of the photos of one album.
 - Select the look icon: Depth drift (photos float in layers), Memory table (prints on a wooden table) or Story river
   (photos on a ribbon of light).
 - The photos play in the order of your taps, 4 in each scene of 12 seconds. 20 photos play for about 1 minute.
+- The show uses the originals. It starts with the preview pictures, and each photo becomes sharp when its original
+  arrives. A video or a picture waits for the originals. If an original does not load, the preview picture stays.
 - Select the "Edit photos" icon to change the pick. The browser keeps the pick for each album.
 - Play or pause, and drag the timeline. Swipe, or press left or right, to change the scene. Space plays or pauses.
 - Select a photo to see it. From there, open the photo page. "Back" returns to the same moment.
