@@ -13,6 +13,7 @@ import { pendingSpeciesSql, SPECIES_ROWS_BY_HASH_SQL } from '../src/routes/inges
 import { mosaicPhotosSql } from '../src/routes/mosaic';
 import { galaxySql, togetherSql } from '../src/routes/galaxy';
 import { carouselSql } from '../src/routes/carousel';
+import { isFavoriteSql } from '../src/db/favorites';
 
 import { ON_THIS_DAY_SQL } from '../src/insights/onThisDay';
 import { PEOPLE_SQL } from '../src/insights/people';
@@ -348,6 +349,13 @@ describe('insight query plans', () => {
 });
 
 // Keep last: it gathers table statistics.
+describe('favourites', () => {
+  it('the favourite flag probes the primary key of favorites, per returned row', async () => {
+    const p = await plan(`SELECT photos.id, ${isFavoriteSql('photos.id')} FROM photos LIMIT 5`, U.email);
+    expect(p).toMatch(/SEARCH favorites USING (COVERING )?INDEX sqlite_autoindex_favorites_\d \(user_email=\? AND photo_id=\?\)|SEARCH favorites USING PRIMARY KEY \(user_email=\? AND photo_id=\?\)/);
+  });
+});
+
 describe('ignored-face indexes leave the older queries alone, with or without table statistics', () => {
   const covers = `SELECT * FROM (SELECT ROW_NUMBER() OVER (PARTITION BY f.person_id ORDER BY f.det_score DESC, f.id) AS rn, f.id
     FROM faces f JOIN photos ph ON ph.id = f.photo_id WHERE f.assign_status IN ('confirmed', 'auto') AND f.person_id IS NOT NULL) WHERE rn = 1`;

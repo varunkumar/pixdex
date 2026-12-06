@@ -122,6 +122,8 @@ export interface PhotoRow {
 
 export interface SerializedPhoto {
   id: string;
+  /** Whether the caller favourited this photo. Private to the caller. Absent where the route does not look it up. */
+  favorite?: boolean;
   contentHash?: string;
   source?: string;
   path: string | null;
@@ -262,10 +264,12 @@ export function searchTextForRow(row: PhotoRow): string {
  * Tolerates partial rows (e.g. a SELECT that only projects a subset of
  * columns for cost reasons) by defaulting missing array columns to [].
  */
-export function serializePhoto(row: PhotoRow, canEdit: boolean): SerializedPhoto {
+export function serializePhoto(row: PhotoRow, canEdit: boolean, favorite?: boolean): SerializedPhoto {
   const eff = effectiveText(row);
   return {
     id: row.id,
+    // Only routes that look it up set it (photo detail, search, PATCH). Absent means unknown, so the UI hides the heart.
+    ...(favorite === undefined ? {} : { favorite }),
     contentHash: row.content_hash,
     source: row.source,
     // The owner's local path and Drive file id never reach viewers (they cannot use either).
