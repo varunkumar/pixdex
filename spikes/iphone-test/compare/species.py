@@ -1,8 +1,8 @@
 """THROWAWAY: compares the app's species code with the Mac species sidecar on the same images.
 
 Usage: python3 species.py <models> <app regions> <sidecar regions> <region> <work folder> <tsx> <image> [...]
-       python3 species.py --report <report.json> <copies folder> <sidecar regions> <region> <work folder> <tsx>
-The first form runs the app code on this Mac. The second form reads the results that the iPhone made.
+       python3 species.py --report <report.json> <copies folder> <sidecar regions> <work folder> <tsx>
+The first form runs the app code on this Mac. The second form reads the results that the iPhone made, each with its region.
 Run with the Python that runs the species sidecar. The images stay on this computer.
 """
 import glob
@@ -14,10 +14,12 @@ import sys
 
 here = os.path.dirname(os.path.abspath(__file__))
 if sys.argv[1] == "--report":
-    report_file, copies, sidecar_regions, region, work, tsx = sys.argv[2:8]
+    report_file, copies, sidecar_regions, work, tsx = sys.argv[2:7]
     os.makedirs(work, exist_ok=True)
     with open(report_file) as f:
-        ours = {f"{copies}/{p['speciesFile']}": p["species"] for p in json.load(f)["photos"] if p.get("species")}
+        photos = {f"{copies}/{p['speciesFile']}": p for p in json.load(f)["photos"] if p.get("species")}
+    ours = {path: p["species"] for path, p in photos.items()}
+    regions = {path: p["region"] for path, p in photos.items()}
 else:
     models, app_regions, sidecar_regions, region, work, tsx, *images = sys.argv[1:]
     os.makedirs(work, exist_ok=True)
@@ -28,17 +30,19 @@ else:
                     f"{pipeline}/Species.swift", f"{work}/main.swift"], check=True)
     ours = json.loads(subprocess.run([binary, models, app_regions, region, *images],
                                      check=True, capture_output=True).stdout)
+    regions = {path: region for path in ours}
 
-cached = f"{sidecar_regions}/{region}.bioclip-2.5.v2.npz"
-if not os.path.exists(cached):
-    sys.exit(f"no cache {cached}")
+for name in sorted(set(regions.values())):
+    cached = f"{sidecar_regions}/{name}.bioclip-2.5.v2.npz"
+    if not os.path.exists(cached):  # the sidecar would build and write it
+        sys.exit(f"no cache {cached}")
 os.environ["SPECIES_REGIONS_DIR"] = sidecar_regions
 sys.path.insert(0, f"{here}/../../../agent/sidecar")
 sys.dont_write_bytecode = True
 import species_server  # noqa: E402  the real Mac code
 from PIL import Image  # noqa: E402
 
-reference = {path: species_server.identify(Image.open(path).convert("RGB"), region) for path in ours}
+reference = {path: species_server.identify(Image.open(path).convert("RGB"), regions[path]) for path in ours}
 
 
 def decide(detections, name):
