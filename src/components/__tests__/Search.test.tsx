@@ -62,6 +62,21 @@ describe('Search (plain mode)', () => {
     expect(await screen.findByRole('button', { name: 'Best rated' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('sorts by best rated at first, and Best match stays in the URL when it is chosen', async () => {
+    const { router } = go('/search?q=eagle');
+    await waitFor(() =>
+      expect(workerApiClient.searchPage).toHaveBeenCalledWith(expect.objectContaining({ q: 'eagle', sort: 'rating' }))
+    );
+    expect(await screen.findByRole('button', { name: 'Best rated' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Best match' }));
+    await waitFor(() => expect(router.state.location.search).toContain('sort=relevance'));
+    await waitFor(() => {
+      const last = vi.mocked(workerApiClient.searchPage).mock.lastCall![0];
+      expect(last).toMatchObject({ q: 'eagle' });
+      expect(last.sort).toBeUndefined();
+    });
+  });
+
   it('runs from the URL on load and fills the bar from it', async () => {
     renderWithProviders(<Search />, { route: '/search?q=big+cat&album=Kanha&page=2&size=24' });
 
@@ -69,6 +84,7 @@ describe('Search (plain mode)', () => {
       expect(workerApiClient.searchPage).toHaveBeenCalledWith({
         q: 'big cat',
         album: 'Kanha',
+        sort: 'rating',
         limit: 24,
         offset: 24,
       })
@@ -112,7 +128,7 @@ describe('Search (plain mode)', () => {
   it('searches by album alone', async () => {
     renderWithProviders(<Search />, { route: '/search?album=Kanha' });
     await waitFor(() =>
-      expect(workerApiClient.searchPage).toHaveBeenCalledWith({ q: '', album: 'Kanha', limit: 12, offset: 0 })
+      expect(workerApiClient.searchPage).toHaveBeenCalledWith({ q: '', album: 'Kanha', sort: 'rating', limit: 12, offset: 0 })
     );
   });
 
@@ -258,6 +274,7 @@ describe('Search (plain mode)', () => {
         expect(workerApiClient.searchPage).toHaveBeenCalledWith({
           q: '',
           album: '',
+          sort: 'rating',
           limit: 12,
           offset: 0,
           from: '2025-06-01',

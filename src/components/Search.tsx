@@ -25,8 +25,8 @@ import PhotoGrid from './PhotoGrid';
 import SortIcons from './SortIcons';
 
 const SORT_OPTIONS: { value: PhotoSort | 'relevance'; label: string; icon?: IconType; text?: string }[] = [
-  { value: 'relevance', label: 'Best match', icon: TbTarget },
   { value: 'rating', label: 'Best rated', icon: TbStar },
+  { value: 'relevance', label: 'Best match', icon: TbTarget },
   { value: 'date', label: 'Newest first', icon: TbCalendar },
   { value: 'name', label: 'Alphabetical', text: 'A-Z' },
 ];
@@ -71,7 +71,7 @@ const Search = () => {
   const onThisDay = params.get('onThisDay') ?? '';
   const peopleKey = people.join(',');
   const knownKey = known.join(',');
-  const sort = (SORT_OPTIONS.find((o) => o.value === params.get('sort'))?.value ?? 'relevance') as PhotoSort | 'relevance';
+  const sort = (SORT_OPTIONS.find((o) => o.value === params.get('sort'))?.value ?? 'rating') as PhotoSort | 'relevance';
   const [text, setText] = useState(rawQ);
   const [syncedQ, setSyncedQ] = useState(rawQ);
 
@@ -346,7 +346,7 @@ const Search = () => {
                   label="Sort results"
                   options={SORT_OPTIONS}
                   value={sort}
-                  onChange={(value) => update({ sort: value === 'relevance' ? null : value }, { resetPage: true })}
+                  onChange={(value) => update({ sort: value === 'rating' ? null : value }, { resetPage: true })}
                 />
                 <ColumnsToggle />
               </Group>

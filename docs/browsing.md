@@ -21,7 +21,7 @@ The timeline has the same people filter as [Search](search.md).
 
 - The album list shows the cover, name, photo count, date, average rating and
   sharing.
-- You can sort by date, name, size or rating.
+- You can sort by date, name, size or rating. An album opens with the best rated photos first.
 - "← All albums" returns to the same page and sort of the list.
 - The owner selects a cover with the "Set as cover" icon on a photo. The current
   cover has a blue "Cover" badge.
@@ -73,7 +73,7 @@ The Mosaic, the People Galaxy and the album slideshow have their own guide: [sho
 The home page shows these parts:
 
 - The number of photos and albums.
-- **On this day:** your photos from today, plus or minus two days, in earlier years. Each year shows at most 12
+- **On this day:** your photos from today, plus or minus one day, in earlier years. Each year shows at most 12
   photos, best score first. Select a photo to open it.
 - **Your photo habits:** facts about your own photos, as tiles. Select a tile to see its chart. Select a topic to
   filter the tiles.
