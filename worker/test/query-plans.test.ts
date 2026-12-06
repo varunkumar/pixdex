@@ -13,7 +13,7 @@ import { pendingSpeciesSql, SPECIES_ROWS_BY_HASH_SQL } from '../src/routes/inges
 import { mosaicPhotosSql } from '../src/routes/mosaic';
 import { galaxySql, togetherSql } from '../src/routes/galaxy';
 import { carouselSql } from '../src/routes/carousel';
-import { isFavoriteSql } from '../src/db/favorites';
+import { albumPick, isFavoriteSql } from '../src/db/favorites';
 
 import { ON_THIS_DAY_SQL } from '../src/insights/onThisDay';
 import { PEOPLE_SQL } from '../src/insights/people';
@@ -350,6 +350,21 @@ describe('insight query plans', () => {
 
 // Keep last: it gathers table statistics.
 describe('favourites', () => {
+  it('the favourites search starts from the favorites rows of the caller, with no scan of photos', async () => {
+    const pick = albumPick(U, '@favourites', 'album', 'photos.id');
+    const scope = scopeFor(U, 'photos.album');
+    const p = await plan(
+      `SELECT photos.*, ${isFavoriteSql('photos.id')} FROM photos WHERE 1=1 AND ${pick.sql}${scope.sql}
+       ORDER BY photos.date_time DESC, last_indexed DESC LIMIT 20 OFFSET 0`,
+      U.email,
+      ...pick.params,
+      ...scope.params
+    );
+    expect(p).not.toMatch(/SCAN photos/);
+    expect(p).toMatch(/SEARCH favorites USING/);
+    expect(p).toMatch(/SEARCH photos USING/);
+  });
+
   it('the favourite flag probes the primary key of favorites, per returned row', async () => {
     const p = await plan(`SELECT photos.id, ${isFavoriteSql('photos.id')} FROM photos LIMIT 5`, U.email);
     expect(p).toMatch(/SEARCH favorites USING (COVERING )?INDEX sqlite_autoindex_favorites_\d \(user_email=\? AND photo_id=\?\)|SEARCH favorites USING PRIMARY KEY \(user_email=\? AND photo_id=\?\)/);
