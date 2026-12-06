@@ -10,6 +10,7 @@ import Albums from '../Albums';
 vi.mock('../../services/api/WorkerApiClient', () => ({
   workerApiClient: {
     searchPage: vi.fn(),
+    getMe: vi.fn(),
     getAlbumsPage: vi.fn(),
     getAlbumContents: vi.fn(),
     setAlbumCover: vi.fn(),
@@ -58,6 +59,8 @@ function renderAlbum(route = '/albums/Kanha') {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.localStorage.clear();
+  vi.mocked(workerApiClient.getMe).mockResolvedValue({ email: 'v@x', admin: false });
   vi.mocked(workerApiClient.searchPage).mockResolvedValue({ results: [makePhoto()], total: 1 });
   vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue({
     albums: [
@@ -439,31 +442,154 @@ describe('AlbumPhotos hero', () => {
   });
 });
 
-describe('AlbumPhotos slideshow entry', () => {
-  const album = (photoCount: number) =>
-    vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue({
-      albums: [{ name: 'Kanha', photoCount, coverPhotoId: 'c', coverThumbnailUrl: null, latestDate: null, role: 'viewer' }],
-      total: 1,
-    });
-  const entry = () => screen.queryByRole('link', { name: 'Slideshow' });
-  const webGpu = () => Object.defineProperty(navigator, 'gpu', { configurable: true, value: {} });
-  afterEach(() => delete (navigator as unknown as Record<string, unknown>).gpu);
+const album = (photoCount: number, role: 'owner' | 'viewer' = 'viewer') =>
+  vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue({
+    albums: [{ name: 'Kanha', photoCount, coverPhotoId: 'c', coverThumbnailUrl: null, latestDate: null, role }],
+    total: 1,
+  });
+const webGpu = () => Object.defineProperty(navigator, 'gpu', { configurable: true, value: {} });
+const noWebGpu = () => delete (navigator as unknown as Record<string, unknown>).gpu;
+const button = (name: string | RegExp) => screen.queryByRole('button', { name });
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 
-  it('links to the slideshow of an album with 12 photos, also for a viewer', async () => {
+describe('AlbumPhotos slideshow menu', () => {
+  afterEach(noWebGpu);
+  const open = async () => fireEvent.click(await screen.findByRole('button', { name: 'Slideshow' }));
+  const item = (name: string) => screen.queryByRole('menuitem', { name });
+
+  it('offers both shows of an album with 4 photos, also to a viewer', async () => {
     webGpu();
-    album(12);
-    renderAlbum();
-    expect(await screen.findByRole('link', { name: 'Slideshow' })).toHaveAttribute('href', '/albums/Kanha/slideshow');
+    album(4);
+    const { router } = renderAlbum();
+    await open();
+    expect(await screen.findByRole('menuitem', { name: 'Play all photos' })).toHaveAttribute('href', '/albums/Kanha/carousel');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Create slideshow' }));
+    await waitFor(() => expect(router.state.location.search).toBe('?pick=1'));
   });
 
   it.each([
-    ['fewer than 12 photos', 11, true],
+    ['3 photos', 3, true],
+    ['1 photo', 1, true],
     ['no WebGPU', 40, false],
-  ])('has no icon with %s', async (_, count, gpu) => {
+  ])('offers the carousel only with %s', async (_, count, gpu) => {
     if (gpu) webGpu();
     album(count);
     renderAlbum();
+    await open();
+    expect(await screen.findByRole('menuitem', { name: 'Play all photos' })).toBeInTheDocument();
+    expect(item('Create slideshow')).toBeNull();
+  });
+
+  it('has no button for an album with no photos', async () => {
+    webGpu();
+    album(0);
+    renderAlbum();
     await screen.findByText('Shared with you');
-    expect(entry()).toBeNull();
+    expect(button('Slideshow')).toBeNull();
+  });
+});
+
+describe('AlbumPhotos pick mode', () => {
+  const photo = (n: number) => makePhoto({ id: `p${n}`, filename: `f${n}.jpg`, shortCaption: `Photo ${n}`, thumbnailUrl: `/thumbnails/h${n}` });
+  const results = (from: number, count: number) => ({ results: Array.from({ length: count }, (_, i) => photo(from + i)), total: 60 });
+  const stored = (count: number) =>
+    window.localStorage.setItem(
+      'pixdex.slideshow.picks',
+      JSON.stringify({ 'v@x': { Kanha: Array.from({ length: count }, (_, i) => ({ id: `p${i + 1}`, hash: `h${i + 1}` })) } })
+    );
+  const tile = (n: number) => screen.queryByRole('button', { name: new RegExp(`^Photo ${n}(,|$)`) });
+  const tap = (n: number) => fireEvent.click(tile(n)!);
+  const count = (n: number) => expect(screen.getByRole('status')).toHaveTextContent(`${n} of 20`);
+  const picking = async (route = '/albums/Kanha?pick=1') => {
+    const view = renderAlbum(route);
+    await screen.findByRole('button', { name: 'Done' });
+    await waitFor(() => expect(tile(1)).not.toBeNull());
+    return view;
+  };
+
+  beforeEach(() => {
+    webGpu();
+    album(60, 'owner');
+    vi.mocked(workerApiClient.searchPage).mockResolvedValue(results(1, 24));
+  });
+  afterEach(noWebGpu);
+
+  it('picks and removes with a tap, numbers the picks and opens no photo', async () => {
+    const { router } = await picking();
+    expect(screen.queryByRole('link', { name: /^Photo 1(,|$)/ })).toBeNull();
+    tap(3);
+    tap(1);
+    count(2);
+    expect(tile(3)).toHaveAttribute('aria-pressed', 'true');
+    expect(tile(3)).toHaveTextContent('1');
+    expect(tile(1)).toHaveTextContent('2');
+    tap(3);
+    count(1);
+    expect(tile(3)).toHaveAttribute('aria-pressed', 'false');
+    expect(router.state.location.pathname).toBe('/albums/Kanha');
+  });
+
+  it('shows no owner control on the tiles', async () => {
+    await picking();
+    expect(screen.queryAllByRole('button', { name: /^Set as cover/ })).toHaveLength(0);
+    expect(button('Slideshow')).toBeNull();
+  });
+
+  it('offers Play at 4 photos, and says how many more it needs before', async () => {
+    const { router } = await picking();
+    tap(1);
+    tap(2);
+    expect(screen.getByText('Pick 2 more photos to play.')).toBeInTheDocument();
+    expect(button('Play')).toBeNull();
+    tap(3);
+    expect(screen.getByText('Pick 1 more photo to play.')).toBeInTheDocument();
+    tap(4);
+    click('Play');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/albums/Kanha/slideshow'));
+    expect(router.state.location.state).toEqual({ fromApp: true });
+  });
+
+  it('removes from the bar, clears, and ends with Done', async () => {
+    stored(2);
+    const { router } = await picking();
+    count(2);
+    click('Remove photo 1');
+    count(1);
+    expect(tile(2)).toHaveTextContent('1');
+    click('Clear');
+    count(0);
+    expect(button('Clear')).toBeNull();
+    click('Done');
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+  });
+
+  it('adds no photo after 20, and still removes one', async () => {
+    stored(20);
+    await picking();
+    count(20);
+    expect(screen.getByText('20 photos is the limit')).toBeInTheDocument();
+    expect(tile(21)).toBeNull();
+    tap(20);
+    count(19);
+    expect(tile(21)).not.toBeNull();
+  });
+
+  it('keeps the picks when the page changes', async () => {
+    const { router } = await picking();
+    tap(1);
+    vi.mocked(workerApiClient.searchPage).mockResolvedValue(results(25, 24));
+    await router.navigate('/albums/Kanha?pick=1&page=2');
+    await waitFor(() => expect(tile(25)).not.toBeNull());
+    tap(25);
+    count(2);
+    expect(tile(25)).toHaveTextContent('2');
+  });
+
+  it('ignores pick mode without WebGPU', async () => {
+    noWebGpu();
+    renderAlbum('/albums/Kanha?pick=1');
+    expect(await screen.findByRole('link', { name: /^Photo 1(,|$)/ })).toBeInTheDocument();
+    expect(button('Done')).toBeNull();
   });
 });

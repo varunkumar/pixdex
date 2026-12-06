@@ -28,6 +28,13 @@ export const smooth = (x: number): number => {
 };
 export const mix = (a: number, b: number, share: number) => a + (b - a) * share;
 
+/**
+ * How far card `j` of a scene is to the front, 0 to 1. `u` counts scenes from the start of its scene. Card `j` has
+ * the quarter of the scene from `j / 4`. It goes back while the next one comes. With `stays` it does not go back.
+ */
+export const turn = (u: number, j: number, stays: boolean): number =>
+  smooth((u - (0.01 + j * 0.245)) / 0.09) * (stays ? 1 : 1 - smooth((u - (0.245 + j * 0.245)) / 0.09));
+
 /** The scenes to draw: the one of the moment and its neighbours. */
 export const near = (m: Moment): number[] => [m.current - 1, m.current, m.current + 1].filter((k) => k >= 0 && k < m.scenes);
 

@@ -1,16 +1,16 @@
 import { usePageTitle } from '../hooks/usePageTitle';
-import { ActionIcon, Badge, Button, Group, Stack, Tabs, Text, Title, Tooltip } from '@mantine/core';
+import { Badge, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import type { IconType } from 'react-icons';
 import { TbCalendar, TbStar } from 'react-icons/tb';
-import { MdSlideshow } from 'react-icons/md';
-import { Link, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useLastAddress } from '../hooks/useLastAddress';
 import { useListParams } from '../hooks/useListParams';
+import { useMe } from '../hooks/useMe';
 import { hasWebGpu } from '../mosaic/support';
-import { MIN_SLIDESHOW_PHOTOS } from '../slideshow/timeline';
+import { togglePick, usePicks, MAX_PICKS } from '../slideshow/picks';
 import { filterPatch, parseAlbumFilter, type AlbumFilter } from '../services/albumFilter';
 import { workerApiClient, type PhotoSort } from '../services/api/WorkerApiClient';
 import { photoCaption } from '../services/text';
@@ -25,6 +25,8 @@ import PageLoading from './PageLoading';
 import PhotoGrid from './PhotoGrid';
 import SetCoverButton from './SetCoverButton';
 import ShareAlbumModal from './ShareAlbumModal';
+import PickBar from './slideshow/PickBar';
+import SlideshowMenu from './slideshow/SlideshowMenu';
 import SortIcons from './SortIcons';
 import { AvatarStack, UserAvatar } from './UserAvatar';
 
@@ -45,6 +47,11 @@ const AlbumPhotos = () => {
   const requestedSort = params.get('sort');
   const sort = SORT_OPTIONS.find((o) => o.value === requestedSort)?.value ?? 'date';
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const me = useMe();
+  const [picks, setPicks] = usePicks(me.email ?? '', name);
+  // Pick mode is in the address, so pages, filters and Back keep it. It waits for the viewer, whose picks it shows.
+  const picking = params.get('pick') === '1' && !me.loading && hasWebGpu();
 
   // One filter at a time from the URL (people, then known, then species).
   const filter = useMemo(() => parseAlbumFilter(params), [params]);
@@ -80,7 +87,7 @@ const AlbumPhotos = () => {
     (requestedTab === 'people' && peopleCount > 0) || (requestedTab === 'species' && species.length > 0)
       ? requestedTab
       : 'photos';
-  const pick = (picked: AlbumFilter) => update({ ...filterPatch(picked), tab: null }, { resetPage: true });
+  const pickFilter = (picked: AlbumFilter) => update({ ...filterPatch(picked), tab: null }, { resetPage: true });
   const chipLabel = !filter
     ? ''
     : filter.kind === 'people'
@@ -170,19 +177,12 @@ const AlbumPhotos = () => {
             onChange={(value) => update({ sort: value === 'date' ? null : value }, { resetPage: true })}
           />
           <ColumnsToggle />
-          {hasWebGpu() && (summary?.photoCount ?? 0) >= MIN_SLIDESHOW_PHOTOS && (
-            <Tooltip label="Slideshow">
-              <ActionIcon
-                component={Link}
-                to={`/albums/${encodeURIComponent(name)}/slideshow`}
-                state={{ fromApp: true }}
-                size="lg"
-                variant="light"
-                aria-label="Slideshow"
-              >
-                <MdSlideshow size={20} />
-              </ActionIcon>
-            </Tooltip>
+          {!picking && (
+            <SlideshowMenu
+              album={name}
+              photoCount={summary?.photoCount ?? 0}
+              onCreate={() => update({ pick: '1', tab: null })}
+            />
           )}
         </Group>
       </Group>
@@ -202,10 +202,10 @@ const AlbumPhotos = () => {
           </Tabs.List>
         )}
         <Tabs.Panel value="people">
-          <PeopleTiles people={people} known={known} onPick={pick} />
+          <PeopleTiles people={people} known={known} onPick={pickFilter} />
         </Tabs.Panel>
         <Tabs.Panel value="species">
-          <SpeciesTiles species={species} onPick={pick} />
+          <SpeciesTiles species={species} onPick={pickFilter} />
         </Tabs.Panel>
         <Tabs.Panel value="photos">
           <Stack gap="lg">
@@ -225,11 +225,27 @@ const AlbumPhotos = () => {
             {data && data.results.length > 0 && (
               <PhotoGrid
                 photos={data.results}
+                picking={
+                  picking
+                    ? (photo) => {
+                        const hash = photo.thumbnailUrl?.replace('/thumbnails/', '');
+                        const at = picks.findIndex((p) => p.id === photo.id);
+                        // A photo with no thumbnail cannot show in the slideshow.
+                        return hash
+                          ? {
+                              number: at < 0 ? null : at + 1,
+                              full: picks.length >= MAX_PICKS,
+                              onToggle: () => setPicks(togglePick(picks, { id: photo.id, hash })),
+                            }
+                          : undefined;
+                      }
+                    : undefined
+                }
                 badges={(photo) =>
-                  isOwner && photo.id === coverId ? <CoverBadge /> : null
+                  !picking && isOwner && photo.id === coverId ? <CoverBadge /> : null
                 }
                 actions={(photo) =>
-                  isOwner && photo.id !== coverId ? (
+                  !picking && isOwner && photo.id !== coverId ? (
                     <SetCoverButton
                       label={photoCaption(photo)}
                       loading={setCover.isPending && setCover.variables === photo.id}
@@ -253,6 +269,15 @@ const AlbumPhotos = () => {
           </Stack>
         </Tabs.Panel>
       </Tabs>
+
+      {picking && (
+        <PickBar
+          picks={picks}
+          onChange={setPicks}
+          onDone={() => update({ pick: null }, { keepScroll: true })}
+          onPlay={() => navigate(`/albums/${encodeURIComponent(name)}/slideshow`, { state: { fromApp: true } })}
+        />
+      )}
 
       {sharing && summary && (
         <ShareAlbumModal album={name} sharedWith={summary.sharedWith ?? []} opened onClose={() => setSharing(false)} />

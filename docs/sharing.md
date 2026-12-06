@@ -29,7 +29,8 @@ For a first setup, see [deployment](deployment.md#first-rollout-invite-only-acce
 
 ## Originals
 
-Pages show thumbnails. "View original" and the album cover banner need the originals server on your computer.
+Pages show thumbnails. "View original", the album cover banner, the carousel and the slideshow need the originals
+server on your computer.
 
 1. Set up the tunnel and its secrets: [tunnel guide](../agent/cloudflared/README.md).
 2. For Google Drive photos, sign in with `index-drive` first.

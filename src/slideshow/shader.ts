@@ -1,10 +1,14 @@
 /** WGSL of the slideshow: a background for each look, and one quad for each sprite. Premultiplied colours. */
 
-/** Pictures that one view holds. Photo `i` uses layer `i % LAYERS`: 3 scenes of 10 photos need 30. */
-export const LAYERS = 48;
-/** The side of a layer. Each picture is stretched to the square, and the shader knows its real shape. */
-export const LAYER_PX = 400;
-export const MIP_LEVELS = 5;
+/** Pictures that one view holds: those of 3 scenes (`visiblePhotos`). Photo `i` uses layer `i % LAYERS`. */
+export const LAYERS = 12;
+/** The largest side of a layer. Each picture is stretched to the square, and the shader knows its real shape. */
+export const LAYER_PX = 1536;
+/** The side of the layers of a view whose picture has this shorter side, in pixels. */
+export const layerPx = (shortSide: number): number => (shortSide >= 1440 ? LAYER_PX : 1024);
+/** The softness numbers of the layouts count halvings of a picture of this side. */
+const SOFT_PX = 400;
+export const MIP_LEVELS = 8;
 export const UNIFORM_FLOATS = 8;
 export const SPRITE_FLOATS = 17;
 /** The look numbers of the background shader. */
@@ -173,11 +177,14 @@ fn picture(p: vec2f, half: vec2f, layer: i32, aspect: f32, soft: f32) -> vec3f {
   let uv = clamp(vec2f(0.5) + p / (half * 2.0) * cut, vec2f(0.002), vec2f(0.998));
   // The mip that matches the size on screen, then the asked softness.
   let shown = max(half.x / cut.x, half.y / cut.y) * 2.0 * u.pixel;
-  let sharp = max(0.0, log2(${LAYER_PX}.0 / max(1.0, shown)));
-  let level = min(${MIP_LEVELS - 1}.0, max(sharp, soft));
+  let side = f32(textureDimensions(pictures).x);
+  let sharp = max(0.0, log2(side / max(1.0, shown)));
+  // A soft picture looks the same with every layer size.
+  let blurred = select(0.0, soft + log2(side / ${SOFT_PX}.0), soft >= 0.05);
+  let level = min(${MIP_LEVELS - 1}.0, max(sharp, blurred));
   var sum = textureSampleLevel(pictures, smoothly, uv, layer, level).rgb;
   if (soft < 0.05) { return sum; }
-  let ringSize = exp2(soft) / ${LAYER_PX}.0 * 0.75;
+  let ringSize = exp2(soft) / ${SOFT_PX}.0 * 0.75;
   sum *= 2.0;
   for (var k = 0; k < 8; k++) {
     let angle = f32(k) * 0.7854;
