@@ -82,8 +82,13 @@ each. It runs in the foreground only.
   A paused or waiting engine sleeps until a thermal or battery notification. It uses no timer.
 - A 401 stops the run and sets `needsToken`. Other failures are counted, shown (last 20, no paths) and not retried
   in the same run. A cloud-only photo is counted and is not marked done.
+- Stop ends the run after the photo in flight. The engine never cancels a started photo: a cancelled send could
+  leave a photo on the Worker without faces or rating. The status is "stopping" until the photo returns.
 - The idle timer is off while the engine runs. iOS suspends the app in the background, so the engine stops after the
-  current photo and saves. The user taps Start again. There are no background modes.
+  current photo and saves. Each photo runs inside `beginBackgroundTask` (not a background mode) to get time to
+  finish. If that time ends first, the photo counts as failed and is not marked done. The user taps Start again.
+- The listing runs off the main thread and gives identifiers only. Done photos are dropped by identifier before the
+  loop, with a yield each 200 photos. The state file is written off the main thread, and only when it changed.
 - `SourceFilter`: `favourites`, `album(localIdentifier)`, `year(Int)` (one calendar year), `all`. The fetch is images
   only, no hidden assets, newest first.
 

@@ -10,7 +10,7 @@ struct SyncView: View {
             Section {
                 if !engine.isActive {
                     Button("Start") { engine.start() }
-                } else {
+                } else if progress.status != .stopping {
                     Button("Stop", role: .destructive) { engine.stop() }
                 }
                 Text(statusText(progress))
@@ -48,6 +48,7 @@ struct SyncView: View {
         switch progress.status {
         case .idle: return "Not running"
         case .running: return "Running"
+        case .stopping: return "Stopping after this photo"
         case .paused: return "Paused: the phone is hot"
         case .waiting: return "Waiting for the charger"
         case .blocked: return "Blocked"
