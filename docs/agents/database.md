@@ -33,6 +33,7 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the 
 
 ### Owner edits
 
+- `favorites` and `favorite_prefs` (migration 0028) are per-user tables, not derived. See [favourites](favourites.md).
 - Ingest and the agent never write `user_*` columns. Ingest indexes the override when one exists.
 - Rank with `db/rating.ts`, not with `aesthetic_score`. A reason: the owner's stars must count.
 
