@@ -8,12 +8,15 @@ const FaceTile = ({
   size = 72,
   index,
   round = false,
+  showName = true,
 }: {
   face: SerializedFace;
   size?: number;
   index?: number;
   /** Circular crop instead of a rounded square. */
   round?: boolean;
+  /** Show the person's name under the crop. */
+  showName?: boolean;
 }) => {
   const { x, y, w, h } = face.bbox;
   // Scale so the bbox fills the tile, then shift so the bbox origin sits at the tile origin.
@@ -38,7 +41,7 @@ const FaceTile = ({
           backgroundPosition: crop ? 'center' : `${-x * bgW}px ${-y * bgH}px`,
         }}
       />
-      {face.personName && (
+      {showName && face.personName && (
         <Text size="xs" ta="center" lineClamp={1} w={size}>
           {face.personName}
         </Text>

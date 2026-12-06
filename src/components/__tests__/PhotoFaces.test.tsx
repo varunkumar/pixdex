@@ -20,6 +20,7 @@ vi.mock('../../services/api/WorkerApiClient', () => ({
     matchPersonAll: vi.fn(),
     ignoreFaces: vi.fn(),
     restoreFaces: vi.fn(),
+    reviewAutoFaces: vi.fn(),
     thumbnailUrl: vi.fn((f: { thumbnailUrl: string }) => `/api${f.thumbnailUrl}`),
   },
 }));
@@ -43,6 +44,12 @@ const people = [
   { id: 'pe1', name: 'Asha', faceCount: 3, photoCount: 3, canEdit: true, cover: null },
   { id: 'pe2', name: 'Ravi', faceCount: 1, photoCount: 1, canEdit: true, cover: null },
 ];
+
+/** Opens the per-face menu and returns the item with this name. */
+const menuItem = async (person: string, item: string) => {
+  fireEvent.click(await screen.findByRole('button', { name: `Actions for ${person}` }));
+  return screen.findByRole('menuitem', { name: item });
+};
 
 const show = (canEdit = true) => renderWithProviders(<PhotoFaces photoId="p1" canEdit={canEdit} />);
 
@@ -113,9 +120,9 @@ describe('PhotoFaces', () => {
     ]);
     vi.mocked(workerApiClient.setPersonCover).mockResolvedValue(undefined);
     show();
-    const button = await screen.findByRole('button', { name: 'Set as cover' });
-    expect(button.querySelector('svg')).not.toBeNull(); // the same icon as the photo tiles
-    fireEvent.click(button);
+    const item = await menuItem('Asha', 'Set as cover');
+    expect(item.querySelector('svg')).not.toBeNull(); // the same icon as the photo tiles
+    fireEvent.click(item);
     await waitFor(() => expect(workerApiClient.setPersonCover).toHaveBeenCalledWith('pe1', 'f1'));
   });
 
@@ -129,14 +136,16 @@ describe('PhotoFaces', () => {
     ]);
     show();
     expect(await screen.findByText('Cover')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Set as cover' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Asha' }));
+    expect(await screen.findByRole('menuitem', { name: 'Not Asha' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Set as cover' })).toBeNull();
   });
 
   it('does not offer Set as cover for an unnamed face', async () => {
     vi.mocked(workerApiClient.getPhotoFaces).mockResolvedValue([face()]);
     show();
-    await screen.findByText('Unnamed');
-    expect(screen.queryByRole('button', { name: 'Set as cover' })).toBeNull();
+    await screen.findByRole('img', { name: 'Unnamed' });
+    expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull();
   });
 
   it('Not X calls rejectFace and the row refreshes', async () => {
@@ -149,10 +158,10 @@ describe('PhotoFaces', () => {
     vi.mocked(workerApiClient.getPhotoFaces).mockResolvedValueOnce([matched]).mockResolvedValue([face()]);
     vi.mocked(workerApiClient.rejectFace).mockResolvedValue(face());
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Not Asha' }));
+    fireEvent.click(await menuItem('Asha', 'Not Asha'));
     await waitFor(() => expect(workerApiClient.rejectFace).toHaveBeenCalledWith('f1', 'pe1'));
-    expect(await screen.findByText('Unnamed')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Not Asha' })).toBeNull();
+    expect(await screen.findByRole('img', { name: 'Unnamed' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Actions for Asha' })).toBeNull();
   });
 
   it('Remove name calls unassignFace', async () => {
@@ -161,7 +170,7 @@ describe('PhotoFaces', () => {
     ]);
     vi.mocked(workerApiClient.unassignFace).mockResolvedValue(face());
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove name' }));
+    fireEvent.click(await menuItem('Asha', 'Remove name'));
     await waitFor(() => expect(workerApiClient.unassignFace).toHaveBeenCalledWith('f1'));
   });
 
@@ -170,8 +179,29 @@ describe('PhotoFaces', () => {
       face({ personId: 'pe1', personName: 'Asha', status: 'auto', matchScore: 0.8 }),
     ]);
     show();
-    expect(await screen.findByRole('button', { name: 'Not Asha' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Remove name' })).toBeNull();
+    expect(await menuItem('Asha', 'Not Asha')).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Remove name' })).toBeNull();
+  });
+
+  it('Confirm on an auto-matched face calls reviewAutoFaces for that face only', async () => {
+    vi.mocked(workerApiClient.getPhotoFaces).mockResolvedValue([
+      face({ personId: 'pe1', personName: 'Asha', status: 'auto', matchScore: 0.8 }),
+    ]);
+    vi.mocked(workerApiClient.reviewAutoFaces).mockResolvedValue({ confirmed: 1, rejected: 0 } as never);
+    show();
+    fireEvent.click(await menuItem('Asha', 'Confirm'));
+    await waitFor(() =>
+      expect(workerApiClient.reviewAutoFaces).toHaveBeenCalledWith('pe1', { confirm: ['f1'], reject: [] })
+    );
+  });
+
+  it('a confirmed face has no Confirm in its menu', async () => {
+    vi.mocked(workerApiClient.getPhotoFaces).mockResolvedValue([
+      face({ personId: 'pe1', personName: 'Asha', status: 'confirmed' }),
+    ]);
+    show();
+    expect(await menuItem('Asha', 'Remove name')).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Confirm' })).toBeNull();
   });
 
   it('tells the owner when matching stopped early', async () => {
@@ -195,7 +225,7 @@ describe('PhotoFaces', () => {
       }),
     ]);
     show();
-    expect(await screen.findByText('Auto-matched')).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: 'Auto-matched' })).toBeInTheDocument();
   });
 
   it('naming a face triggers matchPersonAll for that person', async () => {
@@ -220,7 +250,7 @@ describe('PhotoFaces', () => {
     vi.mocked(workerApiClient.unassignFace).mockResolvedValue(face());
     vi.mocked(workerApiClient.assignFace).mockResolvedValue(face({ personId: 'pe2', status: 'confirmed' }));
     show();
-    fireEvent.click(await screen.findByRole('button', { name: button }));
+    fireEvent.click(await menuItem('Asha', button));
     fireEvent.click(await screen.findByPlaceholderText('Choose a person'));
     fireEvent.click(await screen.findByRole('option', { name: 'Ravi' }));
     await waitFor(() =>
@@ -259,7 +289,7 @@ describe('PhotoFaces', () => {
     ]);
     vi.mocked(workerApiClient.unassignFace).mockRejectedValue(new Error('x'));
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove name' }));
+    fireEvent.click(await menuItem('Asha', 'Remove name'));
     expect(await screen.findByText('Something went wrong, try again')).toBeInTheDocument();
   });
 
@@ -273,6 +303,7 @@ describe('PhotoFaces', () => {
     for (const name of [/^Not /, 'Remove name', 'New person', 'Set as cover']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
+    expect(screen.queryByRole('button', { name: /^Actions for/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Existing person' })).not.toBeInTheDocument();
     // The name comes from the faces response; the people list (management only) is never requested.
     expect(workerApiClient.getPeople).not.toHaveBeenCalled();
@@ -316,7 +347,7 @@ describe('PhotoFaces: ignoring faces', () => {
     const link = await screen.findByRole('button', { name: 'Ignored faces (1)' });
     expect(link).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getAllByTestId('face-row')).toHaveLength(1);
-    expect(screen.queryByText('Ignored')).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Ignored' })).toBeNull();
     fireEvent.click(link);
     expect(screen.getAllByTestId('face-row')).toHaveLength(2);
     expect(screen.getByRole('img', { name: 'Face 2' })).toBeInTheDocument();
@@ -335,7 +366,7 @@ describe('PhotoFaces: ignoring faces', () => {
     vi.mocked(workerApiClient.getPhotoFaces).mockResolvedValue([face({ ignored: true })]);
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Ignored faces (1)' }));
-    expect(screen.getByText('Ignored')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Ignored' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ignore' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'New person' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
@@ -345,14 +376,14 @@ describe('PhotoFaces: ignoring faces', () => {
   it('has no Ignore on a named face', async () => {
     vi.mocked(workerApiClient.getPhotoFaces).mockResolvedValue([face({ status: 'auto', personId: 'pe1', personName: 'Asha' })]);
     show();
-    await screen.findByRole('button', { name: 'Not Asha' });
+    await screen.findByRole('button', { name: 'Actions for Asha' });
     expect(screen.queryByRole('button', { name: 'Ignore' })).toBeNull();
   });
 
   it('shows a viewer neither control', async () => {
     vi.mocked(workerApiClient.getPhotoFaces).mockResolvedValue([face({ ignored: true })]);
     show(false);
-    expect(await screen.findByText('Unnamed')).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: 'Unnamed' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Ignore' })).toBeNull();
   });

@@ -1,6 +1,7 @@
-import { Badge, Button, Card, Group, Rating, Stack, TagsInput, Text, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Badge, Button, Group, Rating, Stack, TagsInput, Text, TextInput, Tooltip } from '@mantine/core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { TbPencil, TbX } from 'react-icons/tb';
 import { workerApiClient } from '../services/api/WorkerApiClient';
 import type { PhotoReviewPatch, SerializedPhoto } from '../types/api';
 
@@ -27,7 +28,8 @@ const PhotoReview = ({ photo }: { photo: SerializedPhoto }) => {
   if (!photo.canEdit) return null;
 
   const overrides = photo.overrides;
-  const edited = !!overrides && (overrides.shortCaption != null || overrides.subjects != null || overrides.tags != null);
+  const edited =
+    !!overrides && (overrides.shortCaption != null || overrides.subjects != null || overrides.tags != null);
 
   const startEditing = () => {
     setCaption(photo.shortCaption ?? '');
@@ -37,69 +39,80 @@ const PhotoReview = ({ photo }: { photo: SerializedPhoto }) => {
   };
 
   return (
-    <Card withBorder>
-      <Stack gap="sm">
-        <Group justify="space-between">
-          <Title order={2} size="h5">Your review {edited && <Badge ml="xs" variant="light">edited</Badge>}</Title>
-          {!editing && (
-            <Button size="xs" variant="light" onClick={startEditing}>
-              Edit details
-            </Button>
-          )}
-        </Group>
-
-        <Group gap="sm">
-          <Rating
-            aria-label="Your rating"
-            value={photo.userRating ?? 0}
-            onChange={(value) => save.mutate({ userRating: value })}
-            size="lg"
-          />
-          {photo.userRating != null && (
-            <Button size="compact-xs" variant="subtle" onClick={() => save.mutate({ userRating: null })}>
-              Clear rating
-            </Button>
-          )}
-          {photo.combinedScore != null && (
+    <Stack gap="sm">
+      <Group gap="sm" wrap="wrap">
+        <Rating
+          aria-label="Your rating"
+          value={photo.userRating ?? 0}
+          onChange={(value) => save.mutate({ userRating: value })}
+          size="lg"
+        />
+        {photo.combinedScore != null && (
+          <Tooltip label={photo.userRating != null ? 'Your stars + AI aesthetics' : 'AI aesthetics only'}>
             <Text size="sm" c="dimmed">
-              Overall {photo.combinedScore.toFixed(1)} / 10
-              {photo.userRating != null ? ' (your stars + AI aesthetics)' : ' (AI aesthetics only)'}
+              {photo.combinedScore.toFixed(1)} / 10
             </Text>
+          </Tooltip>
+        )}
+        {edited && (
+          <Badge variant="light" size="sm">
+            edited
+          </Badge>
+        )}
+        <Group gap={4} ml="auto" wrap="nowrap">
+          {photo.userRating != null && (
+            <Tooltip label="Clear rating">
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                aria-label="Clear rating"
+                onClick={() => save.mutate({ userRating: null })}
+              >
+                <TbX aria-hidden />
+              </ActionIcon>
+            </Tooltip>
+          )}
+          {!editing && (
+            <Tooltip label="Edit title, subjects and tags">
+              <ActionIcon variant="subtle" color="gray" aria-label="Edit details" onClick={startEditing}>
+                <TbPencil aria-hidden />
+              </ActionIcon>
+            </Tooltip>
           )}
         </Group>
+      </Group>
 
-        {editing && (
-          <Stack gap="sm">
-            <TextInput label="Title" value={caption} maxLength={80} onChange={(e) => setCaption(e.currentTarget.value)} />
-            <TagsInput label="Subjects (species)" value={subjects} onChange={setSubjects} />
-            <TagsInput label="Tags" value={tags} onChange={setTags} />
-            <Group gap="sm">
+      {editing && (
+        <Stack gap="sm">
+          <TextInput label="Title" value={caption} maxLength={80} onChange={(e) => setCaption(e.currentTarget.value)} />
+          <TagsInput label="Subjects (species)" value={subjects} onChange={setSubjects} />
+          <TagsInput label="Tags" value={tags} onChange={setTags} />
+          <Group gap="sm">
+            <Button
+              loading={save.isPending}
+              onClick={() => save.mutate({ caption: caption.trim() || null, subjects, tags })}
+            >
+              Save
+            </Button>
+            <Button variant="default" onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
+            {edited && (
               <Button
+                variant="subtle"
+                color="red"
                 loading={save.isPending}
-                onClick={() => save.mutate({ caption: caption.trim() || null, subjects, tags })}
+                onClick={() => save.mutate({ caption: null, subjects: null, tags: null })}
               >
-                Save
+                Reset to AI
               </Button>
-              <Button variant="default" onClick={() => setEditing(false)}>
-                Cancel
-              </Button>
-              {edited && (
-                <Button
-                  variant="subtle"
-                  color="red"
-                  loading={save.isPending}
-                  onClick={() => save.mutate({ caption: null, subjects: null, tags: null })}
-                >
-                  Reset to AI
-                </Button>
-              )}
-            </Group>
-          </Stack>
-        )}
+            )}
+          </Group>
+        </Stack>
+      )}
 
-        {save.error && <Text c="red">{save.error instanceof Error ? save.error.message : 'Could not save'}</Text>}
-      </Stack>
-    </Card>
+      {save.error && <Text c="red">{save.error instanceof Error ? save.error.message : 'Could not save'}</Text>}
+    </Stack>
   );
 };
 
