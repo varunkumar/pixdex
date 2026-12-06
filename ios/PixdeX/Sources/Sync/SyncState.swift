@@ -12,6 +12,8 @@ final class SyncState {
         var doneIdentifiers: [String] = []
         /// Index in the fetch list of the last photo that the engine handled.
         var lastIndex = 0
+        /// When the last complete run started. Nil until one run ends with no failure and no iCloud-only photo.
+        var lastSyncDate: Date?
     }
 
     /// What the writer gets. A copy, so that encoding and writing run off the main actor.
@@ -19,6 +21,7 @@ final class SyncState {
         var idToLocalIdentifier: [String: String]
         var doneIdentifiers: Set<String>
         var lastIndex: Int
+        var lastSyncDate: Date?
     }
 
     static let fileName = "sync-state.json"
@@ -27,6 +30,7 @@ final class SyncState {
     private(set) var idToLocalIdentifier: [String: String]
     private(set) var doneIdentifiers: Set<String>
     private(set) var lastIndex: Int
+    private(set) var lastSyncDate: Date?
     /// True when memory holds a change that the file does not. Read and written on the main actor only.
     private var dirty = false
     private let writer: (Snapshot, URL) -> Bool
@@ -40,6 +44,7 @@ final class SyncState {
         idToLocalIdentifier = stored.idToLocalIdentifier
         doneIdentifiers = Set(stored.doneIdentifiers)
         lastIndex = stored.lastIndex
+        lastSyncDate = stored.lastSyncDate
     }
 
     static var defaultDirectory: URL {
@@ -62,10 +67,24 @@ final class SyncState {
         if index != lastIndex { lastIndex = index; dirty = true }
     }
 
+    func setLastSyncDate(_ date: Date) {
+        if date != lastSyncDate { lastSyncDate = date; dirty = true }
+    }
+
+    /// Forgets which photos are done, and when the last run was. Keeps the id map: the web view needs it to open
+    /// the original of every photo that is on the server.
+    func forgetProgress() {
+        doneIdentifiers = []
+        lastIndex = 0
+        lastSyncDate = nil
+        dirty = true
+    }
+
     private func takeSnapshot() -> Snapshot? {
         guard dirty else { return nil }
         dirty = false
-        return Snapshot(idToLocalIdentifier: idToLocalIdentifier, doneIdentifiers: doneIdentifiers, lastIndex: lastIndex)
+        return Snapshot(idToLocalIdentifier: idToLocalIdentifier, doneIdentifiers: doneIdentifiers, lastIndex: lastIndex,
+                        lastSyncDate: lastSyncDate)
     }
 
     /// Writes on a background queue, in order, only when something changed.
@@ -89,7 +108,8 @@ final class SyncState {
     /// Atomic write. A failure is returned, not thrown, so that a full disk does not stop the sync.
     static func writeFile(_ snapshot: Snapshot, to url: URL) -> Bool {
         let stored = Stored(idToLocalIdentifier: snapshot.idToLocalIdentifier,
-                            doneIdentifiers: snapshot.doneIdentifiers.sorted(), lastIndex: snapshot.lastIndex)
+                            doneIdentifiers: snapshot.doneIdentifiers.sorted(), lastIndex: snapshot.lastIndex,
+                            lastSyncDate: snapshot.lastSyncDate)
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             let encoder = JSONEncoder()
