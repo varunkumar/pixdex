@@ -99,15 +99,19 @@ sequence.
 
 ## Photo details
 
-The photo page shows the camera, lens, focal length, aperture, shutter, ISO and
-GPS, if the file has them. "View original" opens the full file.
+The photo page puts the common actions at the top: Original, Drive, the album and the map.
+People show as small chips. A check means confirmed. A sparkle means auto-matched. Use the
+`...` menu on a chip to confirm, set the cover, remove the name or say "Not X".
+
+Season, environment, tags, colors and patterns show as small icon rows. The colors come from
+the photo itself. Select "Details" for the camera, lens, exposure, size and format.
 
 ## Rate and correct
 
 Use "Your review" on the photo page.
 
-- Give 1 to 5 stars.
-- Correct the title, species and tags. You cannot edit the description or caption.
+- Give 1 to 5 stars. Select the cross to clear them.
+- Select the pencil to correct the title, species and tags. You cannot edit the description or caption.
 - A new index run does not change your edits.
 - Search uses your words. A corrected species no longer matches the model's word.
 - "Reset to AI" removes your edits.
