@@ -1037,6 +1037,18 @@ button.pdx-tile-pick {
   }
 }
 
+/* Target sizes: at least 24px, and 44px on touch screens (WCAG 2.5.8, 2.5.5). */
+.pdx-detail :where(button, summary, [role='button'], a.mantine-Button-root) {
+  min-block-size: 24px;
+  min-inline-size: 24px;
+}
+@media (pointer: coarse) {
+  .pdx-detail :where(button, summary, [role='button'], a.mantine-Button-root) {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+}
+
 /* A native disclosure: a rotating chevron and a 24px-high summary (WCAG 2.5.8). */
 .pdx-disclosure > summary {
   display: flex;

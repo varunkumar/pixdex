@@ -51,6 +51,7 @@ Use these. Do not add a second variant.
 - Photo page (`PhotoDetail`): the photo is sticky on the left above 860 px. One panel holds the rest:
   `PhotoActions` (Original, Drive, album, map), `PhotoReview`, `PhotoFaces`, the description, `PhotoTags`, then
   `PhotoInfo` and the suggested caption as native `<details>`. An icon-only button needs an `aria-label` and a tooltip.
+  Controls in `.pdx-detail` are at least 24 px, and 44 px on touch screens (`pointer: coarse`).
 - People on the photo page are chips: face number, `FaceTile`, name and a status icon (check, sparkle, question mark).
   Owner actions are in one `Menu` per face. "Confirm" there uses `reviewAutoFaces` for that face only.
 - The Colors row shows real colors. `usePalette` reads the loaded thumbnail on a 32 x 32 canvas
