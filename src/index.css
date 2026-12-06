@@ -1037,7 +1037,7 @@ button.pdx-tile-pick {
 }
 @media (min-width: 861px) {
   .pdx-detail-panel {
-    max-height: calc(100vh - 110px);
+    max-height: calc(100vh - 170px);
     overflow-y: auto;
   }
 }
