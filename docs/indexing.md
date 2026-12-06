@@ -225,3 +225,7 @@ npm run dev -- backfill-species                       # all, safe to stop and st
 ```
 
 A scanned photo is not scanned again. Drive photos need a stored login from `index-drive`.
+
+## iPhone app
+
+The [iPhone app](../ios/PixdeX/README.md) indexes photos on a phone.

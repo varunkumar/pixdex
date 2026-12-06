@@ -35,6 +35,12 @@ describe('query plans (no unbounded scans on the new owner paths)', () => {
     expect(await plan(`SELECT name FROM albums WHERE name IN ${v.sql}`, ...v.params)).toMatch(/LIST SUBQUERY/);
   });
 
+  it('phone ownership reads search the content_hash index', async () => {
+    const idx = /SEARCH photos USING INDEX sqlite_autoindex_photos_\d \(content_hash=\?\)/;
+    expect(await plan('SELECT source FROM photos WHERE content_hash = ?', 'h')).toMatch(idx);
+    expect(await plan('SELECT content_hash, source, faces_scanned_model FROM photos WHERE content_hash IN (?,?)', 'a', 'b')).toMatch(idx);
+  });
+
   it('thumbnail and single-photo access join albums by primary key', async () => {
     const a = photoAccess(U, 'p');
     const p = await plan(`SELECT 1 FROM photos p${a.join} WHERE p.content_hash = ?${a.where}`, 'h', ...a.params);

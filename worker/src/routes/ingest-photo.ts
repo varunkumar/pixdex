@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import * as z from 'zod/mini';
 import type { Env } from '../types';
+import { isPhoneCaller } from '../auth';
 import { cameraTime } from '../db/cameraTime';
 import { isFavouritesAlbum } from '../db/favorites';
 import { buildPrimaryText, buildSearchText, effectiveText, ingestPhotoSchema, speciesWords, type PhotoRow } from '../db/photos';
@@ -18,6 +19,11 @@ export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
     return c.json({ error: z.flattenError(parsed.error) }, 400);
   }
   const p = parsed.data;
+  // A phone token writes only iPhone photos: a `ph://` path, which no server reads from disk, and no Drive id.
+  const phone = isPhoneCaller(c);
+  if (phone && (p.source !== 'iphone' || !p.path?.startsWith('ph://') || p.driveFileId !== undefined)) {
+    return c.json({ error: 'a phone token sends only iphone photos with a ph:// path' }, 400);
+  }
   // The virtual Favourites album owns this name, so no real album may use it.
   if (isFavouritesAlbum(p.album)) return c.json({ error: 'album name is reserved' }, 400);
   // An album owned by another user is not this owner's to write into (one point lookup, ingest only).
@@ -31,10 +37,14 @@ export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
   }
   // A re-index must not undo the owner's edits, so index their versions when set.
   const edits = await c.env.DB.prepare(
-    'SELECT user_caption, user_subjects, user_tags, short_caption, subjects, tags, species, species_model FROM photos WHERE id = ?'
+    'SELECT source, user_caption, user_subjects, user_tags, short_caption, subjects, tags, species, species_model FROM photos WHERE id = ?'
   )
     .bind(p.id)
     .first<PhotoRow>();
+  // No overwrite of a photo from another source (same read, no extra query).
+  if (phone && edits && edits.source !== 'iphone') {
+    return c.json({ error: 'photo belongs to another source' }, 409);
+  }
   const eff = edits ? effectiveText({ ...edits, subjects: JSON.stringify(p.subjects), tags: JSON.stringify(p.tags), short_caption: p.shortCaption ?? null }) : null;
   // Species the agent sent now replace the stored ones; none sent keeps them (a re-index without the species model must not erase them).
   const species: unknown[] = p.species ?? (edits?.species ? JSON.parse(edits.species) : []);

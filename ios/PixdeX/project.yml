@@ -1,0 +1,68 @@
+# Generate the Xcode project with: xcodegen generate
+name: PixdeX
+options:
+  bundleIdPrefix: app.pixdex
+  deploymentTarget:
+    iOS: "27.0"
+configFiles:
+  Debug: Signing.xcconfig
+  Release: Signing.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    # The image loops in the pipeline are far too slow without optimization.
+    SWIFT_OPTIMIZATION_LEVEL: -O
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  PixdeX:
+    type: application
+    platform: iOS
+    sources: [Sources, Assets.xcassets]
+    postCompileScripts:
+      # Core ML models and species regions (about 1.4 GB, git ignored). A clean checkout builds without them.
+      - name: Copy models
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ -d "$SRCROOT/models" ]; then
+            rsync -a --delete "$SRCROOT/models/" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/models/"
+          fi
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: PixdeX
+        UILaunchScreen:
+          UIImageName: LaunchMark
+          UIColorName: LaunchBackground
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        CFBundleURLTypes:
+          - CFBundleURLName: app.pixdex.ios
+            CFBundleURLSchemes: [pixdex]
+        NSPhotoLibraryUsageDescription: Reads your favourite photos to index them on this iPhone. Only small thumbnails and metadata are sent. Originals stay in Photos.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.pixdex.ios
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  PixdeXTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+        excludes: [Fixtures]
+      - path: Tests/Fixtures
+        buildPhase: resources
+    dependencies:
+      - target: PixdeX
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.pixdex.ios.tests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/PixdeX.app/PixdeX
+        BUNDLE_LOADER: $(TEST_HOST)
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic

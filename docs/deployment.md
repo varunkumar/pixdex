@@ -34,6 +34,9 @@ The [configuration tables](architecture.md#configuration) list each variable.
 
 - Set Pages variables for production and preview.
 - Set a Worker secret with `cd worker && npx wrangler secret put <NAME>`.
+- `INGEST_TOKEN_PHONE` and `INGEST_TOKEN_PHONE_NEXT` are optional Worker secrets for the iPhone app. They work only on
+  a short list of `/ingest/*` routes. Use `_NEXT` to rotate (steps in [indexing](agents/indexing.md)). The check costs
+  one string compare per request.
 
 ## First rollout: album sharing
 

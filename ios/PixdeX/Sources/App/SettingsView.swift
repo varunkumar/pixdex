@@ -1,0 +1,106 @@
+import Photos
+import SwiftUI
+
+/// The settings that the sync and the web view use. Plain on purpose.
+struct SettingsView: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var workerURL = ""
+    @State private var siteURL = ""
+    @State private var ownerEmail = ""
+    @State private var filterKind = FilterKind.favourites
+    @State private var year = Calendar.current.component(.year, from: Date())
+    @State private var albumID = ""
+    @State private var albums: [(id: String, title: String)] = []
+    @State private var speciesOn = false
+    @State private var chargingOnly = true
+    @State private var token = ""
+    @State private var hasToken = Keychain.token() != nil
+    @State private var tokenError = false
+
+    private enum FilterKind: Hashable { case favourites, album, year, all }
+
+    var body: some View {
+        Form {
+            Section("Servers") {
+                TextField("Worker URL", text: $workerURL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Site URL", text: $siteURL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Owner email", text: $ownerEmail).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+            }
+            Section("Ingest token") {
+                SecureField(hasToken ? "Token saved. Enter a new one to replace it" : "Token", text: $token)
+                if !token.isEmpty { Button("Save token") { saveToken() } }
+                if hasToken { Button("Remove token", role: .destructive) { Keychain.clear(); hasToken = false } }
+                if tokenError { Text("The token was not saved.").foregroundStyle(.red) }
+            }
+            Section("Photos to index") {
+                Picker("Filter", selection: $filterKind) {
+                    Text("Favourites").tag(FilterKind.favourites)
+                    Text("Album").tag(FilterKind.album)
+                    Text("Year").tag(FilterKind.year)
+                    Text("All photos").tag(FilterKind.all)
+                }
+                if filterKind == .year { Stepper("Year \(String(year))", value: $year, in: 1990...2100) }
+                if filterKind == .album {
+                    Picker("Album", selection: $albumID) {
+                        ForEach(albums, id: \.id) { Text($0.title).tag($0.id) }
+                    }
+                }
+                Toggle("Find species", isOn: $speciesOn)
+                Toggle("Only while charging", isOn: $chargingOnly)
+            }
+            if model.signedIn {
+                Section("Site") { Button("Sign out", role: .destructive) { Task { await model.signOut() } } }
+            }
+        }
+        .navigationTitle("Settings")
+        .toolbar { Button("Done") { commit(); dismiss() } }
+        .onAppear(perform: load)
+    }
+
+    private func load() {
+        let s = model.settings
+        workerURL = s.workerURL == Settings.placeholderURL ? "" : s.workerURL.absoluteString
+        siteURL = s.siteURL == Settings.placeholderURL ? "" : s.siteURL.absoluteString
+        ownerEmail = s.ownerEmail
+        speciesOn = s.speciesOn
+        chargingOnly = s.chargingOnly
+        albums = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil)
+            .objects(at: IndexSet(0..<PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil).count))
+            .map { ($0.localIdentifier, $0.localizedTitle ?? "Untitled") }
+        switch s.filter {
+        case .favourites: filterKind = .favourites
+        case .all: filterKind = .all
+        case .year(let value): filterKind = .year; year = value
+        case .album(let id): filterKind = .album; albumID = id
+        }
+    }
+
+    private func commit() {
+        let s = model.settings
+        if let url = URL(string: workerURL.trimmingCharacters(in: .whitespaces)), url.scheme == "https" { s.workerURL = url }
+        if let url = URL(string: siteURL.trimmingCharacters(in: .whitespaces)), url.scheme == "https" { s.siteURL = url }
+        s.ownerEmail = ownerEmail.trimmingCharacters(in: .whitespaces).lowercased()
+        s.speciesOn = speciesOn
+        s.chargingOnly = chargingOnly
+        switch filterKind {
+        case .favourites: s.filter = .favourites
+        case .all: s.filter = .all
+        case .year: s.filter = .year(year)
+        case .album: s.filter = albumID.isEmpty ? .favourites : .album(albumID)
+        }
+        Task { await model.refreshSession() }
+    }
+
+    private func saveToken() {
+        do {
+            try Keychain.set(token.trimmingCharacters(in: .whitespacesAndNewlines))
+            token = ""
+            hasToken = true
+            tokenError = false
+        } catch {
+            tokenError = true
+        }
+    }
+}

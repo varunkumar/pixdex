@@ -71,6 +71,7 @@ A favourite never gives access to a photo. See [favourites](favourites.md).
 | Access page and nav link | `admin` |
 
 Person ownership and private names are in [people](people.md).
+Phone sign-in: [note](iphone-app.md).
 
 ### Proxy allowlists
 

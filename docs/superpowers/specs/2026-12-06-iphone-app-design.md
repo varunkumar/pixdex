@@ -41,7 +41,7 @@ Rules:
 - Run in batches in the foreground. Stop at thermal state "serious" until it cools. Default: charging only.
 - A failed step never fails the photo (the same rule as the agent). The error goes to the log.
 - The page knows it is in the app from a user-agent suffix. Only then it shows "Open original".
-- The page asks for `pixdex-original://<contentHash>`. The app maps the hash to a `PHAsset`, and returns the bytes.
+- The page asks for `pixdex-original://<photo id>`. The app maps the id to a `PHAsset`, and returns the bytes.
 - `path` of an `iphone` photo is `ph://<localIdentifier>` and only the owner sees it.
 - The app name is `PixdeX` (bundle id `app.pixdex.ios`). The spike stays `PixdeXTest` and is not renamed.
 

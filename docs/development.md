@@ -61,6 +61,20 @@ npm run move-album -- <from> <to> [--dry-run] [--index-only]
 
 A commit with only docs or TODO files runs no test suite.
 
+## iPhone app
+
+The app is in `ios/PixdeX/`. It needs Xcode and `xcodegen`. Run the tests in the simulator only.
+
+```
+cd ios/PixdeX
+xcodegen generate
+xcodebuild test -scheme PixdeX -destination 'platform=iOS Simulator,name=iPhone 18 Pro Max'
+```
+
+- `xcodegen generate` makes the Xcode project from `project.yml`. Do not commit the project.
+- `Signing.xcconfig` holds your Apple team ID. It is not in git. Copy it from a local source, such as the spike.
+- Use any installed simulator name in the destination.
+
 ## Pull requests
 
 A big feature (work with a design or a plan) goes to `main` through a pull request.

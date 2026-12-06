@@ -1,0 +1,69 @@
+import SwiftUI
+
+/// Two tabs: the site and the sync. The sync tab holds the settings.
+struct RootView: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        TabView(selection: $model.tab) {
+            SiteScreen(model: model)
+                .tabItem { Label("Site", systemImage: "photo.on.rectangle") }
+                .tag(AppTab.site)
+            SyncScreen(model: model)
+                .tabItem { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }
+                .tag(AppTab.sync)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await model.refreshSession() } }
+        }
+    }
+}
+
+private struct SiteScreen: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let message = model.message {
+                Text(message).font(.footnote).padding(8).frame(maxWidth: .infinity).background(.thinMaterial)
+            }
+            if model.signedIn {
+                SiteWebView(siteURL: model.settings.siteURL, url: model.pageURL, loadID: model.loadID, handler: model.handler,
+                            hasSession: model.signedIn, onSessionEnded: { Task { await model.sessionEnded() } })
+            } else if !model.siteConfigured {
+                Text("Open Sync, then Settings, and enter the site URL.")
+                    .multilineTextAlignment(.center).padding()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                // No cookie: the site would redirect to the Access login page, which Google blocks here.
+                VStack(spacing: 16) {
+                    Text("Sign in to see your photos")
+                    Button("Sign in") { Task { await model.signIn() } }.buttonStyle(.borderedProminent)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task { await model.refreshSession() }
+    }
+}
+
+private struct SyncScreen: View {
+    @ObservedObject var model: AppModel
+    @State private var showSettings = false
+
+    var body: some View {
+        NavigationStack {
+            SyncView(engine: model.engine)
+                .navigationTitle("Sync")
+                .toolbar { Button("Settings") { showSettings = true } }
+                .sheet(isPresented: $showSettings, onDismiss: { model.rebuildEngineIfIdle() }) {
+                    NavigationStack { SettingsView(model: model) }
+                }
+        }
+        .task {
+            await model.requestPhotoAccess()
+            model.rebuildEngineIfIdle()
+        }
+    }
+}

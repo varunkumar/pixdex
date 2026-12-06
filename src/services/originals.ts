@@ -5,9 +5,21 @@ import type { SerializedPhoto } from '../types/api';
 // machine hosting the originals is offline. The agent streams Drive files with its own token.
 export const originalPath = (id: string) => `/api/originals/${encodeURIComponent(id)}`;
 
+// The iOS app adds this token to its user agent. Only the app can open an iPhone original.
+const APP_USER_AGENT_TOKEN = 'PixdeXApp/';
+
+/** True when the page runs inside the PixdeX iOS app web view. */
+export function isPixdexApp(userAgent: string = globalThis.navigator?.userAgent ?? ''): boolean {
+  return userAgent.includes(APP_USER_AGENT_TOKEN);
+}
+
 export function getOriginalUrl(photo: SerializedPhoto): string | null {
   if (photo.source === 'local' || photo.source === 'google_drive') {
     return originalPath(photo.id);
+  }
+  // The app's scheme handler returns the bytes from the Photos library.
+  if (photo.source === 'iphone' && isPixdexApp()) {
+    return `pixdex-original://${photo.id}`;
   }
   return null;
 }

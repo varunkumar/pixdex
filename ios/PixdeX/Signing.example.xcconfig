@@ -1,0 +1,6 @@
+// Copy this file to Signing.xcconfig (git ignores that copy). Do not put a team ID here.
+// Signing.xcconfig must hold only this line. Local.xcconfig holds your team ID.
+#include? "Local.xcconfig"
+
+// Local.xcconfig (not in git) holds one line:
+// DEVELOPMENT_TEAM = YOUR_TEAM_ID
