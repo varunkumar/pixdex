@@ -32,13 +32,13 @@ describe('PhotoReview', () => {
 
   it('clears the rating', async () => {
     renderWithProviders(<PhotoReview photo={{ ...photo, userRating: 3 }} />);
-    fireEvent.click(screen.getByText('Clear rating'));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear rating' }));
     await waitFor(() => expect(workerApiClient.updatePhoto).toHaveBeenCalledWith('p1', { userRating: null }));
   });
 
   it('saves a corrected title and subjects', async () => {
     renderWithProviders(<PhotoReview photo={photo} />);
-    fireEvent.click(screen.getByText('Edit details'));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit details' }));
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Crested hawk-eagle' } });
     fireEvent.click(screen.getByText('Save'));
     await waitFor(() =>
@@ -52,14 +52,14 @@ describe('PhotoReview', () => {
 
   it('offers a reset only once something is overridden', async () => {
     const { unmount } = renderWithProviders(<PhotoReview photo={photo} />);
-    fireEvent.click(screen.getByText('Edit details'));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit details' }));
     expect(screen.queryByText('Reset to AI')).not.toBeInTheDocument();
     unmount();
 
     renderWithProviders(
       <PhotoReview photo={{ ...photo, overrides: { shortCaption: 'x', subjects: null, tags: null } }} />
     );
-    fireEvent.click(screen.getByText('Edit details'));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit details' }));
     fireEvent.click(screen.getByText('Reset to AI'));
     await waitFor(() =>
       expect(workerApiClient.updatePhoto).toHaveBeenCalledWith('p1', { caption: null, subjects: null, tags: null })
@@ -68,7 +68,7 @@ describe('PhotoReview', () => {
 
   it('renders no review editor when the photo is not editable', () => {
     renderWithProviders(<PhotoReview photo={{ ...photo, canEdit: false }} />);
-    expect(screen.queryByText('Edit details')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit details' })).not.toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: '4' })).not.toBeInTheDocument();
   });
 });

@@ -1,11 +1,25 @@
-import { Anchor, Badge, Button, Card, Group, Select, Stack, Text, TextInput, Title } from '@mantine/core';
+import {
+  ActionIcon,
+  Anchor,
+  Badge,
+  Button,
+  Group,
+  Menu,
+  Paper,
+  Select,
+  Stack,
+  Text,
+  TextInput,
+  Tooltip,
+} from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { TbPhotoStar } from 'react-icons/tb';
+import { useState, type ReactNode } from 'react';
+import { TbBan, TbCheck, TbDots, TbPhotoStar, TbSparkles, TbUser, TbUserQuestion, TbX } from 'react-icons/tb';
 import { workerApiClient } from '../services/api/WorkerApiClient';
 import { CLOSED_SECTIONS, splitFaces, type OpenFaceSections } from '../services/faces';
 import {
   markReviewQueueStale,
+  refreshAfterReview,
   matchAfterNaming,
   noteRemovedName,
   refreshAfterIgnoring,
@@ -23,6 +37,21 @@ const STATUS_LABEL: Record<SerializedFace['status'], string> = {
   confirmed: 'Confirmed',
   unassigned: 'Unnamed',
 };
+
+const STATUS_ICON = {
+  confirmed: <TbCheck aria-hidden color="var(--mantine-color-green-7)" />,
+  auto: <TbSparkles aria-hidden color="var(--mantine-color-orange-7)" />,
+  unassigned: <TbUserQuestion aria-hidden color="var(--mantine-color-dimmed)" />,
+} as const;
+
+/** The face's status as an icon with a tooltip and a text name, so colour is never the only signal. */
+const StatusIcon = ({ label, icon }: { label: string; icon: ReactNode }) => (
+  <Tooltip label={label}>
+    <span role="img" aria-label={label} style={{ display: 'inline-flex' }}>
+      {icon}
+    </span>
+  </Tooltip>
+);
 
 const FaceRow = ({
   face,
@@ -74,6 +103,11 @@ const FaceRow = ({
     onSuccess: onChanged,
   });
 
+  const confirm = useMutation({
+    mutationFn: (personId: string) => workerApiClient.reviewAutoFaces(personId, { confirm: [face.id], reject: [] }),
+    onSuccess: () => refreshAfterReview(queryClient),
+  });
+
   const setCover = useMutation({
     mutationFn: (personId: string) => workerApiClient.setPersonCover(personId, face.id),
     onSuccess: onChanged,
@@ -90,72 +124,101 @@ const FaceRow = ({
 
   const naming = (assign.error ?? create.error) != null;
   const error =
-    assign.error ?? create.error ?? reject.error ?? unassign.error ?? setCover.error ?? ignore.error ?? restore.error;
+    assign.error ??
+    create.error ??
+    reject.error ??
+    unassign.error ??
+    confirm.error ??
+    setCover.error ??
+    ignore.error ??
+    restore.error;
   const named = face.personId != null && face.status !== 'unassigned';
   const busy =
-    assign.isPending || create.isPending || reject.isPending || unassign.isPending || setCover.isPending || ignore.isPending || restore.isPending;
+    assign.isPending ||
+    create.isPending ||
+    reject.isPending ||
+    unassign.isPending ||
+    confirm.isPending ||
+    setCover.isPending ||
+    ignore.isPending ||
+    restore.isPending;
   // Only the album owner sees (and can undo) that a face is ignored.
   const ignored = canManage && face.ignored === true;
   const isCover = named && people.find((p) => p.id === face.personId)?.cover?.id === face.id;
 
+  const statusLabel = ignored ? 'Ignored' : STATUS_LABEL[face.status];
+  const statusIcon = ignored ? <TbBan aria-hidden color="var(--mantine-color-dimmed)" /> : STATUS_ICON[face.status];
+
   return (
-    <Group data-testid="face-row" align="flex-start" wrap="nowrap" gap="md">
-      <Stack gap={2} align="center">
-        <Badge size="sm" circle>
-          {index + 1}
-        </Badge>
-        <FaceTile face={face} index={index} />
-      </Stack>
-      <Stack gap="xs" style={{ flex: 1, minWidth: 0 }}>
-        <Text size="sm" fw={500}>
-          {ignored ? 'Ignored' : STATUS_LABEL[face.status]}
-        </Text>
+    <Paper data-testid="face-row" withBorder radius="xl" p={6} pr="sm">
+      <Group gap="sm" wrap="wrap" align="center">
+        <Group gap={8} wrap="nowrap" align="center">
+          <Badge size="xs" circle variant="default">
+            {index + 1}
+          </Badge>
+          <FaceTile face={face} index={index} size={36} round showName={false} />
+          {named && (
+            <Text size="sm" fw={500} c={face.personName === null ? 'dimmed' : undefined}>
+              {face.personName ?? UNNAMED_PERSON}
+            </Text>
+          )}
+          <StatusIcon label={statusLabel} icon={statusIcon} />
+          {canManage && !ignored && named && isCover && <CoverBadge />}
+        </Group>
 
         {!canManage ? (
           named ? (
-            <>
-              <Text size="sm" c={face.personName === null ? 'dimmed' : undefined}>
-                {face.personName ?? UNNAMED_PERSON}
-              </Text>
-              {/* A person on a photo the caller does not own is never the caller's: they may only label it. */}
-              <PersonLabelEditor personId={face.personId as string} name={face.personName} />
-            </>
+            // A person on a photo the caller does not own is never the caller's: they may only label it.
+            <PersonLabelEditor personId={face.personId as string} name={face.personName} />
           ) : null
         ) : ignored ? (
-          <Button size="xs" variant="light" w="fit-content" disabled={busy} onClick={() => restore.mutate()}>
+          <Button size="compact-xs" variant="light" disabled={busy} onClick={() => restore.mutate()}>
             Restore
           </Button>
         ) : named ? (
-          <Group gap="xs">
-            <Button
-              size="xs"
-              variant="light"
-              color="red"
-              disabled={busy}
-              onClick={() => reject.mutate(face.personId as string)}
-            >
-              Not {face.personName}
-            </Button>
-            {isCover ? (
-              <CoverBadge />
-            ) : (
-              <Button
-                size="xs"
-                variant="light"
-                leftSection={<TbPhotoStar aria-hidden />}
+          <Menu position="bottom-end" withinPortal>
+            <Menu.Target>
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                aria-label={`Actions for ${face.personName ?? UNNAMED_PERSON}`}
                 disabled={busy}
-                onClick={() => setCover.mutate(face.personId as string)}
               >
-                Set as cover
-              </Button>
-            )}
-            {/* Soft: an auto face is already corrected with "Not X"; Remove name is for confirmed faces. */}
-            {face.status === 'confirmed' && (
-              <Button size="xs" variant="subtle" disabled={busy} onClick={() => unassign.mutate(face.personId as string)}>
-                Remove name
-              </Button>
-            )}
-          </Group>
+                <TbDots aria-hidden />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown>
+              {face.status === 'auto' && (
+                <Menu.Item
+                  leftSection={<TbCheck aria-hidden />}
+                  onClick={() => confirm.mutate(face.personId as string)}
+                >
+                  Confirm
+                </Menu.Item>
+              )}
+              {!isCover && (
+                <Menu.Item
+                  leftSection={<TbPhotoStar aria-hidden />}
+                  onClick={() => setCover.mutate(face.personId as string)}
+                >
+                  Set as cover
+                </Menu.Item>
+              )}
+              {/* Soft: an auto face is already corrected with "Not X"; Remove name is for confirmed faces. */}
+              {face.status === 'confirmed' && (
+                <Menu.Item leftSection={<TbX aria-hidden />} onClick={() => unassign.mutate(face.personId as string)}>
+                  Remove name
+                </Menu.Item>
+              )}
+              <Menu.Item
+                color="red"
+                leftSection={<TbBan aria-hidden />}
+                onClick={() => reject.mutate(face.personId as string)}
+              >
+                Not {face.personName}
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
         ) : creating ? (
           <Group gap="xs" align="flex-end">
             <TextInput
@@ -178,7 +241,7 @@ const FaceRow = ({
             </Button>
           </Group>
         ) : (
-          <Group gap="xs" align="flex-end">
+          <Group gap="xs" align="center" wrap="nowrap">
             <Select
               aria-label="Existing person"
               placeholder="Choose a person"
@@ -189,28 +252,54 @@ const FaceRow = ({
               disabled={busy}
               onChange={(value) => value && assign.mutate(value)}
             />
-            <Button size="xs" variant="light" onClick={() => setCreating(true)}>
+            <Button size="compact-xs" variant="light" onClick={() => setCreating(true)}>
               New person
             </Button>
-            <Button size="xs" variant="subtle" color="gray" disabled={busy} onClick={() => ignore.mutate()}>
-              Ignore
-            </Button>
+            <Tooltip label="Ignore this face">
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                aria-label="Ignore"
+                disabled={busy}
+                onClick={() => ignore.mutate()}
+              >
+                <TbBan aria-hidden />
+              </ActionIcon>
+            </Tooltip>
           </Group>
         )}
+      </Group>
 
-        {error && (
-          <Text size="xs" c="red">
-            {errorMessage(error, naming)}
-          </Text>
-        )}
-      </Stack>
-    </Group>
+      {error && (
+        <Text size="xs" c="red" mt={4}>
+          {errorMessage(error, naming)}
+        </Text>
+      )}
+    </Paper>
   );
 };
 
-const SectionLink = ({ label, count, open, onClick }: { label: string; count: number; open: boolean; onClick: () => void }) =>
+const SectionLink = ({
+  label,
+  count,
+  open,
+  onClick,
+}: {
+  label: string;
+  count: number;
+  open: boolean;
+  onClick: () => void;
+}) =>
   count === 0 ? null : (
-    <Anchor component="button" type="button" size="xs" c="dimmed" w="fit-content" aria-expanded={open} onClick={onClick}>
+    <Anchor
+      component="button"
+      type="button"
+      size="xs"
+      c="dimmed"
+      w="fit-content"
+      aria-expanded={open}
+      onClick={onClick}
+    >
       {label} ({count})
     </Anchor>
   );
@@ -261,22 +350,27 @@ const PhotoFaces = ({
   const { other, ignored, shown } = splitFaces(faces, canEdit, sections);
 
   return (
-    <Card withBorder data-testid="photo-faces">
-      <Stack gap="md">
-        <Title order={2} size="h5">People</Title>
-        <Stack gap="md">
-          {shown.map((f, i) => (
-            <FaceRow
-              key={f.id}
-              face={f}
-              index={i}
-              people={people.filter((p) => p.canEdit)}
-              canManage={canEdit}
-              onNamed={onNamed}
-              onChanged={refresh}
-            />
-          ))}
-        </Stack>
+    <Stack gap="xs" data-testid="photo-faces">
+      <Group gap={6} wrap="nowrap">
+        <TbUser aria-hidden color="var(--mantine-color-dimmed)" />
+        <Text component="h2" size="xs" fw={600} tt="uppercase" c="dimmed" style={{ letterSpacing: '0.06em' }}>
+          People
+        </Text>
+      </Group>
+      <Group gap="xs">
+        {shown.map((f, i) => (
+          <FaceRow
+            key={f.id}
+            face={f}
+            index={i}
+            people={people.filter((p) => p.canEdit)}
+            canManage={canEdit}
+            onNamed={onNamed}
+            onChanged={refresh}
+          />
+        ))}
+      </Group>
+      <Group gap="md">
         <SectionLink
           label="Other faces"
           count={other.length}
@@ -289,8 +383,8 @@ const PhotoFaces = ({
           open={sections.ignored}
           onClick={() => setSections({ ...sections, ignored: !sections.ignored })}
         />
-      </Stack>
-    </Card>
+      </Group>
+    </Stack>
   );
 };
 

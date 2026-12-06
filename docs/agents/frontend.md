@@ -48,7 +48,14 @@ AI Search and the timeline behaviour are in [search](search.md).
 Use these. Do not add a second variant.
 
 - Cover: `CoverBadge` (blue `#2563EB`) and `SetCoverButton`, on photo tiles and person tiles.
-- A face row on the photo page keeps a text button with the same icon.
+- Photo page (`PhotoDetail`): the photo is sticky on the left above 860 px. One panel holds the rest:
+  `PhotoActions` (Original, Drive, album, map), `PhotoReview`, `PhotoFaces`, the description, `PhotoTags`, then
+  `PhotoInfo` and the suggested caption as native `<details>`. An icon-only button needs an `aria-label` and a tooltip.
+  Controls in `.pdx-detail` are at least 24 px, and 44 px on touch screens (`pointer: coarse`).
+- People on the photo page are chips: face number, `FaceTile`, name and a status icon (check, sparkle, question mark).
+  Owner actions are in one `Menu` per face. "Confirm" there uses `reviewAutoFaces` for that face only.
+- The Colors row shows real colors. `usePalette` reads the loaded thumbnail on a 32 x 32 canvas
+  (`services/palette.ts`), once per photo. It hides the row when the read fails. The model's color words stay in search.
 - A person tile shows "Photo actions" only for an automatic match ("Confirm X", "Not X").
 - Confirm a destructive action with `InlineConfirm`. Focus starts on Cancel.
 - Show loading with `PageLoading` and a label. The photo page and Daily pick keep skeletons. Dashboard counts show "-".
