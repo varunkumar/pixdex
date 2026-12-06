@@ -13,6 +13,17 @@ final class SiteViewTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(agent).hasSuffix("PixdeXApp/1"), agent ?? "")
     }
 
+    func testApexAndWwwAreTheSameSite() {
+        func decide(_ text: String, site: String) -> NavigationDecision {
+            NavigationPolicy.decide(url: URL(string: text)!, siteURL: URL(string: site)!, isMainFrame: true,
+                                    userInitiated: false, hasSession: true)
+        }
+        XCTAssertEqual(decide("https://www.photos.example.test/a", site: "https://photos.example.test"), .allow)
+        XCTAssertEqual(decide("https://photos.example.test/a", site: "https://www.photos.example.test"), .allow)
+        XCTAssertEqual(decide("https://wwwx.photos.example.test/a", site: "https://photos.example.test"), .sessionEnded)
+        XCTAssertEqual(decide("https://other.example/a", site: "https://www.photos.example.test"), .sessionEnded)
+    }
+
     func testNavigationPolicy() {
         let site = URL(string: "https://photos.example.test")!
         func decide(_ text: String, main: Bool = true, tap: Bool = false, session: Bool = true) -> NavigationDecision {

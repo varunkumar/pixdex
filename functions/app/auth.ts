@@ -20,8 +20,9 @@ function cookieValue(header: string | null, name: string): string | null {
 const deny = (): Response =>
   new Response('Unauthorized', { status: 401, headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
 
-// The app makes a random state, sends it, and compares the echo. A page that sends the user here cannot give the
-// token to another app without a state that the app made.
+// The app makes a random state, sends it, and compares the echo. This stops a web page that fetches the token and
+// stops a replayed or foreign callback. It does not stop another app that claims the pixdex scheme, or that opens its
+// own ASWebAuthenticationSession and sends its own state. The route checks only the format of the state.
 const STATE_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 
 export const onRequestGet = async ({ request, env }: { request: Request; env: Env }): Promise<Response> => {

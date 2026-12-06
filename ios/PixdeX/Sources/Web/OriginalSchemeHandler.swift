@@ -164,18 +164,59 @@ final class OriginalSchemeHandler: NSObject, WKURLSchemeHandler {
         lock.unlock()
     }
 
-    /// The read, with a time limit. At the limit the PhotoKit request is cancelled and the queue moves on.
+    /// The read, with a time limit. The timer and the provider run as separate tasks and race for one answer, so the
+    /// timeout does not wait for the provider (PhotoKit may never call back). A cancel answers at once too.
     private static func read(_ id: String, provider: OriginalProviding, timeout: TimeInterval) async throws -> (Data, String) {
-        try await withThrowingTaskGroup(of: (Data, String)?.self) { group in
-            group.addTask { try await provider.data(forLocalIdentifier: id) }
-            group.addTask {
-                try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-                return nil
+        let gate = ReadGate()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(Data, String), Error>) in
+                guard gate.install(continuation) else { return }
+                let reader = Task {
+                    do { gate.finish(.success(try await provider.data(forLocalIdentifier: id))) }
+                    catch { gate.finish(.failure(error)) }
+                }
+                let timer = Task {
+                    try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                    gate.finish(.failure(OriginalError.timeout))
+                }
+                gate.setTasks([reader, timer])
             }
-            defer { group.cancelAll() }
-            guard let first = try await group.next() else { throw OriginalError.failed }
-            guard let value = first else { throw OriginalError.timeout }
-            return value
+        } onCancel: {
+            gate.finish(.failure(CancellationError()))
+        }
+    }
+
+    /// Answers once: the first of provider, timer and cancel wins. Later calls do nothing. The first answer cancels
+    /// the other tasks.
+    private final class ReadGate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<(Data, String), Error>?
+        private var tasks: [Task<Void, Never>] = []
+        private var done = false
+
+        /// False if the gate is already answered (cancel came first); then the continuation is resumed here.
+        func install(_ continuation: CheckedContinuation<(Data, String), Error>) -> Bool {
+            lock.lock()
+            if done { lock.unlock(); continuation.resume(throwing: CancellationError()); return false }
+            self.continuation = continuation
+            lock.unlock()
+            return true
+        }
+
+        func setTasks(_ new: [Task<Void, Never>]) {
+            lock.lock(); let late = done; if !late { tasks = new }; lock.unlock()
+            if late { new.forEach { $0.cancel() } }
+        }
+
+        func finish(_ result: Result<(Data, String), Error>) {
+            lock.lock()
+            if done { lock.unlock(); return }
+            done = true
+            let c = continuation, running = tasks
+            continuation = nil; tasks = []
+            lock.unlock()
+            running.forEach { $0.cancel() }
+            c?.resume(with: result)
         }
     }
 
