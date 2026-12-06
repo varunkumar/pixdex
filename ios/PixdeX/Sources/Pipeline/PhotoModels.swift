@@ -4,6 +4,9 @@ import Foundation
 
 /// Face and species models. A missing model throws `ModelError.missing`: the pipeline logs it as a failed step.
 protocol PhotoModels: Sendable {
+    /// Problems that stop a photo: a missing face model, and missing species models when `species` is true.
+    /// Cheap: a file check, no model run and no load.
+    func availability(species: Bool) async -> [String]
     func faces(in image: CGImage) async throws -> [Face]
     func species(in image: CGImage, region: String) async throws -> SpeciesDetection
 }
@@ -28,6 +31,20 @@ actor CoreMLModels: PhotoModels {
         self.folder = folder
         self.cache = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("models")
+    }
+
+    func availability(species: Bool) -> [String] {
+        var problems: [String] = []
+        func has(_ path: String) -> Bool {
+            folder.map { FileManager.default.fileExists(atPath: $0.appendingPathComponent(path).path) } ?? false
+        }
+        if !["FaceDetector", "FaceEmbedder"].allSatisfy({ has("\($0).mlpackage") }) { problems.append("faces model missing") }
+        if species {
+            let files = ["BioCLIPImage.mlpackage", "OWLv2Bird.mlpackage", "species/IN.bin", "species/IN.json",
+                         "species/IN-KA.bin", "species/IN-KA.json"]
+            if !files.allSatisfy(has) { problems.append("species models missing") }
+        }
+        return problems
     }
 
     func faces(in image: CGImage) async throws -> [Face] {

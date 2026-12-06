@@ -35,8 +35,9 @@ func albumName(for date: Date?, calendar: Calendar = .current) -> String {
 /// requests (check-hashes, thumbnail, photo, faces, rating). Species go inside the photo request, as the agent does.
 ///
 /// Order: read the original (never from iCloud), hash, check-hashes (a known hash stops here), decode (with the
-/// `rendered` fallback), thumbnail, faces, species, description, then send. Faces, species and description are
-/// optional: a failure is logged and the photo goes on. A failed read, hash, decode, thumbnail or photo send fails
+/// `rendered` fallback), thumbnail, faces, species, description, then send. Before all of this, `availability()` must
+/// be empty: a missing model or an unavailable description fails the photo before any send, so a later sync retries it
+/// (a stored photo is never fixed). One call that throws on one photo is logged and the photo goes on. A failed read, hash, decode, thumbnail or photo send fails
 /// the photo. The thumbnail goes before the photo row, as in the agent: a known hash is never retried.
 struct PhotoPipeline: Sendable {
     static let faceModel = "buffalo_l"
@@ -62,7 +63,18 @@ struct PhotoPipeline: Sendable {
         await process(AssetInfo(asset))
     }
 
+    /// Problems that stop every photo: empty when ready. Check once at sync start and show the reasons.
+    /// A photo that is stored without faces, species or description is never fixed (no phone backfill exists), so
+    /// `process` fails such a photo before any send, and a later sync tries it again.
+    func availability() async -> [String] {
+        var problems = await models.availability(species: speciesOn)
+        if let reason = describer.unavailableReason() { problems.append(reason) }
+        return problems
+    }
+
     func process(_ info: AssetInfo) async -> PhotoOutcome {
+        let problems = await availability()
+        if !problems.isEmpty { return .failed(problems.joined(separator: ", ")) }
         let id = photoId(forLocalIdentifier: info.localIdentifier)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("pixdex-\(UUID().uuidString)")
         do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch {
@@ -111,6 +123,8 @@ struct PhotoPipeline: Sendable {
             let faceImage = rendered.flatMap { ImageDecode.upright(data: $0, maxSide: Self.faceSide) }
                 ?? ImageDecode.upright(url: original.url, maxSide: Self.faceSide) ?? picture
             faceList = Self.payloads(try await models.faces(in: faceImage), width: faceImage.width, height: faceImage.height)
+        } catch let error as ModelError {
+            return .failed(error.localizedDescription)
         } catch {
             log("faces failed: \(error.localizedDescription)")
         }
@@ -119,6 +133,8 @@ struct PhotoPipeline: Sendable {
         if speciesOn {
             do {
                 detection = try await models.species(in: picture, region: speciesRegion(latitude: info.latitude, longitude: info.longitude))
+            } catch let error as ModelError {
+                return .failed(error.localizedDescription)
             } catch {
                 log("species failed: \(error.localizedDescription)")
             }

@@ -52,8 +52,11 @@ Order:
 
 Rules:
 
-- Faces, species and description are optional. A failure is logged and the photo goes on. Missing models are such a
-  failure (`ModelError.missing`).
+- Faces, species (when on) and description must be available. `PhotoPipeline.availability()` lists the problems
+  (empty when ready). The sync engine checks it once at the start and shows the reasons.
+- `process` checks it first. A missing model or an unavailable description gives `failed` before any send. The photo
+  is not stored, so a later sync tries it again. No phone backfill exists, so a stored photo is never fixed.
+- A call that throws on one photo (faces, species, description) is logged and the photo is sent without that step.
 - A failed read, hash, decode, thumbnail or photo send gives `failed`. A 401 gives `unauthorized`, at any step.
 - The photo id is a UUID from SHA-256 of `ph://<localIdentifier>` (version 5 bits), so it is the same on each run.
   The agent uses a random UUID.
