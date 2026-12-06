@@ -25,6 +25,7 @@ import { MOSAIC_PHOTO_TRANSITION } from '../mosaic/board';
 import { workerApiClient } from '../services/api/WorkerApiClient';
 import { copyText } from '../services/copy';
 import { formatPhotoDate } from '../services/exif';
+import { photoFillWidth } from '../services/photoSize';
 import { getOriginalImageUrl, getOriginalUrl } from '../services/originals';
 import { CLOSED_SECTIONS, splitFaces, type OpenFaceSections } from '../services/faces';
 import BackLink from './BackLink';
@@ -72,12 +73,12 @@ const PhotoDetail = () => {
 
   const originalImage = photo ? getOriginalImageUrl(photo) : null;
   const originalStatus = usePrefetchImage(originalImage);
-  // Grow the thumbnail to the column, but never taller than 80vh. The box stays as wide as the image,
-  // so the face boxes still line up.
-  const fillWidth =
-    photo?.width && photo?.height
-      ? `min(100%, calc(${(photo.width / photo.height).toFixed(4)} * (100vh - 170px)))`
-      : 'auto';
+  // The thumbnail has only 400 px on its long side: without the original, the page does not grow it past that.
+  const fillWidth = photoFillWidth(
+    photo?.width ?? null,
+    photo?.height ?? null,
+    originalStatus === 'ready' || originalStatus === 'loading'
+  );
   const lightboxOpen = searchParams.get('lightbox') === '1';
 
   const openLightbox = () => navigate({ search: '?lightbox=1' }, { state: { lightbox: true } });
@@ -157,7 +158,7 @@ const PhotoDetail = () => {
           >
             <Box pos="relative" w={fillWidth} maw="100%" style={{ verticalAlign: 'top' }}>
               <Image
-                src={thumbnail}
+                src={originalStatus === 'ready' && originalImage ? originalImage : thumbnail}
                 alt={alt}
                 fit="contain"
                 radius="md"

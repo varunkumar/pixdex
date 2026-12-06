@@ -227,6 +227,23 @@ describe('PhotoDetail', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
+  it('shows the thumbnail first and the original once it has loaded', async () => {
+    renderWithRouter(routes, ['/photos/p1']);
+    await screen.findByRole('button', { name: /open full-size photo/i });
+    expect(document.querySelector('.pdx-detail-photo img')).toHaveAttribute('src', '/api/thumbnails/h1');
+    act(() => FakeImage.instances.forEach((i) => i.onload?.()));
+    await waitFor(() =>
+      expect(document.querySelector('.pdx-detail-photo img')).toHaveAttribute('src', '/api/originals/p1')
+    );
+  });
+
+  it('keeps the thumbnail when the original fails', async () => {
+    renderWithRouter(routes, ['/photos/p1']);
+    await screen.findByRole('button', { name: /open full-size photo/i });
+    act(() => FakeImage.instances.forEach((i) => i.onerror?.()));
+    expect(document.querySelector('.pdx-detail-photo img')).toHaveAttribute('src', '/api/thumbnails/h1');
+  });
+
   it('opens straight into the lightbox from a deep link', async () => {
     renderWithRouter(routes, ['/photos/p1?lightbox=1']);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();

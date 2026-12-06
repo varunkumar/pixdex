@@ -49,7 +49,8 @@ Use these. Do not add a second variant.
 
 - Cover: `CoverBadge` (blue `#2563EB`) and `SetCoverButton`, on photo tiles and person tiles.
 - Photo page (`PhotoDetail`): the photo is sticky on the left above 860 px.
-  It fills the column, up to the viewport height.
+  It fills the column, up to the viewport height. It shows the original once it has loaded. The stored thumbnail has
+  400 px on its long side, so without the original the box is never wider than that (`photoFillWidth`).
   The box has the image width, so `FaceOverlay` stays aligned. The panel is 340 to 440 px wide and holds the rest:
   `PhotoActions` (Original, Drive, album, map), `PhotoReview`, `PhotoFaces`, `PhotoDescription` (2 lines, More/Less),
   `PhotoTags`, then `PhotoInfo` and the suggested caption as native `<details>`. `PhotoTags` shows the season, species
