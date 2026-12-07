@@ -25,7 +25,7 @@ vi.mock('googleapis', () => {
   return { google: { auth: { OAuth2: FakeOAuth2Client } } };
 });
 
-const { getAuthorizedClient, TOKEN_PATH } = await import('../src/google/auth');
+const { getAuthorizedClient, TOKEN_PATH, PHOTOS_PROFILE } = await import('../src/google/auth');
 const path = await import('node:path');
 
 const config = {
@@ -171,5 +171,27 @@ describe('getAuthorizedClient', () => {
     await expect(resultPromise).rejects.toThrow(/EADDRINUSE/);
 
     createServerSpy.mockRestore();
+  });
+
+  it('asks for the picker scope with the photos profile', async () => {
+    await getAuthorizedClient(
+      config as any,
+      {
+        readTokenFile: vi.fn().mockResolvedValue(null),
+        writeTokenFile: vi.fn().mockResolvedValue(undefined),
+        openBrowser: vi.fn(),
+        waitForAuthorizationCode: vi.fn().mockResolvedValue('code'),
+      },
+      PHOTOS_PROFILE
+    );
+
+    expect(oauth2Instances[0].generateAuthUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: ['https://www.googleapis.com/auth/photospicker.mediaitems.readonly'] })
+    );
+  });
+
+  it('keeps the photos token in its own file', () => {
+    expect(PHOTOS_PROFILE.tokenPath).toBe(path.resolve(__dirname, '../.google-photos-token.json'));
+    expect(PHOTOS_PROFILE.tokenPath).not.toBe(TOKEN_PATH);
   });
 });
