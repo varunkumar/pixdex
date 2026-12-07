@@ -37,7 +37,7 @@ describe('POST /ingest/photo', () => {
     const response = await SELF.fetch('https://example.com/ingest/photo', {
       method: 'POST',
       headers: { Authorization: `Bearer ${env.INGEST_TOKEN}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...payload, source: 'google_photos', path: 'gphotos://abc', album: 'Google Photos 2026' }),
+      body: JSON.stringify({ ...payload, source: 'google_photos', path: 'gphotos://abc', album: 'Mobile Uploads 2026' }),
     });
     expect(response.status).toBe(201);
     const row = await env.DB.prepare('SELECT source, path FROM photos').first();

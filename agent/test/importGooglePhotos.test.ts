@@ -2,7 +2,7 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { googlePhotosAlbum, importGooglePhotos, type ImportDeps } from '../src/google/importGooglePhotos';
+import { mobileUploadsAlbum, importGooglePhotos, type ImportDeps } from '../src/google/importGooglePhotos';
 import type { PickedItem } from '../src/google/picker';
 
 const photo = (id: string, type = 'PHOTO'): PickedItem => ({
@@ -44,10 +44,10 @@ function setup(items: PickedItem[], overrides: Partial<ImportDeps> = {}) {
   return { deps, picker, processed, checkHashes, messages };
 }
 
-describe('googlePhotosAlbum', () => {
+describe('mobileUploadsAlbum', () => {
   it('uses the capture year, else the current year', () => {
-    expect(googlePhotosAlbum('2019-03-02T10:00:00', new Date('2026-12-07'))).toBe('Google Photos 2019');
-    expect(googlePhotosAlbum(undefined, new Date('2026-12-07'))).toBe('Google Photos 2026');
+    expect(mobileUploadsAlbum('2019-03-02T10:00:00', new Date('2026-12-07'))).toBe('Mobile Uploads 2019');
+    expect(mobileUploadsAlbum(undefined, new Date('2026-12-07'))).toBe('Mobile Uploads 2026');
   });
 });
 
@@ -66,7 +66,7 @@ describe('importGooglePhotos', () => {
       source: 'google_photos',
       sourcePath: 'gphotos://1',
       filename: 'IMG_1.HEIC',
-      album: 'Google Photos 2019',
+      album: 'Mobile Uploads 2019',
     });
     expect(input.contentHash).toMatch(/^[0-9a-f]{64}$/);
     expect(path.dirname(input.localPath)).toBe(dir);
@@ -84,7 +84,7 @@ describe('importGooglePhotos', () => {
 
     await importGooglePhotos('s1', deps);
 
-    expect(processed.mock.calls[0][0].album).toBe('Google Photos 2026');
+    expect(processed.mock.calls[0][0].album).toBe('Mobile Uploads 2026');
   });
 
   it('skips a video without a download', async () => {
@@ -155,7 +155,7 @@ describe('importGooglePhotos', () => {
       staged,
     } as unknown as Partial<ImportDeps>);
     const waiting: Array<() => void> = [];
-    processed.mockImplementation(() => new Promise<void>((resolve) => waiting.push(resolve)));
+    processed.mockImplementation(() => new Promise((resolve) => waiting.push(() => resolve({}))));
 
     const run = importGooglePhotos('s1', deps);
 
@@ -188,5 +188,51 @@ describe('importGooglePhotos', () => {
 
     expect(picker.listItems).toHaveBeenCalledTimes(2);
     expect(picker.download.mock.calls.map((call) => call[0]).sort()).toEqual(fresh.map((item) => item.baseUrl));
+  });
+
+  it('logs each photo like the Drive indexer, with the count, rate and ETA', async () => {
+    let time = Date.UTC(2026, 0, 1);
+    const { deps, processed, messages } = setup([photo('1'), photo('2'), photo('3', 'VIDEO'), photo('4')]);
+    processed.mockImplementation(async () => {
+      time += 30_000;
+      return { exif: 0, analyze: 21_000, faces: 500 };
+    });
+    deps.now = () => time;
+
+    await importGooglePhotos('s1', deps);
+
+    expect(messages).toEqual([
+      'Indexed: IMG_1.HEIC | album Mobile Uploads 2019 | 0.0 MB | download 0s, index 30s, total 30s | analyze 21.0s faces 0.5s | #1 | 1/4 done (25%), 2.0 photos/min, ETA <= 1m30s',
+      'Indexed: IMG_2.HEIC | album Mobile Uploads 2019 | 0.0 MB | download 0s, index 30s, total 30s | analyze 21.0s faces 0.5s | #2 | 2/4 done (50%), 2.0 photos/min, ETA <= 1m00s',
+      'Skipping video: IMG_3.HEIC | 3/4 done (75%)',
+      'Indexed: IMG_4.HEIC | album Mobile Uploads 2019 | 0.0 MB | download 0s, index 30s, total 30s | analyze 21.0s faces 0.5s | #3 | 4/4 done (100%), 2.0 photos/min',
+      'Summary: 3 indexed, 1 skipped, 0 failed | 2.0 photos/min overall, 2.0 last 3 | 0 queued of 4 found | elapsed 1m30s',
+    ]);
+  });
+
+  it('gives the reason for each skipped photo', async () => {
+    const { deps, checkHashes, messages } = setup([photo('1'), { ...photo('2'), baseUrl: 'https://lh3.example/1' }]);
+    checkHashes.mockImplementation(async (hashes: string[]) => new Set(hashes));
+
+    await importGooglePhotos('s1', deps);
+
+    expect(messages[0]).toBe('Skipping already-indexed: IMG_1.HEIC | 1/2 done (50%)');
+    expect(messages[1]).toBe('Skipping duplicate content in this run: IMG_2.HEIC | 2/2 done (100%)');
+  });
+
+  it('writes a Progress line every 5 minutes', async () => {
+    let time = Date.UTC(2026, 0, 1);
+    const { deps, processed, messages } = setup([photo('1'), photo('2')]);
+    processed.mockImplementation(async () => {
+      time += 6 * 60 * 1000;
+      return {};
+    });
+    deps.now = () => time;
+
+    await importGooglePhotos('s1', deps);
+
+    expect(messages).toContain(
+      'Progress: 1 indexed, 0 skipped, 0 failed | 0.2 photos/min overall, 0.2 last 1 | 1 queued of 2 found | elapsed 6m00s | ETA <= 6m00s'
+    );
   });
 });

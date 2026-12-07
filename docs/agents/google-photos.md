@@ -15,7 +15,7 @@ Read this file before you change `index-google-photos` or `google_photos` photos
 
 ## Rules
 
-- Store `source` `google_photos`, `path` `gphotos://<picker id>` and album `Google Photos <year>`.
+- Store `source` `google_photos`, `path` `gphotos://<picker id>` and album `Mobile Uploads <year>`.
 - Do not keep a downloaded file. Delete it after use, also after an error or Ctrl-C.
 - Keep the Drive login separate. `invalid_grant` here deletes only the Photos token.
 - Do not serve these photos from the originals server. The Picker cannot get an item again by id.

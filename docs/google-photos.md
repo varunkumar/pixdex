@@ -31,9 +31,15 @@ To process more than one photo at a time, set [`INDEX_PARALLEL`](indexing.md#par
 
 If a photo fails, run the command again and select it again.
 
+The log has the same lines as the Drive indexer:
+
+- One line for each photo, with the count, the rate and the time left (`ETA`).
+- The reason for each skipped photo.
+- A `Progress` line every 5 minutes and a `Summary` line at the end.
+
 ## What you get
 
-- The album is `Google Photos <year>`. A photo without a capture date goes to the current year.
+- The album is `Mobile Uploads <year>`. A photo without a capture date goes to the current year.
 - Date and camera details stay. Google removes the GPS position, so these photos have no place.
 - Google gives a JPEG copy, also for HEIC and RAW photos. The sizes in pixels stay.
 - PixdeX stores no original. Editors open the photo in Google Photos with the "Photos" link.

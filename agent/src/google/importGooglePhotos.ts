@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { extractExifData } from '../exif';
 import { sha256ContentHash } from '../hashing';
 import { processFile, type ProcessFileDeps } from '../processFile';
 import type { PickedItem, PickerClient } from './picker';
+import { formatDuration, formatMB, formatStages, ROLLING_WINDOW, SUMMARY_LOG_INTERVAL_MS } from './progress';
 import { STAGING_PREFIX } from './staging';
 
 /** A baseUrl lasts 60 minutes. The session is listed again before that. */
@@ -30,8 +31,8 @@ export interface ImportDeps extends ProcessFileDeps {
 }
 
 /** The year of the capture date, as text from EXIF. Without a date, the current year. */
-export function googlePhotosAlbum(dateTime: string | undefined, now: Date): string {
-  return `Google Photos ${dateTime?.slice(0, 4) ?? now.getFullYear()}`;
+export function mobileUploadsAlbum(dateTime: string | undefined, now: Date): string {
+  return `Mobile Uploads ${dateTime?.slice(0, 4) ?? now.getFullYear()}`;
 }
 
 /** Indexes the selected photos, INDEX_PARALLEL at a time. No downloaded photo stays on disk. */
@@ -67,32 +68,75 @@ export async function importGooglePhotos(sessionId: string, deps: ImportDeps): P
       refreshing = undefined;
     }));
 
-  const indexOne = async (item: PickedItem): Promise<'indexed' | 'skipped'> => {
-    if (item.type !== 'PHOTO') return 'skipped';
+  const startedAt = now();
+  let lastSummary = startedAt;
+  const indexedAt: number[] = [];
+  const done = () => result.indexed + result.skipped + result.failed;
+
+  /** Indexed photos per minute: since the start, and over the last ROLLING_WINDOW. Skips cost almost nothing. */
+  const rates = () => {
+    const perMinute = (photos: number, since: number) => (now() > since ? (photos / (now() - since)) * 60000 : 0);
+    // Measured from the end of the photo before the window: parallel photos can end at almost the same time.
+    const recent = Math.min(indexedAt.length, ROLLING_WINDOW);
+    return {
+      overall: perMinute(result.indexed, startedAt),
+      rolling: perMinute(recent, indexedAt[indexedAt.length - recent - 1] ?? startedAt),
+      recent,
+    };
+  };
+  /** An upper bound: some of the photos that are left can be skipped. */
+  const eta = (rate: number): string | undefined => {
+    const left = items.length - done();
+    return rate > 0 && left > 0 ? `ETA <= ${formatDuration((left / rate) * 60000)}` : undefined;
+  };
+  const position = () => `${done()}/${items.length} done (${Math.floor((done() / items.length) * 100)}%)`;
+
+  const summary = (label: string) => {
+    const { overall, rolling, recent } = rates();
+    const left = eta(rolling);
+    onProgress(
+      `${label}: ${result.indexed} indexed, ${result.skipped} skipped, ${result.failed} failed | ${overall.toFixed(1)} photos/min overall, ${rolling.toFixed(1)} last ${recent} | ${items.length - done()} queued of ${items.length} found | elapsed ${formatDuration(now() - startedAt)}${left ? ` | ${left}` : ''}`
+    );
+    lastSummary = now();
+  };
+
+  type Outcome = { skipped: string } | { indexed: string };
+
+  const indexOne = async (item: PickedItem): Promise<Outcome> => {
+    if (item.type !== 'PHOTO') return { skipped: 'video' };
     if (now() - listedAt >= URL_REFRESH_MS) await refreshUrls();
     // The Google file name is untrusted and its extension is wrong (HEIC names hold JPEG bytes).
     const file = path.join(stagingDir, `${STAGING_PREFIX}gphotos-${randomUUID()}.jpg`);
     staged?.add(file);
+    const photoStart = now();
     try {
       await picker.download(urls.get(item.id)!, file, maxBytes);
+      const downloadMs = now() - photoStart;
+      const { size } = await stat(file);
       const contentHash = await sha256ContentHash(file);
-      if (seenThisRun.has(contentHash)) return 'skipped';
+      if (seenThisRun.has(contentHash)) return { skipped: 'duplicate content in this run' };
       // Claimed before the next await: another photo in progress can hold the same bytes.
       seenThisRun.add(contentHash);
-      if ((await processDeps.cloudflareClient.checkHashes([contentHash])).has(contentHash)) return 'skipped';
+      if ((await processDeps.cloudflareClient.checkHashes([contentHash])).has(contentHash)) {
+        return { skipped: 'already-indexed' };
+      }
+      const processStart = now();
       const { dateTime } = await readExif(file);
-      await index(
+      const album = mobileUploadsAlbum(dateTime, new Date(now()));
+      const stages = await index(
         {
           localPath: file,
           contentHash,
           source: 'google_photos',
           sourcePath: `gphotos://${item.id}`,
           filename: item.filename,
-          album: googlePhotosAlbum(dateTime, new Date(now())),
+          album,
         },
         processDeps
       );
-      return 'indexed';
+      return {
+        indexed: `album ${album} | ${formatMB(size)} | download ${formatDuration(downloadMs)}, index ${formatDuration(now() - processStart)}, total ${formatDuration(now() - photoStart)} | ${formatStages(stages)}`,
+      };
     } finally {
       await rm(file, { force: true }).catch((error) => onProgress(`Cleanup failed for ${file} (${error})`));
       staged?.delete(file);
@@ -100,24 +144,37 @@ export async function importGooglePhotos(sessionId: string, deps: ImportDeps): P
   };
 
   /** Never rejects: a failure is counted and reported. */
-  const importOne = async (item: PickedItem, position: number): Promise<void> => {
-    const label = `${position + 1}/${items.length} ${item.filename}`;
+  const importOne = async (item: PickedItem): Promise<void> => {
+    const started = now();
     try {
       const outcome = await indexOne(item);
-      result[outcome]++;
-      onProgress(`${outcome === 'indexed' ? 'Indexed' : 'Skipped'}: ${label}`);
+      if ('skipped' in outcome) {
+        result.skipped++;
+        onProgress(`Skipping ${outcome.skipped}: ${item.filename} | ${position()}`);
+      } else {
+        result.indexed++;
+        indexedAt.push(now());
+        const { rolling } = rates();
+        const left = eta(rolling);
+        onProgress(
+          `Indexed: ${item.filename} | ${outcome.indexed} | #${result.indexed} | ${position()}, ${rolling.toFixed(1)} photos/min${left ? `, ${left}` : ''}`
+        );
+      }
     } catch (error) {
       result.failed++;
-      onProgress(`Failed: ${label} (${error instanceof Error ? error.message : String(error)})`);
+      const message = error instanceof Error ? error.message : String(error);
+      onProgress(`Failed: ${item.filename} (${message}) after ${formatDuration(now() - started)} | ${position()}`);
     }
+    if (now() - lastSummary >= SUMMARY_LOG_INTERVAL_MS) summary('Progress');
   };
 
   const running = new Set<Promise<void>>();
-  for (const [position, item] of items.entries()) {
+  for (const item of items) {
     while (running.size >= parallel) await Promise.race(running);
-    const task: Promise<void> = importOne(item, position).finally(() => running.delete(task));
+    const task: Promise<void> = importOne(item).finally(() => running.delete(task));
     running.add(task);
   }
   await Promise.all(running);
+  summary('Summary');
   return result;
 }
