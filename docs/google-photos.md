@@ -13,6 +13,9 @@ The first run asks you to sign in again. In "testing" mode, a login expires afte
 
 ## Import
 
+Start Ollama and the sidecars first. Each photo takes about as long as in [index photos](indexing.md#models).
+For many photos, import in some smaller selections.
+
 Run this command in `agent/`:
 
 ```bash

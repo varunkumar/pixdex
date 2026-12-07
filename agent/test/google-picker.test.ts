@@ -98,4 +98,27 @@ describe('waitForSelection', () => {
     await expect(waitForSelection(client, session, sleep, () => time)).resolves.toBe(false);
     expect(time).toBe(3000);
   });
+
+  it('continues after a failed poll, so a network error does not lose the selection', async () => {
+    const isSelectionDone = vi.fn().mockRejectedValueOnce(new Error('fetch failed')).mockResolvedValueOnce(true);
+    const client = { isSelectionDone } as unknown as PickerClient;
+
+    await expect(waitForSelection(client, session, async () => {}, () => 0)).resolves.toBe(true);
+  });
+
+  it('stops after 10 failed polls in a row', async () => {
+    const isSelectionDone = vi.fn().mockRejectedValue(new Error('status 403'));
+    const client = { isSelectionDone } as unknown as PickerClient;
+
+    await expect(waitForSelection(client, session, async () => {}, () => 0)).rejects.toThrow('status 403');
+    expect(isSelectionDone).toHaveBeenCalledTimes(10);
+  });
+
+  it('does not repeat a rejected login', async () => {
+    const isSelectionDone = vi.fn().mockRejectedValue(new Error('invalid_grant'));
+    const client = { isSelectionDone } as unknown as PickerClient;
+
+    await expect(waitForSelection(client, session, async () => {}, () => 0)).rejects.toThrow('invalid_grant');
+    expect(isSelectionDone).toHaveBeenCalledTimes(1);
+  });
 });
