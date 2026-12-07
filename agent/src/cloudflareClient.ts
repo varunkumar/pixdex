@@ -20,7 +20,7 @@ export interface IngestPhotoPayload {
   /** The album owner (lowercase); the Worker stamps it on the album when it is the first photo and rejects a different owner. */
   ownerEmail: string;
   contentHash: string;
-  source: 'local' | 'google_drive';
+  source: 'local' | 'google_drive' | 'google_photos';
   path?: string;
   driveFileId?: string;
   filename: string;

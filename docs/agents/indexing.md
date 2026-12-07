@@ -1,7 +1,8 @@
 # Agent: indexing, Google Drive and originals
 
 Read this file before you change the indexer, Drive, thumbnails, logs or the originals server. The user guide is
-[indexing](../indexing.md). [Species](species.md) and [known personalities](known.md) have their own notes.
+[indexing](../indexing.md). [Species](species.md), [Google Photos](google-photos.md) and [known personalities](known.md)
+have their own notes.
 The core rules are in [`AGENTS.md`](../../AGENTS.md).
 
 ## Parts

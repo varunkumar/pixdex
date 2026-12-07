@@ -13,8 +13,21 @@ const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const TOKEN_PATH = path.resolve(MODULE_DIR, '../../.google-token.json');
 const REDIRECT_PORT = 53682;
 const REDIRECT_URI = `http://localhost:${REDIRECT_PORT}/oauth2callback`;
-const SCOPES = ['https://www.googleapis.com/auth/drive.readonly'];
 const AUTH_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
+
+/** What to ask Google for, and where its token is kept. Each profile has its own login. */
+export interface AuthProfile {
+  tokenPath: string;
+  scopes: string[];
+}
+export const DRIVE_PROFILE: AuthProfile = {
+  tokenPath: TOKEN_PATH,
+  scopes: ['https://www.googleapis.com/auth/drive.readonly'],
+};
+export const PHOTOS_PROFILE: AuthProfile = {
+  tokenPath: path.resolve(MODULE_DIR, '../../.google-photos-token.json'),
+  scopes: ['https://www.googleapis.com/auth/photospicker.mediaitems.readonly'],
+};
 
 export interface StoredToken {
   access_token?: string | null;
@@ -29,11 +42,13 @@ export interface OAuthFlowDeps {
   writeTokenFile: (token: StoredToken) => Promise<void>;
 }
 
-const defaultDeps: OAuthFlowDeps = {
-  openBrowser(url) {
-    const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
-    exec(`${opener} "${url}"`);
-  },
+export function openBrowser(url: string): void {
+  const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
+  exec(`${opener} "${url}"`);
+}
+
+const browserDeps: Pick<OAuthFlowDeps, 'openBrowser' | 'waitForAuthorizationCode'> = {
+  openBrowser,
   waitForAuthorizationCode(redirectUri) {
     const port = Number(new URL(redirectUri).port);
     return new Promise((resolve, reject) => {
@@ -60,34 +75,41 @@ const defaultDeps: OAuthFlowDeps = {
       server.listen(port);
     });
   },
-  async readTokenFile() {
-    try {
-      const raw = await readFile(TOKEN_PATH, 'utf-8');
-      return JSON.parse(raw) as StoredToken;
-    } catch {
-      // A missing file is expected on first run. A corrupted/expired or
-      // revoked token will surface as Drive API failures later; if that
-      // happens, delete TOKEN_PATH and re-authorize.
-      return null;
-    }
-  },
-  async writeTokenFile(token) {
-    await writeFile(TOKEN_PATH, JSON.stringify(token, null, 2), { mode: 0o600, encoding: 'utf-8' });
-  },
 };
+
+function tokenFileDeps(tokenPath: string): Pick<OAuthFlowDeps, 'readTokenFile' | 'writeTokenFile'> {
+  return {
+    async readTokenFile() {
+      try {
+        const raw = await readFile(tokenPath, 'utf-8');
+        return JSON.parse(raw) as StoredToken;
+      } catch {
+        // A missing file is expected on first run. A corrupted/expired or
+        // revoked token will surface as API failures later; if that
+        // happens, delete the token file and re-authorize.
+        return null;
+      }
+    },
+    async writeTokenFile(token) {
+      await writeFile(tokenPath, JSON.stringify(token, null, 2), { mode: 0o600, encoding: 'utf-8' });
+    },
+  };
+}
 
 export async function getAuthorizedClient(
   config: AgentConfig,
-  deps: Partial<OAuthFlowDeps> = {}
+  deps: Partial<OAuthFlowDeps> = {},
+  profile: AuthProfile = DRIVE_PROFILE
 ) {
   if (!config.GOOGLE_OAUTH_CLIENT_ID || !config.GOOGLE_OAUTH_CLIENT_SECRET) {
     throw new Error(
-      'GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET must be set to use Google Drive indexing'
+      'GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET must be set to use Google Drive or Google Photos indexing'
     );
   }
 
   const { openBrowser, waitForAuthorizationCode, readTokenFile, writeTokenFile } = {
-    ...defaultDeps,
+    ...browserDeps,
+    ...tokenFileDeps(profile.tokenPath),
     ...deps,
   };
 
@@ -114,7 +136,7 @@ export async function getAuthorizedClient(
     return client;
   }
 
-  const authUrl = client.generateAuthUrl({ access_type: 'offline', prompt: 'consent', scope: SCOPES });
+  const authUrl = client.generateAuthUrl({ access_type: 'offline', prompt: 'consent', scope: profile.scopes });
   openBrowser(authUrl);
   const code = await waitForAuthorizationCode(REDIRECT_URI);
   const { tokens } = await client.getToken(code);
@@ -129,6 +151,6 @@ export function isInvalidGrant(error: unknown): boolean {
   return e?.response?.data?.error === 'invalid_grant' || /invalid_grant/.test(e?.message ?? '');
 }
 
-export async function clearStoredToken(): Promise<void> {
-  await rm(TOKEN_PATH, { force: true });
+export async function clearStoredToken(tokenPath: string = TOKEN_PATH): Promise<void> {
+  await rm(tokenPath, { force: true });
 }
