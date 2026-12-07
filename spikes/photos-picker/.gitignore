@@ -1,3 +1,4 @@
 out/
 .picker-token.json
 .library-token.json
+.upload-token.json
