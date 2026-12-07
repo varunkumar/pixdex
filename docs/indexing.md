@@ -110,8 +110,7 @@ The album is the first folder below the folder that you select. For example,
 directly in the selected folder use its name. `index-local` uses the folder that
 contains the photo.
 
-The folder search shows each parent folder and ID. You can also give the folder
-URL with `--folder`.
+The folder search shows each parent folder and ID.
 
 ### Dry run
 
@@ -229,3 +228,7 @@ A scanned photo is not scanned again. Drive photos need a stored login from `ind
 ## iPhone app
 
 The [iPhone app](../ios/PixdeX/README.md) indexes photos on a phone.
+
+## Google Photos
+
+See [Google Photos](google-photos.md).

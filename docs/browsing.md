@@ -102,6 +102,7 @@ sequence.
 The photo page puts the common actions at the top: Original, Drive, the album and the map.
 People show as small chips. A check means confirmed. A sparkle means auto-matched. Use the
 `...` menu on a chip to confirm, set the cover, remove the name or say "Not X".
+Editors also see "Photos" on a photo that came from Google Photos. It opens the photo in Google Photos.
 
 A long description fills the free height of the panel, and shows at least two lines. Select "More" to read all of
 it. The page shows the season, the species name, one row of tags and the colors as small icon rows. A row of tags

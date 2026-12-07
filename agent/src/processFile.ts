@@ -18,7 +18,7 @@ import { nearestTown, type Gazetteer } from './places/gazetteer';
 export interface ProcessFileInput {
   localPath: string;
   contentHash: string;
-  source: 'local' | 'google_drive';
+  source: 'local' | 'google_drive' | 'google_photos';
   sourcePath?: string;
   driveFileId?: string;
   filename: string;

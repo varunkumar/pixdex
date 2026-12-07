@@ -25,6 +25,7 @@ Cloudflare
 - Browsers keep a copy of album cover originals for the album banner.
 - You need your computer only to index photos and to open a local original.
 - A Drive photo has an "Open in Google Drive" link. This link needs no tunnel.
+- A photo from Google Photos has only a link to Google Photos.
 
 | Folder | Contents |
 |---|---|
@@ -100,7 +101,7 @@ Never put the `VITE_` prefix on a server secret. [Deployment](deployment.md) tel
 | `CLOUDFLARE_API_BASE_URL`, `INGEST_TOKEN` | Push to the Worker |
 | `OWNER_EMAIL` | Album owner. Necessary to index. Also the viewer for `serve-originals` and `index-status` |
 | `READ_TOKEN` | Read from the Worker |
-| `OLLAMA_*`, `GOOGLE_OAUTH_*` | Models and Google Drive |
+| `OLLAMA_*`, `GOOGLE_OAUTH_*` | Models, Google Drive and Google Photos |
 | `ORIGINALS_PORT`, `ORIGINALS_TOKEN` | Originals server |
 | `FACE_SIDECAR_URL` | Without it, face scans are off |
 | `SPECIES_SIDECAR_URL` | Without it, species scans are off |
