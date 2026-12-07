@@ -67,6 +67,44 @@ describe('createPickerClient', () => {
     expect(await readdir(dir)).toEqual([]);
   });
 
+  it('waits and downloads again after status 429', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('slow down', { status: 429 }))
+      .mockResolvedValueOnce(new Response('slow down', { status: 429 }))
+      .mockResolvedValueOnce(new Response('bytes', { status: 200 }));
+    const sleep = vi.fn(async () => {});
+    const destination = path.join(dir, 'a.jpg');
+
+    await createPickerClient(token, fetchImpl, { sleep }).download('https://lh3.example/a', destination, 100);
+
+    expect(sleep.mock.calls).toEqual([[5000], [10000]]);
+    expect(await readFile(destination, 'utf-8')).toBe('bytes');
+  });
+
+  it('stops after 5 downloads with status 429', async () => {
+    const fetchImpl = vi.fn(async () => new Response('slow down', { status: 429 }));
+
+    await expect(
+      createPickerClient(token, fetchImpl, { sleep: async () => {} }).download(
+        'https://lh3.example/a',
+        path.join(dir, 'a.jpg'),
+        100
+      )
+    ).rejects.toThrow(/429/);
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
+  });
+
+  it('keeps the capture time of a photo', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(json({ mediaItems: [{ ...item('a'), createTime: '2026-05-29T10:02:11.5Z' }] }));
+
+    const [first] = await createPickerClient(token, fetchImpl).listItems('s1');
+
+    expect(first.createTime).toBe('2026-05-29T10:02:11.5Z');
+  });
+
   it('throws for a body over the size limit and leaves no file', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(new Response('x'.repeat(200), { status: 200 }));
 

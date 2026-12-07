@@ -29,7 +29,8 @@ npm run dev -- index-google-photos
 
 To process more than one photo at a time, set [`INDEX_PARALLEL`](indexing.md#parallel-indexing).
 
-If a photo fails, run the command again and select it again.
+If a photo fails, run the command again and select it again. The `Failed` line gives the capture time, so you can
+find the photo. When Google answers "too many requests" (status 429), the agent waits and downloads again.
 
 The log has the same lines as the Drive indexer:
 

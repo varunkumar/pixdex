@@ -119,6 +119,18 @@ describe('importGooglePhotos', () => {
     expect(await readdir(dir)).toEqual([]);
   });
 
+  it('gives the capture time of a failed photo, on one line', async () => {
+    const { deps, processed, messages } = setup([{ ...photo('1'), createTime: '2026-05-29T10:02:11.5Z' }]);
+    processed.mockRejectedValue(new Error('premature end of JPEG image\nload error\n'));
+    deps.now = () => Date.UTC(2026, 0, 1);
+
+    await importGooglePhotos('s1', deps);
+
+    expect(messages[0]).toBe(
+      'Failed: IMG_1.HEIC | taken 2026-05-29 10:02 UTC (premature end of JPEG image load error) after 0s | 1/1 done (100%)'
+    );
+  });
+
   it('removes the file when indexing throws', async () => {
     const { deps, processed } = setup([photo('1')]);
     processed.mockRejectedValue(new Error('Ollama is down'));
