@@ -83,13 +83,15 @@ describe('runIndexGooglePhotos', () => {
     expect(deps.clearStoredToken).toHaveBeenCalledWith(PHOTOS_PROFILE.tokenPath);
   });
 
-  it('removes the staged file on SIGINT and removes its handler at the end', async () => {
+  it('removes every staged file on SIGINT and removes its handler at the end', async () => {
     const before = process.listenerCount('SIGINT');
-    const file = path.join(dir, 'pixdex-drive-gphotos-x.jpg');
+    const files = ['x', 'y'].map((name) => path.join(dir, `pixdex-drive-gphotos-${name}.jpg`));
     const { deps } = setup({
       importGooglePhotos: vi.fn(async (_id: string, importDeps: any) => {
-        await writeFile(file, 'photo');
-        importDeps.onStaged(file);
+        for (const file of files) {
+          await writeFile(file, 'photo');
+          importDeps.staged.add(file);
+        }
         process.emit('SIGINT');
         return clean;
       }),
@@ -100,7 +102,7 @@ describe('runIndexGooglePhotos', () => {
     try {
       await runIndexGooglePhotos(config, deps);
 
-      expect(existsSync(file)).toBe(false);
+      expect(files.filter((file) => existsSync(file))).toEqual([]);
       expect(deps.exit).toHaveBeenCalledWith(130);
       expect(process.listenerCount('SIGINT')).toBe(0);
     } finally {

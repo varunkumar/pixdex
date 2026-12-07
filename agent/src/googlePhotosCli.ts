@@ -71,9 +71,9 @@ export async function runIndexGooglePhotos(config: AgentConfig, deps: RunGoogleP
     exit = (code) => process.exit(code),
   } = deps;
 
-  let staged: string | undefined;
+  const staged = new Set<string>();
   const onInterrupt = () => {
-    if (staged) rmSync(staged, { force: true });
+    for (const file of staged) rmSync(file, { force: true });
     exit(130);
   };
   process.once('SIGINT', onInterrupt);
@@ -96,9 +96,7 @@ export async function runIndexGooglePhotos(config: AgentConfig, deps: RunGoogleP
         stagingDir,
         maxBytes: stagingLimitBytes(config.DRIVE_STAGING_MAX_MB),
         onProgress: log,
-        onStaged: (file) => {
-          staged = file;
-        },
+        staged,
       });
       log(
         `Done. Total: ${result.total}, Indexed: ${result.indexed}, Skipped: ${result.skipped}, Failed: ${result.failed}`
