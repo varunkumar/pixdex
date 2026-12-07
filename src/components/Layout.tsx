@@ -15,7 +15,7 @@ import {
 import { useDisclosure } from '@mantine/hooks';
 import { Fragment, useEffect, useRef } from 'react';
 import type { IconType } from 'react-icons';
-import { MdAdminPanelSettings, MdAlbum, MdDarkMode, MdHome, MdLightMode, MdLogout, MdPeople, MdPhoto, MdSearch, MdTimeline } from 'react-icons/md';
+import { MdAdminPanelSettings, MdAlbum, MdArrowDropDown, MdArrowDropUp, MdDarkMode, MdHome, MdLightMode, MdLogout, MdPeople, MdPhoto, MdSearch, MdTimeline } from 'react-icons/md';
 import { Link, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import { useMe } from '../hooks/useMe';
 import { BRAND, HEADER_GRADIENT } from '../theme';
@@ -109,6 +109,7 @@ function useSearchShortcut() {
 const Layout = () => {
   useSearchShortcut();
   const [opened, { toggle, close }] = useDisclosure(false);
+  const [albumBox, albumBoxActions] = useDisclosure(false);
   const { setColorScheme } = useMantineColorScheme();
   const scheme = useComputedColorScheme('light');
   const { email, admin } = useMe();
@@ -136,7 +137,11 @@ const Layout = () => {
           <Group gap="md" wrap="nowrap">
             <Burger
               opened={opened}
-              onClick={toggle}
+              onClick={() => {
+                // Only the burger opens the drawer, so the album box starts closed each time.
+                albumBoxActions.close();
+                toggle();
+              }}
               hiddenFrom="sm"
               size="sm"
               color="white"
@@ -216,17 +221,34 @@ const Layout = () => {
 
       {/* Closed, the drawer is only moved off screen: `inert` keeps its links out of the tab order too. */}
       <AppShell.Navbar p="md" inert={!opened} style={{ overflowY: 'auto' }}>
-        {links.map((item) => (
-          <Fragment key={item.to}>
-            <DrawerLink {...item} onNavigate={close} />
-            {/* Only while open, so the name list is not requested on every page. */}
-            {item.to === '/albums' && opened && (
-              <Box px="sm" pb="xs">
-                <AlbumJump onClose={close} />
-              </Box>
-            )}
-          </Fragment>
-        ))}
+        {links.map((item) =>
+          item.to === '/albums' ? (
+            <Fragment key={item.to}>
+              <Group gap={0} wrap="nowrap">
+                <Box flex={1}>
+                  <DrawerLink {...item} onNavigate={close} />
+                </Box>
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  size={44}
+                  aria-label="Go to album"
+                  aria-expanded={albumBox}
+                  onClick={albumBoxActions.toggle}
+                >
+                  {albumBox ? <MdArrowDropUp size={24} /> : <MdArrowDropDown size={24} />}
+                </ActionIcon>
+              </Group>
+              {opened && albumBox && (
+                <Box px="sm" pb="xs">
+                  <AlbumJump onClose={close} />
+                </Box>
+              )}
+            </Fragment>
+          ) : (
+            <DrawerLink key={item.to} {...item} onNavigate={close} />
+          )
+        )}
         {email && (
           <Group gap="sm" px="sm" py="xs" wrap="nowrap">
             <UserAvatar email={email} tooltip={false} />
