@@ -130,3 +130,8 @@ Pipeline (`pipeline.ts`):
 
 - A scoped search ordered by `date_time` reads and sorts every visible row per page (see `TODO.todo`).
 - If rows read rise with more users, try a different order or an `album_shares(email, album)` table.
+
+## Search shortcut
+
+`useSearchShortcut` in `Layout.tsx` opens Search and focuses `[data-search-box]` with `⌘K` (Mac) or `Ctrl+K`.
+Do not take `Ctrl+K` on a Mac: it edits text.

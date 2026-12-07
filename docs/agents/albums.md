@@ -1,7 +1,13 @@
 # Albums: cover banner, People and Species tabs
 
 Read this note before you change the album page, the cover banner, framing, album tabs, `/albums/contents`,
-`/albums/carousel` or `species=`.
+`/albums/carousel`, `species=` or "Go to album".
+
+## Go to album
+
+- Parts: `components/AlbumJump.tsx` and `services/recentAlbums.ts`.
+- The header popover and the phone drawer share `AlbumJump`. It loads `['album-names']` only when it opens.
+- Its `Combobox` store is always `opened`, else Mantine ignores Enter and the arrow keys. So it handles Escape itself.
 
 ## Slideshow menu and pick mode
 
