@@ -25,7 +25,9 @@ npm run dev -- index-google-photos
 1. The Google Photos picker opens in the browser.
 2. Select at most 500 photos. Use the favourites filter.
 3. Select "Done".
-4. Wait for the totals. The agent downloads, indexes and then deletes one photo at a time.
+4. Wait for the totals. The agent downloads, indexes and then deletes each photo.
+
+To process more than one photo at a time, set [`INDEX_PARALLEL`](indexing.md#parallel-indexing).
 
 If a photo fails, run the command again and select it again.
 
