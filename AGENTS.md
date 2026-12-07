@@ -43,7 +43,7 @@ touches two areas, read both.
 | [slideshow](docs/agents/slideshow.md) | Album slideshow, its looks, video and renderer |
 | [mosaic](docs/agents/mosaic.md) | Face mosaic show, `/people/mosaic`, its saved lists, rate limit and WebGPU renderer |
 | [known](docs/agents/known.md) | Known personalities: gallery, agent commands, Worker routes, `known=` |
-| [indexing](docs/agents/indexing.md) | Agent indexing, Google Drive, originals server, thumbnails, logs |
+| [indexing](docs/agents/indexing.md), [google-photos](docs/agents/google-photos.md) | Agent indexing, Google Drive and Photos, originals server, thumbnails, logs |
 | [species](docs/agents/species.md) | Species sidecar, backfill, species ingest and search text |
 | [favourites](docs/agents/favourites.md) | The favourite heart, the Favourites album, `favorites`, `@favourites` |
 | [insights](docs/agents/insights.md) | Dashboard facts, "On this day", `/insights/*`, their cache and camera time |
@@ -173,7 +173,7 @@ The pre-commit hook enforces the limit. Do not raise it, and do not join lines t
   before changing live data by hand
 - [README](README.md): short overview and quick setup; details go in the guides below, not in the README
 - Guides: [browse and review](docs/browsing.md), [shows](docs/shows.md), [search](docs/search.md),
-  [indexing](docs/indexing.md), [people](docs/people.md), [sharing, access and originals](docs/sharing.md)
+  [indexing](docs/indexing.md), [Google Photos](docs/google-photos.md), [people](docs/people.md), [sharing, access and originals](docs/sharing.md)
 - Agent notes: `docs/agents/` (see "Feature notes")
 - [Original design spec](docs/superpowers/specs/2026-09-18-pixdex-local-cloud-redesign-design.md)
 

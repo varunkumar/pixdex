@@ -7,6 +7,7 @@ import { CloudflareClient } from './cloudflareClient';
 import { OllamaClient } from './ollama/client';
 import { indexLocalFolder } from './indexLocalFolder';
 import { runIndexDrive } from './driveCli';
+import { runIndexGooglePhotos } from './googlePhotosCli';
 import { runServeOriginals } from './originalsCli';
 import { backfillRatings } from './backfillRatings';
 import { backfillExif } from './backfillExif';
@@ -427,6 +428,15 @@ export async function runCli(argv: string[]): Promise<number> {
     }
   }
 
+  if (command === 'index-google-photos') {
+    try {
+      return await runIndexGooglePhotos(loadConfig());
+    } catch (error) {
+      console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
+      return 1;
+    }
+  }
+
   if (command === 'backfill-places') {
     return runBackfillPlaces(argv.slice(1));
   }
@@ -500,7 +510,7 @@ export async function runCli(argv: string[]): Promise<number> {
 
   if (command !== 'index-local' || !folder) {
     console.error(
-      'Usage: pixdex-agent index-local <folder>\n       pixdex-agent backfill-exif <folder>\n       pixdex-agent backfill-ratings <folder>\n       pixdex-agent backfill-faces [folder] [--recrop]\n       pixdex-agent backfill-species [--list] [--dry-run] [--album <name>]... [--limit <n>]\n       pixdex-agent backfill-places [--dry-run]\n       pixdex-agent build-species-regions [region]...\n       pixdex-agent index-batch <root-or-album>...\n       pixdex-agent index-status\n       pixdex-agent build-known-gallery [--rebuild <id>...] [--retry-excluded] [--full]\n       pixdex-agent backfill-known [--dry-run] [--rescore] [--page-size <n>]\n       pixdex-agent known-gallery-push\n       pixdex-agent known-gallery-pull [--force]\n       pixdex-agent known-pick [--id <Q...>] [--port <n>]\n       pixdex-agent known-search "<name>"\n       pixdex-agent known-add --id <Q...> [--name <n>] [--alias <a>]...\n       pixdex-agent known-check [--offline]\n       pixdex-agent index-drive [--dry-run] [--exclude <glob>]... [--folder <id-or-url>]...\n       pixdex-agent serve-originals'
+      'Usage: pixdex-agent index-local <folder>\n       pixdex-agent backfill-exif <folder>\n       pixdex-agent backfill-ratings <folder>\n       pixdex-agent backfill-faces [folder] [--recrop]\n       pixdex-agent backfill-species [--list] [--dry-run] [--album <name>]... [--limit <n>]\n       pixdex-agent backfill-places [--dry-run]\n       pixdex-agent build-species-regions [region]...\n       pixdex-agent index-batch <root-or-album>...\n       pixdex-agent index-status\n       pixdex-agent build-known-gallery [--rebuild <id>...] [--retry-excluded] [--full]\n       pixdex-agent backfill-known [--dry-run] [--rescore] [--page-size <n>]\n       pixdex-agent known-gallery-push\n       pixdex-agent known-gallery-pull [--force]\n       pixdex-agent known-pick [--id <Q...>] [--port <n>]\n       pixdex-agent known-search "<name>"\n       pixdex-agent known-add --id <Q...> [--name <n>] [--alias <a>]...\n       pixdex-agent known-check [--offline]\n       pixdex-agent index-drive [--dry-run] [--exclude <glob>]... [--folder <id-or-url>]...\n       pixdex-agent index-google-photos\n       pixdex-agent serve-originals'
     );
     return 1;
   }
