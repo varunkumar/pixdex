@@ -3,6 +3,7 @@ import { rm } from 'node:fs/promises';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
+import { isInvalidGrant } from './auth';
 
 const API = 'https://photospicker.googleapis.com/v1';
 const MAX_ITEMS = '500';
@@ -124,6 +125,9 @@ export function createPickerClient(
   };
 }
 
+// The user can need many minutes to select, so one network error must not end the wait.
+const MAX_FAILED_POLLS = 10;
+
 /** Polls until the user finishes the selection. False when the session times out. */
 export async function waitForSelection(
   client: PickerClient,
@@ -132,8 +136,14 @@ export async function waitForSelection(
   now: () => number = Date.now
 ): Promise<boolean> {
   const deadline = now() + session.timeoutMs;
+  let failed = 0;
   while (now() < deadline) {
-    if (await client.isSelectionDone(session.id)) return true;
+    try {
+      if (await client.isSelectionDone(session.id)) return true;
+      failed = 0;
+    } catch (error) {
+      if (isInvalidGrant(error) || ++failed >= MAX_FAILED_POLLS) throw error;
+    }
     await sleep(session.pollMs);
   }
   return false;
