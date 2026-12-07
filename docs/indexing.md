@@ -133,7 +133,7 @@ models. It only asks the Worker which photos are indexed.
 
 ### Parallel indexing
 
-`index-drive` can process more than one photo at a time. Put these settings in
+`index-drive` and `index-google-photos` can process more than one photo at a time. Put these settings in
 `agent/.env`:
 
 | Setting | Default | Meaning |
@@ -145,7 +145,7 @@ Ollama must accept the same number of requests:
 
 1. Stop Ollama.
 2. Start it with `OLLAMA_NUM_PARALLEL` set to the value of `INDEX_PARALLEL`.
-3. Start `index-drive` again.
+3. Start the command again.
 
 Increase the number in steps. Start with 2. For 4, also set
 `OLLAMA_TIMEOUT_SECONDS=900`.

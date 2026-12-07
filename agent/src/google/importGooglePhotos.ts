@@ -22,8 +22,8 @@ export interface ImportDeps extends ProcessFileDeps {
   stagingDir: string;
   maxBytes: number;
   onProgress: (message: string) => void;
-  /** Tells the caller which file is on disk now, so it can remove it on Ctrl-C. */
-  onStaged?: (file: string | undefined) => void;
+  /** Holds the files that are on disk now, so the caller can remove them on Ctrl-C. */
+  staged?: Set<string>;
   now?: () => number;
   process?: typeof processFile;
   readExif?: typeof extractExifData;
@@ -34,14 +34,14 @@ export function googlePhotosAlbum(dateTime: string | undefined, now: Date): stri
   return `Google Photos ${dateTime?.slice(0, 4) ?? now.getFullYear()}`;
 }
 
-/** Indexes the selected photos one at a time. No downloaded photo stays on disk. */
+/** Indexes the selected photos, INDEX_PARALLEL at a time. No downloaded photo stays on disk. */
 export async function importGooglePhotos(sessionId: string, deps: ImportDeps): Promise<ImportResult> {
   const {
     picker,
     stagingDir,
     maxBytes,
     onProgress,
-    onStaged,
+    staged,
     now = Date.now,
     process: index = processFile,
     readExif = extractExifData,
@@ -54,20 +54,30 @@ export async function importGooglePhotos(sessionId: string, deps: ImportDeps): P
   const urls = new Map(items.map((item) => [item.id, item.baseUrl]));
   const result: ImportResult = { total: items.length, indexed: 0, skipped: 0, failed: 0 };
   const seenThisRun = new Set<string>();
+  const parallel = processDeps.config.INDEX_PARALLEL ?? 1;
+  if (parallel > 1) onProgress(`Indexing ${parallel} photos at a time`);
+
+  // One listing serves all photos that wait for new URLs.
+  let refreshing: Promise<void> | undefined;
+  const refreshUrls = (): Promise<void> =>
+    (refreshing ??= (async () => {
+      for (const fresh of await picker.listItems(sessionId)) urls.set(fresh.id, fresh.baseUrl);
+      listedAt = now();
+    })().finally(() => {
+      refreshing = undefined;
+    }));
 
   const indexOne = async (item: PickedItem): Promise<'indexed' | 'skipped'> => {
     if (item.type !== 'PHOTO') return 'skipped';
-    if (now() - listedAt >= URL_REFRESH_MS) {
-      for (const fresh of await picker.listItems(sessionId)) urls.set(fresh.id, fresh.baseUrl);
-      listedAt = now();
-    }
+    if (now() - listedAt >= URL_REFRESH_MS) await refreshUrls();
     // The Google file name is untrusted and its extension is wrong (HEIC names hold JPEG bytes).
     const file = path.join(stagingDir, `${STAGING_PREFIX}gphotos-${randomUUID()}.jpg`);
-    onStaged?.(file);
+    staged?.add(file);
     try {
       await picker.download(urls.get(item.id)!, file, maxBytes);
       const contentHash = await sha256ContentHash(file);
       if (seenThisRun.has(contentHash)) return 'skipped';
+      // Claimed before the next await: another photo in progress can hold the same bytes.
       seenThisRun.add(contentHash);
       if ((await processDeps.cloudflareClient.checkHashes([contentHash])).has(contentHash)) return 'skipped';
       const { dateTime } = await readExif(file);
@@ -85,11 +95,12 @@ export async function importGooglePhotos(sessionId: string, deps: ImportDeps): P
       return 'indexed';
     } finally {
       await rm(file, { force: true }).catch((error) => onProgress(`Cleanup failed for ${file} (${error})`));
-      onStaged?.(undefined);
+      staged?.delete(file);
     }
   };
 
-  for (const [position, item] of items.entries()) {
+  /** Never rejects: a failure is counted and reported. */
+  const importOne = async (item: PickedItem, position: number): Promise<void> => {
     const label = `${position + 1}/${items.length} ${item.filename}`;
     try {
       const outcome = await indexOne(item);
@@ -99,6 +110,14 @@ export async function importGooglePhotos(sessionId: string, deps: ImportDeps): P
       result.failed++;
       onProgress(`Failed: ${label} (${error instanceof Error ? error.message : String(error)})`);
     }
+  };
+
+  const running = new Set<Promise<void>>();
+  for (const [position, item] of items.entries()) {
+    while (running.size >= parallel) await Promise.race(running);
+    const task: Promise<void> = importOne(item, position).finally(() => running.delete(task));
+    running.add(task);
   }
+  await Promise.all(running);
   return result;
 }

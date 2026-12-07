@@ -54,8 +54,9 @@ describe('googlePhotosAlbum', () => {
 describe('importGooglePhotos', () => {
   it('indexes a photo and removes the staged file', async () => {
     const { deps, processed } = setup([photo('1')]);
-    const staged: Array<string | undefined> = [];
-    deps.onStaged = (file) => staged.push(file);
+    const staged = new Set<string>();
+    const add = vi.spyOn(staged, 'add');
+    deps.staged = staged;
 
     const result = await importGooglePhotos('s1', deps);
 
@@ -70,7 +71,8 @@ describe('importGooglePhotos', () => {
     expect(input.contentHash).toMatch(/^[0-9a-f]{64}$/);
     expect(path.dirname(input.localPath)).toBe(dir);
     expect(path.basename(input.localPath)).toMatch(/^pixdex-drive-gphotos-[0-9a-f-]+\.jpg$/);
-    expect(staged).toEqual([input.localPath, undefined]);
+    expect(add).toHaveBeenCalledWith(input.localPath);
+    expect(staged.size).toBe(0);
     expect(await readdir(dir)).toEqual([]);
   });
 
@@ -144,5 +146,47 @@ describe('importGooglePhotos', () => {
       'https://lh3.example/1',
       'https://lh3.example/2-new',
     ]);
+  });
+
+  it('indexes INDEX_PARALLEL photos at a time and tracks each file on disk', async () => {
+    const staged = new Set<string>();
+    const { deps, processed } = setup([photo('1'), photo('2'), photo('3')], {
+      config: { INDEX_PARALLEL: 2 },
+      staged,
+    } as unknown as Partial<ImportDeps>);
+    const waiting: Array<() => void> = [];
+    processed.mockImplementation(() => new Promise<void>((resolve) => waiting.push(resolve)));
+
+    const run = importGooglePhotos('s1', deps);
+
+    await vi.waitFor(() => expect(waiting).toHaveLength(2));
+    expect(staged.size).toBe(2);
+    expect(await readdir(dir)).toHaveLength(2);
+    waiting[0]();
+    await vi.waitFor(() => expect(waiting).toHaveLength(3));
+    waiting[1]();
+    waiting[2]();
+    expect(await run).toEqual({ total: 3, indexed: 3, skipped: 0, failed: 0 });
+    expect(staged.size).toBe(0);
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('lists the session again once when two photos need new URLs together', async () => {
+    let time = Date.UTC(2026, 0, 1);
+    const items = [photo('1'), photo('2')];
+    const fresh = items.map((item) => ({ ...item, baseUrl: `${item.baseUrl}-new` }));
+    const { deps, picker } = setup(items, { config: { INDEX_PARALLEL: 2 } } as unknown as Partial<ImportDeps>);
+    picker.listItems
+      .mockImplementationOnce(async () => {
+        time += 46 * 60 * 1000;
+        return items;
+      })
+      .mockResolvedValue(fresh);
+    deps.now = () => time;
+
+    await importGooglePhotos('s1', deps);
+
+    expect(picker.listItems).toHaveBeenCalledTimes(2);
+    expect(picker.download.mock.calls.map((call) => call[0]).sort()).toEqual(fresh.map((item) => item.baseUrl));
   });
 });
