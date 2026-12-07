@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { recentAlbums } from '../../services/recentAlbums';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { loadHero } from '../../services/heroImage';
@@ -130,7 +131,7 @@ describe('AlbumPhotos tabs', () => {
         album: 'Kanha',
         people: ['p1'],
         sort: 'rating',
-        limit: 12,
+        limit: 48,
         offset: 0,
       })
     );
@@ -139,7 +140,7 @@ describe('AlbumPhotos tabs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
     await waitFor(() => expect(router.state.location.search).toBe(''));
     await waitFor(() =>
-      expect(workerApiClient.searchPage).toHaveBeenLastCalledWith({ album: 'Kanha', sort: 'rating', limit: 12, offset: 0 })
+      expect(workerApiClient.searchPage).toHaveBeenLastCalledWith({ album: 'Kanha', sort: 'rating', limit: 48, offset: 0 })
     );
   });
 
@@ -166,7 +167,7 @@ describe('AlbumPhotos tabs', () => {
         album: 'Kanha',
         people: ['p1'],
         sort: 'rating',
-        limit: 12,
+        limit: 48,
         offset: 0,
       })
     );
@@ -231,6 +232,17 @@ describe('AlbumPhotos tabs', () => {
 });
 
 describe('AlbumPhotos', () => {
+  it('records an opened album for "Go to album", but not Favourites', async () => {
+    localStorage.clear();
+    vi.mocked(workerApiClient.getMe).mockResolvedValue({ email: 'u@example.com', admin: false });
+    renderWithProviders(<AlbumPhotos />, { route: '/albums/Kanha', path: '/albums/:name' });
+    await waitFor(() => expect(recentAlbums('u@example.com')).toEqual(['Kanha']));
+    cleanup();
+    renderWithProviders(<AlbumPhotos />, { route: '/albums/%40favourites', path: '/albums/:name' });
+    expect((await screen.findAllByText('A leopard in a tree.')).length).toBeGreaterThan(0);
+    expect(recentAlbums('u@example.com')).toEqual(['Kanha']);
+  });
+
   it('lists the album photos by date using the decoded name from the URL', async () => {
     renderWithProviders(<AlbumPhotos />, {
       route: `/albums/${encodeURIComponent('A/B #1')}`,
@@ -242,7 +254,7 @@ describe('AlbumPhotos', () => {
       expect(workerApiClient.searchPage).toHaveBeenCalledWith({
         album: 'A/B #1',
         sort: 'rating',
-        limit: 12,
+        limit: 48,
         offset: 0,
       })
     );
@@ -257,7 +269,7 @@ describe('AlbumPhotos', () => {
       expect(workerApiClient.searchPage).toHaveBeenLastCalledWith({
         album: 'Kanha',
         sort: 'name',
-        limit: 12,
+        limit: 48,
         offset: 0,
       })
     );
@@ -269,7 +281,7 @@ describe('AlbumPhotos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Newest first' }));
     await waitFor(() => expect(router.state.location.search).toBe('?sort=date'));
     await waitFor(() =>
-      expect(workerApiClient.searchPage).toHaveBeenLastCalledWith({ album: 'Kanha', sort: 'date', limit: 12, offset: 0 })
+      expect(workerApiClient.searchPage).toHaveBeenLastCalledWith({ album: 'Kanha', sort: 'date', limit: 48, offset: 0 })
     );
   });
 
@@ -312,7 +324,7 @@ describe('AlbumPhotos', () => {
   it('returns to the albums listing it came from, keeping its sort', async () => {
     // A total that really has a page 2, so the pagination never clamps the page away (the clamp raced this test).
     const base = await workerApiClient.getAlbumsPage();
-    vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue({ ...base, total: 30 });
+    vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue({ ...base, total: 60 });
     renderWithRouter(
       [
         { path: '/albums', element: <Albums /> },

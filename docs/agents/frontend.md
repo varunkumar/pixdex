@@ -110,7 +110,7 @@ Use these. Do not add a second variant.
 
 - Tile shape comes from `width / height`. Null or zero is 4/3. Limits are 0.4 to 3.
 - Columns: 1 or 2 on a phone (localStorage `pixdex.phoneColumns`), 3 from 576 px, 4 from 992 px. Never 5.
-- The page size is exactly the selector value (12, 24 or 48).
+- The page size is exactly the selector value (12, 24 or 48). The default is 48 (`useListParams`).
 - `balanceColumns` deals tiles greedily, then moves and swaps them to make column heights equal.
 - `columnGrow` sets each column width from 1 / height, so all columns end on one line. Tiles keep their shape.
 - This occurs only if `planWidths` allows it: all columns are filled and widths are 0.6 to 1.6 of normal.

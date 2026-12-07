@@ -1,16 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPromptApiStatus } from '../../services/aiSearch/promptApi';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { matchQueueFor } from '../../services/matchQueue';
-import { renderWithProviders } from '../../test/renderWithProviders';
+import { renderWithProviders, renderWithRouter } from '../../test/renderWithProviders';
 import Layout from '../Layout';
 
 vi.mock('../../services/aiSearch/promptApi', () => ({ getPromptApiStatus: vi.fn() }));
 vi.mock('../../services/api/WorkerApiClient', () => ({
-  workerApiClient: { getMe: vi.fn(), matchPersonAll: vi.fn() },
+  workerApiClient: { getMe: vi.fn(), matchPersonAll: vi.fn(), getAlbums: vi.fn().mockResolvedValue([]) },
 }));
 
 describe('Layout', () => {
@@ -107,5 +107,46 @@ describe('Layout', () => {
     const links = await screen.findAllByRole('link', { name: 'Access' });
     expect(links).toHaveLength(2);
     for (const l of links) expect(l).toHaveAttribute('href', '/admin/access');
+  });
+
+  const withPlatform = (platform: string) => vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+  const openAt = (url: string) =>
+    renderWithRouter(
+      [
+        {
+          element: <Layout />,
+          children: [
+            { path: '/', element: <p>home</p> },
+            { path: '/search', element: <input aria-label="Search" data-search-box /> },
+          ],
+        },
+      ],
+      [url]
+    );
+
+  it.each([
+    ['MacIntel', { metaKey: true }],
+    ['Win32', { ctrlKey: true }],
+  ])('opens Search with the box in focus from the shortcut on %s', async (platform, keys) => {
+    withPlatform(platform);
+    const { router } = openAt('/');
+    expect(fireEvent.keyDown(window, { key: 'k', ...keys })).toBe(false);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
+    expect(screen.getByRole('textbox', { name: 'Search' })).toHaveFocus();
+  });
+
+  it('only focuses the box when Search is already open', () => {
+    withPlatform('MacIntel');
+    const { router } = openAt('/search?q=lion&page=2');
+    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    expect(router.state.location.search).toBe('?q=lion&page=2');
+    expect(screen.getByRole('textbox', { name: 'Search' })).toHaveFocus();
+  });
+
+  it('leaves Ctrl+K alone on a Mac', () => {
+    withPlatform('MacIntel');
+    const { router } = openAt('/');
+    expect(fireEvent.keyDown(window, { key: 'k', ctrlKey: true })).toBe(true);
+    expect(router.state.location.pathname).toBe('/');
   });
 });
