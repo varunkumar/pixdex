@@ -128,7 +128,7 @@ describe('Search (plain mode)', () => {
   it('searches by album alone', async () => {
     renderWithProviders(<Search />, { route: '/search?album=Kanha' });
     await waitFor(() =>
-      expect(workerApiClient.searchPage).toHaveBeenCalledWith({ q: '', album: 'Kanha', sort: 'rating', limit: 12, offset: 0 })
+      expect(workerApiClient.searchPage).toHaveBeenCalledWith({ q: '', album: 'Kanha', sort: 'rating', limit: 48, offset: 0 })
     );
   });
 
@@ -275,7 +275,7 @@ describe('Search (plain mode)', () => {
           q: '',
           album: '',
           sort: 'rating',
-          limit: 12,
+          limit: 48,
           offset: 0,
           from: '2025-06-01',
           to: '2025-06-30',

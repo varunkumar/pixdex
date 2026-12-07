@@ -25,7 +25,7 @@ import { MdHub } from "react-icons/md";
 import { TbUsers, TbX } from "react-icons/tb";
 import { Link } from "react-router-dom";
 import { useRememberAddress } from "../hooks/useLastAddress";
-import { useListParams } from "../hooks/useListParams";
+import { PAGE_SIZES, useListParams } from "../hooks/useListParams";
 import { useReviewQueue } from "../hooks/useReviewQueue";
 import { hasWebGpu } from "../mosaic/support";
 import { workerApiClient } from "../services/api/WorkerApiClient";
@@ -202,7 +202,6 @@ const GroupCard = ({
   );
 };
 
-const PEOPLE_PAGE_SIZES = [12, 24, 48] as const;
 const GROUP_PAGE_SIZES = [6, 12, 24] as const;
 /** The galaxy shows a person with this many photos or more, and needs 2 of them. */
 const GALAXY_MIN_PHOTOS = 5;
@@ -210,10 +209,7 @@ const GALAXY_MIN_PHOTOS = 5;
 const People = () => {
   useRememberAddress();
   usePageTitle('People');
-  const { params, page, size, offset, update } = useListParams(
-    12,
-    PEOPLE_PAGE_SIZES,
-  );
+  const { params, page, size, offset, update } = useListParams();
   const sort =
     SORT_OPTIONS.find((o) => o.value === params.get("sort"))?.value ?? "name";
   // In the address, like the people page number, so Back returns to the same groups.
@@ -380,7 +376,7 @@ const People = () => {
             page={page}
             size={size}
             total={people.length}
-            sizes={PEOPLE_PAGE_SIZES}
+            sizes={PAGE_SIZES}
             onPage={onPeoplePage}
             onSize={(s) => update({ size: s }, { resetPage: true })}
           />
