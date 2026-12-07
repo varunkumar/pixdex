@@ -93,3 +93,7 @@ __pycache__/
 # Superpowers brainstorm mockups
 .superpowers/
 .claude/worktrees/
+
+# OAuth tokens and spike downloads (personal photos)
+.*-token.json
+spikes/*/out/
