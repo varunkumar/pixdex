@@ -7,8 +7,9 @@ import { downloadDriveFile, type DriveFilesClient, type DriveImageRef, type Retr
 import { albumFromDrivePath, DriveScanner, type DriveFolderResult } from './driveScan';
 import { defaultStagingDir, stagingLimitBytes, sweepStaleStaging } from './staging';
 import type { IndexFileEvent } from '../indexLocalFolder';
+import { formatDuration, formatMB, formatStages, ROLLING_WINDOW, SUMMARY_LOG_INTERVAL_MS } from './progress';
 import { sha256ContentHash } from '../hashing';
-import { processFile, type StageTimings } from '../processFile';
+import { processFile } from '../processFile';
 import type { OllamaClient } from '../ollama/client';
 import type { CloudflareClient } from '../cloudflareClient';
 import type { AgentConfig } from '../config';
@@ -19,10 +20,6 @@ import type { SpeciesDeps } from '../species/identify';
 /** Same cap as CloudflareClient.checkHashes: one request per 500 checksums. */
 const CHECK_HASHES_BATCH = 500;
 const LISTING_LOG_INTERVAL_MS = 5000;
-/** A throughput summary line at most this often (and once at the end). */
-const SUMMARY_LOG_INTERVAL_MS = 5 * 60 * 1000;
-/** The rolling rate is measured over the last this many indexed photos. */
-const ROLLING_WINDOW = 20;
 
 export interface IndexGoogleDriveFolderResult {
   total: number;
@@ -49,26 +46,6 @@ export interface IndexGoogleDriveFolderDeps {
   exclude?: string[];
   /** Clock in ms, injectable for tests. */
   now?: () => number;
-}
-
-function formatDuration(ms: number): string {
-  const total = Math.max(0, Math.round(ms / 1000));
-  if (total < 60) return `${total}s`;
-  const m = Math.floor(total / 60);
-  if (m < 60) return `${m}m${String(total % 60).padStart(2, '0')}s`;
-  return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}m`;
-}
-
-/** e.g. `analyze 62.1s rate 8.0s caption 3.2s ...`; zero-time stages (species off, faces off) are left out. */
-function formatStages(stages: StageTimings): string {
-  return (Object.entries(stages) as Array<[string, number]>)
-    .filter(([, ms]) => ms > 0)
-    .map(([name, ms]) => `${name} ${(ms / 1000).toFixed(1)}s`)
-    .join(' ');
-}
-
-function formatMB(bytes: number | undefined): string {
-  return bytes === undefined ? '? MB' : `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
 // A throwing `onProgress` callback must not abort the folder-indexing loop
