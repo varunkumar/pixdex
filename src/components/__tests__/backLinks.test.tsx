@@ -78,7 +78,7 @@ describe('in-page back links', () => {
   });
 
   it('returns to the albums list as it was left, even after going through a photo', async () => {
-    vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue({ albums: [makeAlbum()], total: 30 });
+    vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue({ albums: [makeAlbum()], total: 60 });
     vi.mocked(workerApiClient.getAlbumContents).mockResolvedValue({ people: [], known: [], species: [] });
     vi.mocked(workerApiClient.getPhoto).mockResolvedValue(makePhoto({ album: 'Kabini' }));
     vi.mocked(workerApiClient.getPhotoFaces).mockResolvedValue([]);

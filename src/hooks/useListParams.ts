@@ -10,7 +10,7 @@ type Patch = Record<string, string | number | null | undefined>;
  * Pagination state that lives in the URL, so every list page is deep-linkable
  * and back/forward restores it. Invalid or default values never reach the URL.
  */
-export function useListParams(defaultSize = 12, sizes: readonly number[] = PAGE_SIZES) {
+export function useListParams(defaultSize = 48, sizes: readonly number[] = PAGE_SIZES) {
   const [params, setParams] = useSearchParams();
   const { state } = useLocation();
 

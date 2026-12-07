@@ -130,7 +130,7 @@ describe('AlbumPhotos tabs', () => {
         album: 'Kanha',
         people: ['p1'],
         sort: 'rating',
-        limit: 12,
+        limit: 48,
         offset: 0,
       })
     );
@@ -139,7 +139,7 @@ describe('AlbumPhotos tabs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
     await waitFor(() => expect(router.state.location.search).toBe(''));
     await waitFor(() =>
-      expect(workerApiClient.searchPage).toHaveBeenLastCalledWith({ album: 'Kanha', sort: 'rating', limit: 12, offset: 0 })
+      expect(workerApiClient.searchPage).toHaveBeenLastCalledWith({ album: 'Kanha', sort: 'rating', limit: 48, offset: 0 })
     );
   });
 
@@ -166,7 +166,7 @@ describe('AlbumPhotos tabs', () => {
         album: 'Kanha',
         people: ['p1'],
         sort: 'rating',
-        limit: 12,
+        limit: 48,
         offset: 0,
       })
     );
@@ -242,7 +242,7 @@ describe('AlbumPhotos', () => {
       expect(workerApiClient.searchPage).toHaveBeenCalledWith({
         album: 'A/B #1',
         sort: 'rating',
-        limit: 12,
+        limit: 48,
         offset: 0,
       })
     );
@@ -257,7 +257,7 @@ describe('AlbumPhotos', () => {
       expect(workerApiClient.searchPage).toHaveBeenLastCalledWith({
         album: 'Kanha',
         sort: 'name',
-        limit: 12,
+        limit: 48,
         offset: 0,
       })
     );
@@ -269,7 +269,7 @@ describe('AlbumPhotos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Newest first' }));
     await waitFor(() => expect(router.state.location.search).toBe('?sort=date'));
     await waitFor(() =>
-      expect(workerApiClient.searchPage).toHaveBeenLastCalledWith({ album: 'Kanha', sort: 'date', limit: 12, offset: 0 })
+      expect(workerApiClient.searchPage).toHaveBeenLastCalledWith({ album: 'Kanha', sort: 'date', limit: 48, offset: 0 })
     );
   });
 
@@ -312,7 +312,7 @@ describe('AlbumPhotos', () => {
   it('returns to the albums listing it came from, keeping its sort', async () => {
     // A total that really has a page 2, so the pagination never clamps the page away (the clamp raced this test).
     const base = await workerApiClient.getAlbumsPage();
-    vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue({ ...base, total: 30 });
+    vi.mocked(workerApiClient.getAlbumsPage).mockResolvedValue({ ...base, total: 60 });
     renderWithRouter(
       [
         { path: '/albums', element: <Albums /> },

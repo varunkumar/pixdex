@@ -7,7 +7,7 @@ import type { IconType } from 'react-icons';
 import { TbCalendar, TbStar } from 'react-icons/tb';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useLastAddress } from '../hooks/useLastAddress';
-import { useListParams } from '../hooks/useListParams';
+import { PAGE_SIZES, useListParams } from '../hooks/useListParams';
 import { useMe } from '../hooks/useMe';
 import { hasWebGpu } from '../mosaic/support';
 import { togglePick, usePicks, MAX_PICKS } from '../slideshow/picks';
@@ -31,8 +31,6 @@ import SlideshowMenu from './slideshow/SlideshowMenu';
 import SortIcons from './SortIcons';
 import { AvatarStack, UserAvatar } from './UserAvatar';
 
-const ALBUM_PHOTO_SIZES = [12, 24, 48] as const;
-
 const SORT_OPTIONS: { value: PhotoSort; label: string; icon?: IconType; text?: string }[] = [
   { value: 'rating', label: 'Best rated', icon: TbStar },
   { value: 'date', label: 'Newest first', icon: TbCalendar },
@@ -44,7 +42,7 @@ const AlbumPhotos = () => {
   const albumsList = useLastAddress('/albums');
   const label = albumLabel(name);
   usePageTitle(label);
-  const { params, page, size, offset, update } = useListParams(12, ALBUM_PHOTO_SIZES);
+  const { params, page, size, offset, update } = useListParams();
 
   const requestedSort = params.get('sort');
   const sort = SORT_OPTIONS.find((o) => o.value === requestedSort)?.value ?? 'rating';
@@ -270,7 +268,7 @@ const AlbumPhotos = () => {
                 size={size}
                 total={data.total}
                 settled={!isPlaceholderData}
-                sizes={ALBUM_PHOTO_SIZES}
+                sizes={PAGE_SIZES}
                 onPage={onPage}
                 onSize={(s) => update({ size: s }, { resetPage: true })}
               />

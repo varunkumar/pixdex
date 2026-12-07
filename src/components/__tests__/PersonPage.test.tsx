@@ -269,7 +269,7 @@ describe('PersonPage', () => {
   it("shows no controls from the previous page's faces while the next page's load", async () => {
     vi.mocked(workerApiClient.searchPage).mockImplementation(async (q) => ({
       results: [makePhoto({ id: q.offset ? 'p2' : 'p1' })],
-      total: 30,
+      total: 60,
     }));
     vi.mocked(workerApiClient.getPersonFaces)
       .mockResolvedValueOnce([mine('c1')])
@@ -410,14 +410,14 @@ describe('PersonPage', () => {
   });
 
   it('pages the person\'s photos instead of loading more', async () => {
-    vi.mocked(workerApiClient.searchPage).mockResolvedValue({ results: [makePhoto({ id: 'p1' })], total: 30 });
+    vi.mocked(workerApiClient.searchPage).mockResolvedValue({ results: [makePhoto({ id: 'p1' })], total: 60 });
     show();
-    expect(await screen.findByText('Showing 1-24 of 30')).toBeInTheDocument();
+    expect(await screen.findByText('Showing 1-48 of 60')).toBeInTheDocument();
     expect(screen.queryByText('Show more photos')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Page 2' }));
     await waitFor(() =>
       expect(workerApiClient.searchPage).toHaveBeenCalledWith(
-        expect.objectContaining({ people: ['pe1'], limit: 24, offset: 24 })
+        expect.objectContaining({ people: ['pe1'], limit: 48, offset: 48 })
       )
     );
   });
@@ -496,12 +496,12 @@ describe('PersonPage', () => {
     });
 
     it('keeps the page and sort when the tab changes', async () => {
-      vi.mocked(workerApiClient.searchPage).mockResolvedValue({ results: [makePhoto({ id: 'p1' })], total: 48 });
+      vi.mocked(workerApiClient.searchPage).mockResolvedValue({ results: [makePhoto({ id: 'p1' })], total: 96 });
       renderWithProviders(<PersonPage />, { route: '/people/pe1?page=2&sort=rating', path: '/people/:id' });
       fireEvent.click(await screen.findByRole('tab', { name: 'Faces (3)' }));
-      expect(await screen.findByText('Showing 25-48 of 48')).toBeInTheDocument();
+      expect(await screen.findByText('Showing 49-96 of 96')).toBeInTheDocument();
       expect(workerApiClient.searchPage).toHaveBeenLastCalledWith(
-        expect.objectContaining({ offset: 24, sort: 'rating' })
+        expect.objectContaining({ offset: 48, sort: 'rating' })
       );
     });
 
@@ -569,7 +569,7 @@ describe('PersonPage', () => {
     it('shows loading, not the old faces, while the next page loads', async () => {
       vi.mocked(workerApiClient.searchPage).mockImplementation(async (q) => ({
         results: [makePhoto({ id: q.offset ? 'p2' : 'p1' })],
-        total: 30,
+        total: 60,
       }));
       vi.mocked(workerApiClient.getPersonFaces)
         .mockResolvedValueOnce([mine('c1')])
