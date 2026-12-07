@@ -42,11 +42,13 @@ export interface OAuthFlowDeps {
   writeTokenFile: (token: StoredToken) => Promise<void>;
 }
 
+export function openBrowser(url: string): void {
+  const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
+  exec(`${opener} "${url}"`);
+}
+
 const browserDeps: Pick<OAuthFlowDeps, 'openBrowser' | 'waitForAuthorizationCode'> = {
-  openBrowser(url) {
-    const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
-    exec(`${opener} "${url}"`);
-  },
+  openBrowser,
   waitForAuthorizationCode(redirectUri) {
     const port = Number(new URL(redirectUri).port);
     return new Promise((resolve, reject) => {

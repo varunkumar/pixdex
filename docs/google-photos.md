@@ -1,0 +1,37 @@
+# Index photos from Google Photos
+
+Use this for favourites that are not on the iPhone. Run the command again when you have new ones. The general setup
+is in [index photos](indexing.md). Implementation rules are in the [Google Photos note](agents/google-photos.md).
+
+## Set up
+
+1. In your Google Cloud project, enable the "Google Photos Picker API".
+2. Add the scope `photospicker.mediaitems.readonly` to the OAuth consent screen.
+3. Set the same `GOOGLE_OAUTH_*` values in `agent/.env` as for Google Drive.
+
+The first run asks you to sign in again. In "testing" mode, a login expires after 7 days.
+
+## Import
+
+Run this command in `agent/`:
+
+```bash
+npm run dev -- index-google-photos
+```
+
+1. The Google Photos picker opens in the browser.
+2. Select at most 500 photos. Use the favourites filter.
+3. Select "Done".
+4. Wait for the totals. The agent downloads, indexes and then deletes one photo at a time.
+
+If a photo fails, run the command again and select it again.
+
+## What you get
+
+- The album is `Google Photos <year>`. A photo without a capture date goes to the current year.
+- Date and camera details stay. Google removes the GPS position, so these photos have no place.
+- Google gives a JPEG copy, also for HEIC and RAW photos. The sizes in pixels stay.
+- PixdeX stores no original. Editors open the photo in Google Photos with the "Photos" link.
+- The agent skips videos.
+- The agent skips a photo that is already indexed with the same bytes.
+- The same picture from the iPhone, Drive or a folder has other bytes, so it shows twice. Do not select it.
