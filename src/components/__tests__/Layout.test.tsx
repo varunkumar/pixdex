@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPromptApiStatus } from '../../services/aiSearch/promptApi';
@@ -42,6 +42,20 @@ describe('Layout', () => {
     expect(drawer).toHaveAttribute('inert');
     fireEvent.click(screen.getByRole('button', { name: 'Toggle navigation' }));
     expect(drawer).not.toHaveAttribute('inert');
+  });
+
+  it('keeps the album box in the drawer closed until you ask for it, each time', () => {
+    renderWithProviders(<Layout />);
+    const drawer = within(document.querySelector<HTMLElement>('.mantine-AppShell-navbar')!);
+    const burger = screen.getByRole('button', { name: 'Toggle navigation' });
+    const box = () => drawer.queryByRole('textbox', { name: 'Album name' });
+    fireEvent.click(burger);
+    expect(box()).toBeNull();
+    fireEvent.click(drawer.getByRole('button', { name: 'Go to album' }));
+    expect(box()).not.toBeNull();
+    fireEvent.click(burger);
+    fireEvent.click(burger);
+    expect(box()).toBeNull();
   });
 
   it('links to every section', () => {

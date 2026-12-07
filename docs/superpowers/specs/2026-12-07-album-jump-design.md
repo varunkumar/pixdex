@@ -23,7 +23,7 @@ Not goals: a second search page, new album filters, a change to the Albums list.
 - An empty box lists the last 5 albums that this viewer opened, then all albums by name.
 - Typing filters the list from the first character. Case and accents do not matter.
 - Enter opens the first album. The arrow keys select another. Escape closes the panel.
-- In the phone drawer, the same box is below the "Albums" link. It does not take focus by itself.
+- In the phone drawer, the arrow next to "Albums" shows the same box. It starts closed and does not take focus.
 - `⌘K` (Mac) or `Ctrl+K` opens Search with the search box in focus. Albums have no shortcut.
 
 ## Constraints

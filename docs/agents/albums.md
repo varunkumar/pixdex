@@ -7,6 +7,7 @@ Read this note before you change the album page, the cover banner, framing, albu
 
 - Parts: `components/AlbumJump.tsx` and `services/recentAlbums.ts`.
 - The header popover and the phone drawer share `AlbumJump`. It loads `['album-names']` only when it opens.
+- In the drawer, the box is closed until the user selects the arrow. The burger resets it.
 - Its `Combobox` store is always `opened`, else Mantine ignores Enter and the arrow keys. So it handles Escape itself.
 
 ## Slideshow menu and pick mode
