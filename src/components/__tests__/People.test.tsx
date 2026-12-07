@@ -346,10 +346,10 @@ describe("People", () => {
   });
 
   it("pages the named people", async () => {
-    const lots = Array.from({ length: 14 }, (_, i) => ({
+    const lots = Array.from({ length: 50 }, (_, i) => ({
       id: `p${i}`,
       name: `Person ${String(i).padStart(2, "0")}`,
-      faceCount: 14 - i,
+      faceCount: 50 - i,
       photoCount: 1,
       canEdit: true,
       cover: face(`c${i}`),
@@ -364,18 +364,18 @@ describe("People", () => {
     expect(
       await screen.findByRole("link", { name: /Person 00/ }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Person 13/ })).toBeNull();
-    expect(screen.getByText("Showing 1-12 of 14")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Person 49/ })).toBeNull();
+    expect(screen.getByText("Showing 1-48 of 50")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Page 2" }));
     expect(
-      await screen.findByRole("link", { name: /Person 13/ }),
+      await screen.findByRole("link", { name: /Person 49/ }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Person 00/ })).toBeNull();
   });
 
   it("keeps the chosen sort when moving to the second page", async () => {
-    // Most faces first reverses the alphabetical order: Person 13 leads, Person 00 is last.
-    const lots = Array.from({ length: 14 }, (_, i) => ({
+    // Most faces first reverses the alphabetical order: Person 49 leads, Person 00 is last.
+    const lots = Array.from({ length: 50 }, (_, i) => ({
       id: `p${i}`,
       name: `Person ${String(i).padStart(2, "0")}`,
       faceCount: i + 1,
@@ -392,13 +392,13 @@ describe("People", () => {
     show();
     await screen.findByRole("link", { name: /Person 00/ });
     fireEvent.click(screen.getByRole("button", { name: "Most faces" }));
-    await screen.findByRole("link", { name: /Person 13/ });
+    await screen.findByRole("link", { name: /Person 49/ });
     fireEvent.click(screen.getByRole("button", { name: "Page 2" }));
     // Page 2 of "most faces" holds the two smallest, and the select still says so.
     expect(
       await screen.findByRole("link", { name: /Person 00/ }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Person 13/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Person 49/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Most faces" })).toHaveAttribute(
       "aria-pressed",
       "true",

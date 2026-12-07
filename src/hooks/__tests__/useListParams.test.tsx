@@ -10,9 +10,9 @@ const wrapperAt = (url: string) =>
   };
 
 describe('useListParams', () => {
-  it('defaults to page 1, size 12', () => {
+  it('defaults to page 1, size 48', () => {
     const { result } = renderHook(() => useListParams(), { wrapper: wrapperAt('/search') });
-    expect(result.current).toMatchObject({ page: 1, size: 12, offset: 0 });
+    expect(result.current).toMatchObject({ page: 1, size: 48, offset: 0 });
   });
 
   it('reads page and size and computes the offset', () => {
@@ -27,7 +27,7 @@ describe('useListParams', () => {
 
   it('falls back to the default size for sizes that are not offered', () => {
     const { result } = renderHook(() => useListParams(), { wrapper: wrapperAt('/search?size=7') });
-    expect(result.current.size).toBe(12);
+    expect(result.current.size).toBe(48);
   });
 
   it('update() patches params, drops empties and defaults, and resets the page', () => {
@@ -40,7 +40,7 @@ describe('useListParams', () => {
 
   it('omits size when it equals the default', () => {
     const { result } = renderHook(() => useListParams(), { wrapper: wrapperAt('/search?size=24') });
-    act(() => result.current.update({ size: 12 }));
+    act(() => result.current.update({ size: 48 }));
     expect(result.current.params.has('size')).toBe(false);
   });
 

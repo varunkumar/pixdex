@@ -2,18 +2,19 @@ import { usePageTitle } from '../hooks/usePageTitle';
 import { Badge, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { IconType } from 'react-icons';
 import { TbCalendar, TbStar } from 'react-icons/tb';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useLastAddress } from '../hooks/useLastAddress';
-import { useListParams } from '../hooks/useListParams';
+import { PAGE_SIZES, useListParams } from '../hooks/useListParams';
 import { useMe } from '../hooks/useMe';
 import { hasWebGpu } from '../mosaic/support';
 import { togglePick, usePicks, MAX_PICKS } from '../slideshow/picks';
 import { filterPatch, parseAlbumFilter, type AlbumFilter } from '../services/albumFilter';
 import { workerApiClient, type PhotoSort } from '../services/api/WorkerApiClient';
-import { albumLabel } from '../services/favorites';
+import { albumLabel, FAVOURITES_ALBUM } from '../services/favorites';
+import { recordAlbum } from '../services/recentAlbums';
 import { photoCaption } from '../services/text';
 import AlbumFilterChip from './AlbumFilterChip';
 import AlbumHero from './AlbumHero';
@@ -31,8 +32,6 @@ import SlideshowMenu from './slideshow/SlideshowMenu';
 import SortIcons from './SortIcons';
 import { AvatarStack, UserAvatar } from './UserAvatar';
 
-const ALBUM_PHOTO_SIZES = [12, 24, 48] as const;
-
 const SORT_OPTIONS: { value: PhotoSort; label: string; icon?: IconType; text?: string }[] = [
   { value: 'rating', label: 'Best rated', icon: TbStar },
   { value: 'date', label: 'Newest first', icon: TbCalendar },
@@ -44,7 +43,7 @@ const AlbumPhotos = () => {
   const albumsList = useLastAddress('/albums');
   const label = albumLabel(name);
   usePageTitle(label);
-  const { params, page, size, offset, update } = useListParams(12, ALBUM_PHOTO_SIZES);
+  const { params, page, size, offset, update } = useListParams();
 
   const requestedSort = params.get('sort');
   const sort = SORT_OPTIONS.find((o) => o.value === requestedSort)?.value ?? 'rating';
@@ -73,6 +72,12 @@ const AlbumPhotos = () => {
     enabled: name !== '',
     placeholderData: keepPreviousData,
   });
+
+  // For "Go to album": only an album that loaded counts as opened.
+  const loaded = data !== undefined;
+  useEffect(() => {
+    if (loaded && me.email && name !== FAVOURITES_ALBUM) recordAlbum(me.email, name);
+  }, [loaded, me.email, name]);
 
   const { data: contents, isError: contentsError } = useQuery({
     queryKey: ['album-contents', name],
@@ -270,7 +275,7 @@ const AlbumPhotos = () => {
                 size={size}
                 total={data.total}
                 settled={!isPlaceholderData}
-                sizes={ALBUM_PHOTO_SIZES}
+                sizes={PAGE_SIZES}
                 onPage={onPage}
                 onSize={(s) => update({ size: s }, { resetPage: true })}
               />

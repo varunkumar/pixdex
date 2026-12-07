@@ -9,7 +9,7 @@ import { TbCalendar, TbDotsVertical, TbSparkles, TbStar } from 'react-icons/tb';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useHistoryState } from '../hooks/useHistoryState';
 import { useLastAddress, useRememberAddress } from '../hooks/useLastAddress';
-import { useListParams } from '../hooks/useListParams';
+import { PAGE_SIZES, useListParams } from '../hooks/useListParams';
 import { useMatchQueue } from '../hooks/useMatchQueue';
 import { hasWebGpu } from '../mosaic/support';
 import { workerApiClient, type PhotoSort } from '../services/api/WorkerApiClient';
@@ -31,7 +31,6 @@ import PhotoGrid from './PhotoGrid';
 import SetCoverButton from './SetCoverButton';
 import SortIcons from './SortIcons';
 
-const PHOTO_PAGE_SIZES = [12, 24, 48] as const;
 /** A mosaic of fewer photos repeats each one too much. */
 const MOSAIC_MIN_PHOTOS = 12;
 /** The galaxy shows a person with this many photos or more. */
@@ -169,7 +168,7 @@ const PersonPage = () => {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { params, page, size, offset, update } = useListParams(24, PHOTO_PAGE_SIZES);
+  const { params, page, size, offset, update } = useListParams();
   const requestedSort = params.get('sort');
   const sort = SORT_OPTIONS.find((o) => o.value === requestedSort)?.value ?? 'date';
   const [renaming, setRenaming] = useState(false);
@@ -535,7 +534,7 @@ const PersonPage = () => {
           size={size}
           total={photoPage.total}
           settled={!isPlaceholderData}
-          sizes={PHOTO_PAGE_SIZES}
+          sizes={PAGE_SIZES}
           onPage={onPage}
           onSize={(s) => update({ size: s }, { resetPage: true })}
         />

@@ -5,7 +5,7 @@ import { useCallback } from 'react';
 import type { IconType } from 'react-icons';
 import { TbCalendar, TbHash, TbStar } from 'react-icons/tb';
 import { useRememberAddress } from '../hooks/useLastAddress';
-import { useListParams } from '../hooks/useListParams';
+import { PAGE_SIZES, useListParams } from '../hooks/useListParams';
 import { workerApiClient, type AlbumSort } from '../services/api/WorkerApiClient';
 import AlbumCard from './AlbumCard';
 import ListPagination from './ListPagination';
@@ -14,8 +14,6 @@ import SortIcons from './SortIcons';
 
 /** The first row at the widest grid. */
 const EAGER_COVERS = 4;
-
-const ALBUM_PAGE_SIZES = [12, 24, 48] as const;
 
 const SORT_OPTIONS: { value: AlbumSort; label: string; icon?: IconType; text?: string }[] = [
   { value: 'date', label: 'Newest first', icon: TbCalendar },
@@ -27,7 +25,7 @@ const SORT_OPTIONS: { value: AlbumSort; label: string; icon?: IconType; text?: s
 const Albums = () => {
   useRememberAddress();
   usePageTitle('Albums');
-  const { params, page, size, offset, update } = useListParams(12, ALBUM_PAGE_SIZES);
+  const { params, page, size, offset, update } = useListParams();
 
   const requestedSort = params.get('sort');
   const sort = SORT_OPTIONS.find((o) => o.value === requestedSort)?.value ?? 'date';
@@ -74,7 +72,7 @@ const Albums = () => {
           size={size}
           total={data.total}
           settled={!isPlaceholderData}
-          sizes={ALBUM_PAGE_SIZES}
+          sizes={PAGE_SIZES}
           onPage={onPage}
           onSize={(s) => update({ size: s }, { resetPage: true })}
         />

@@ -1,6 +1,7 @@
 import {
   ActionIcon,
   AppShell,
+  Box,
   Burger,
   Button,
   Container,
@@ -12,11 +13,13 @@ import {
   useMantineColorScheme,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
+import { Fragment, useEffect, useRef } from 'react';
 import type { IconType } from 'react-icons';
 import { MdAdminPanelSettings, MdAlbum, MdDarkMode, MdHome, MdLightMode, MdLogout, MdPeople, MdPhoto, MdSearch, MdTimeline } from 'react-icons/md';
-import { Link, Outlet, useMatch } from 'react-router-dom';
+import { Link, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import { useMe } from '../hooks/useMe';
 import { BRAND, HEADER_GRADIENT } from '../theme';
+import { AlbumJump, AlbumJumpButton } from './AlbumJump';
 import MatchStatus from './MatchStatus';
 import { UserAvatar } from './UserAvatar';
 
@@ -71,7 +74,40 @@ const DrawerLink = ({ to, label, icon: Icon, end, onNavigate }: NavItem & { onNa
   );
 };
 
+const focusSearchBox = () => document.querySelector<HTMLElement>('[data-search-box]')?.focus();
+
+/** Cmd+K on a Mac, Ctrl+K elsewhere: open Search with its box in focus. Ctrl+K on a Mac stays a text editing key. */
+function useSearchShortcut() {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const wanted = useRef(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+      const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+      if (!mod || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return;
+      e.preventDefault();
+      if (pathname === '/search') focusSearchBox();
+      else {
+        wanted.current = true;
+        void navigate('/search');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pathname, navigate]);
+
+  // The Search page is in the DOM by the time this effect runs.
+  useEffect(() => {
+    if (!wanted.current || pathname !== '/search') return;
+    wanted.current = false;
+    focusSearchBox();
+  }, [pathname]);
+}
+
 const Layout = () => {
+  useSearchShortcut();
   const [opened, { toggle, close }] = useDisclosure(false);
   const { setColorScheme } = useMantineColorScheme();
   const scheme = useComputedColorScheme('light');
@@ -121,9 +157,16 @@ const Layout = () => {
               </Text>
             </Link>
             <Group gap={4} visibleFrom="sm" wrap="nowrap">
-              {links.map((item) => (
-                <HeaderLink key={item.to} {...item} />
-              ))}
+              {links.map((item) =>
+                item.to === '/albums' ? (
+                  <Group key={item.to} gap={0} wrap="nowrap">
+                    <HeaderLink {...item} />
+                    <AlbumJumpButton />
+                  </Group>
+                ) : (
+                  <HeaderLink key={item.to} {...item} />
+                )
+              )}
             </Group>
           </Group>
 
@@ -172,9 +215,17 @@ const Layout = () => {
       </AppShell.Header>
 
       {/* Closed, the drawer is only moved off screen: `inert` keeps its links out of the tab order too. */}
-      <AppShell.Navbar p="md" inert={!opened}>
+      <AppShell.Navbar p="md" inert={!opened} style={{ overflowY: 'auto' }}>
         {links.map((item) => (
-          <DrawerLink key={item.to} {...item} onNavigate={close} />
+          <Fragment key={item.to}>
+            <DrawerLink {...item} onNavigate={close} />
+            {/* Only while open, so the name list is not requested on every page. */}
+            {item.to === '/albums' && opened && (
+              <Box px="sm" pb="xs">
+                <AlbumJump onClose={close} />
+              </Box>
+            )}
+          </Fragment>
         ))}
         {email && (
           <Group gap="sm" px="sm" py="xs" wrap="nowrap">

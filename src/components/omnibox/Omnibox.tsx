@@ -250,6 +250,7 @@ export default function Omnibox(props: OmniboxProps) {
               ref={inputRef}
               role="combobox"
               aria-label="Search"
+              data-search-box
               aria-expanded={layout !== null}
               aria-controls={layout !== null ? panelId : undefined}
               aria-autocomplete="list"
