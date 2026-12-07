@@ -19,6 +19,9 @@ The timeline has the same people filter as [Search](search.md).
 
 ## Albums
 
+- To open an album by name, select the arrow next to "Albums" in the header. Type part of the name, then press Enter.
+- An empty box lists the 5 albums that you opened last, then all albums. On a phone, the box is in the menu.
+- Press `⌘K` (Mac) or `Ctrl+K` to open Search with the search box ready.
 - The album list shows the cover, name, photo count, date, average rating and
   sharing.
 - You can sort by date, name, size or rating. An album opens with the best rated photos first.

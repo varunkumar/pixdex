@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { recentAlbums } from '../../services/recentAlbums';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { loadHero } from '../../services/heroImage';
@@ -231,6 +232,17 @@ describe('AlbumPhotos tabs', () => {
 });
 
 describe('AlbumPhotos', () => {
+  it('records an opened album for "Go to album", but not Favourites', async () => {
+    localStorage.clear();
+    vi.mocked(workerApiClient.getMe).mockResolvedValue({ email: 'u@example.com', admin: false });
+    renderWithProviders(<AlbumPhotos />, { route: '/albums/Kanha', path: '/albums/:name' });
+    await waitFor(() => expect(recentAlbums('u@example.com')).toEqual(['Kanha']));
+    cleanup();
+    renderWithProviders(<AlbumPhotos />, { route: '/albums/%40favourites', path: '/albums/:name' });
+    expect((await screen.findAllByText('A leopard in a tree.')).length).toBeGreaterThan(0);
+    expect(recentAlbums('u@example.com')).toEqual(['Kanha']);
+  });
+
   it('lists the album photos by date using the decoded name from the URL', async () => {
     renderWithProviders(<AlbumPhotos />, {
       route: `/albums/${encodeURIComponent('A/B #1')}`,
