@@ -19,6 +19,7 @@ const originals = vi.hoisted(() => ({
   getOriginalUrl: vi.fn(),
   getOriginalImageUrl: vi.fn(),
   getDriveUrl: vi.fn(),
+  getGooglePhotosUrl: vi.fn(),
 }));
 vi.mock('../../services/originals', () => originals);
 vi.mock('../../hooks/usePalette', () => ({ usePalette: () => [] }));
@@ -268,6 +269,19 @@ describe('PhotoDetail', () => {
       'https://drive.google.com/file/d/x/view'
     );
     expect(screen.getByRole('link', { name: 'View original' })).toHaveAttribute('href', '/api/originals/p1');
+  });
+
+  it('shows an Open in Google Photos link for an imported photo', async () => {
+    originals.getOriginalUrl.mockReturnValue(null);
+    originals.getGooglePhotosUrl.mockReturnValue('https://photos.google.com/lr/photo/abc');
+    vi.mocked(workerApiClient.getPhoto).mockResolvedValue(
+      makePhoto({ filename: 'IMG_1.HEIC', source: 'google_photos', path: 'gphotos://abc' })
+    );
+    renderWithRouter(routes, ['/photos/p1']);
+    expect(await screen.findByRole('link', { name: 'Open in Google Photos' })).toHaveAttribute(
+      'href',
+      'https://photos.google.com/lr/photo/abc'
+    );
   });
 
   it('does not prefetch when there is no original image URL and the lightbox still opens safely', async () => {
