@@ -1,22 +1,23 @@
 import { Button, Group, Tooltip } from '@mantine/core';
-import { TbAlbum, TbArrowsMaximize, TbCloud, TbMapPin } from 'react-icons/tb';
+import { TbAlbum, TbArrowsMaximize, TbCloud, TbMapPin, TbPhoto } from 'react-icons/tb';
 import { Link } from 'react-router-dom';
 import { mapsUrl } from '../services/exif';
-import { getDriveUrl, getOriginalUrl } from '../services/originals';
+import { getDriveUrl, getGooglePhotosUrl, getOriginalUrl } from '../services/originals';
 import type { SerializedPhoto } from '../types/api';
 
 const external = { target: '_blank', rel: 'noopener noreferrer' } as const;
 
 /**
- * The links people use most: the original, Drive, the album and the map. Each shows only when it has a target.
+ * The links people use most: the original, Drive or Google Photos, the album and the map. Each shows only when it has a target.
  * Below 480px only the icons show (see `.pdx-action-label`), so every link keeps its own accessible name.
  */
 const PhotoActions = ({ photo }: { photo: SerializedPhoto }) => {
   const originalUrl = getOriginalUrl(photo);
   const driveUrl = getDriveUrl(photo);
+  const googlePhotosUrl = getGooglePhotosUrl(photo);
   const map = mapsUrl(photo);
   const albumHref = photo.album ? `/albums/${encodeURIComponent(photo.album)}` : null;
-  if (!originalUrl && !driveUrl && !map && !albumHref) return null;
+  if (!originalUrl && !driveUrl && !googlePhotosUrl && !map && !albumHref) return null;
 
   return (
     <Group gap="xs" data-testid="photo-actions">
@@ -47,6 +48,21 @@ const PhotoActions = ({ photo }: { photo: SerializedPhoto }) => {
             leftSection={<TbCloud size={20} aria-hidden />}
           >
             <span className="pdx-action-label">Drive</span>
+          </Button>
+        </Tooltip>
+      )}
+      {googlePhotosUrl && (
+        <Tooltip label="Open in Google Photos">
+          <Button
+            component="a"
+            href={googlePhotosUrl}
+            {...external}
+            variant="default"
+            size="sm"
+            aria-label="Open in Google Photos"
+            leftSection={<TbPhoto size={20} aria-hidden />}
+          >
+            <span className="pdx-action-label">Photos</span>
           </Button>
         </Tooltip>
       )}

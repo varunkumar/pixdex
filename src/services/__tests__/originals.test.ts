@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getDriveUrl, getOriginalImageUrl, getOriginalUrl, isPixdexApp } from '../originals';
+import { getDriveUrl, getGooglePhotosUrl, getOriginalImageUrl, getOriginalUrl, isPixdexApp } from '../originals';
 import type { SerializedPhoto } from '../../types/api';
 
 const basePhoto: SerializedPhoto = {
@@ -99,5 +99,19 @@ describe('getDriveUrl', () => {
     );
     expect(getDriveUrl({ ...basePhoto, source: 'google_drive', driveFileId: null })).toBeNull();
     expect(getDriveUrl({ ...basePhoto, source: 'local' })).toBeNull();
+  });
+});
+
+describe('getGooglePhotosUrl', () => {
+  const picked: SerializedPhoto = { ...basePhoto, source: 'google_photos', path: 'gphotos://abc' };
+
+  it('links an imported photo to Google Photos and has no original', () => {
+    expect(getGooglePhotosUrl(picked)).toBe('https://photos.google.com/lr/photo/abc');
+    expect(getOriginalUrl(picked)).toBeNull();
+  });
+
+  it('is null without a path (a viewer) and for another source', () => {
+    expect(getGooglePhotosUrl({ ...picked, path: null })).toBeNull();
+    expect(getGooglePhotosUrl({ ...picked, source: 'local' })).toBeNull();
   });
 });

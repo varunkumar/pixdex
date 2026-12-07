@@ -36,3 +36,9 @@ export function getDriveUrl(photo: SerializedPhoto): string | null {
   }
   return null;
 }
+
+/** The Google Photos page of an imported photo. The path holds the Picker id; only editors receive it. */
+export function getGooglePhotosUrl(photo: SerializedPhoto): string | null {
+  const id = photo.source === 'google_photos' ? photo.path?.replace('gphotos://', '') : undefined;
+  return id ? `https://photos.google.com/lr/photo/${encodeURIComponent(id)}` : null;
+}
