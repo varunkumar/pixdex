@@ -162,8 +162,10 @@ export async function importGooglePhotos(sessionId: string, deps: ImportDeps): P
       }
     } catch (error) {
       result.failed++;
-      const message = error instanceof Error ? error.message : String(error);
-      onProgress(`Failed: ${item.filename} (${message}) after ${formatDuration(now() - started)} | ${position()}`);
+      // A decoder error has many lines. Keep one log line for each photo.
+      const message = (error instanceof Error ? error.message : String(error)).trim().replace(/\s*\n\s*/g, ' ');
+      const taken = item.createTime ? ` | taken ${item.createTime.slice(0, 16).replace('T', ' ')} UTC` : '';
+      onProgress(`Failed: ${item.filename}${taken} (${message}) after ${formatDuration(now() - started)} | ${position()}`);
     }
     if (now() - lastSummary >= SUMMARY_LOG_INTERVAL_MS) summary('Progress');
   };

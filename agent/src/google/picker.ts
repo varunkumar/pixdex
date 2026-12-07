@@ -4,6 +4,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
 import { isInvalidGrant } from './auth';
+import { withDriveRetry, type RetryOptions } from './driveFiles';
 
 const API = 'https://photospicker.googleapis.com/v1';
 const MAX_ITEMS = '500';
@@ -13,6 +14,8 @@ export interface PickedItem {
   type: string;
   filename: string;
   baseUrl: string;
+  /** The capture time, UTC. */
+  createTime?: string;
 }
 
 export interface PickerSession {
@@ -33,6 +36,7 @@ export interface PickerClient {
 interface RawItem {
   id: string;
   type: string;
+  createTime?: string;
   mediaFile?: { filename?: string; baseUrl?: string };
 }
 
@@ -44,14 +48,18 @@ function milliseconds(duration: string | undefined, fallback: number): number {
 
 export function createPickerClient(
   accessToken: () => Promise<string>,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  retry: RetryOptions = {}
 ): PickerClient {
   async function request(call: string, url: string, init: { method?: string; body?: string } = {}) {
     const response = await fetchImpl(url, {
       ...init,
       headers: { authorization: `Bearer ${await accessToken()}`, 'content-type': 'application/json' },
     });
-    if (!response.ok) throw new Error(`Google Photos ${call} failed with status ${response.status}`);
+    if (!response.ok) {
+      const message = `Google Photos ${call} failed with status ${response.status}`;
+      throw Object.assign(new Error(message), { status: response.status });
+    }
     return response;
   }
   const session = (id: string) => `${API}/sessions/${encodeURIComponent(id)}`;
@@ -93,6 +101,7 @@ export function createPickerClient(
             type: raw.type,
             filename: raw.mediaFile?.filename ?? raw.id,
             baseUrl: raw.mediaFile?.baseUrl ?? '',
+            ...(raw.createTime && { createTime: raw.createTime }),
           });
         }
         pageToken = page.nextPageToken ?? '';
@@ -101,7 +110,8 @@ export function createPickerClient(
     },
 
     async download(baseUrl, destination, maxBytes) {
-      const response = await request('download', `${baseUrl}=d`);
+      // Google answers 429 when there are many downloads. Waits: 5, 10, 20 and 30 seconds.
+      const response = await withDriveRetry(() => request('download', `${baseUrl}=d`), { baseDelayMs: 5000, ...retry });
       if (!response.body) throw new Error('Google Photos download has no body');
       let received = 0;
       const limit = new Transform({
