@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mobileUploadsAlbum, importGooglePhotos, type ImportDeps } from '../src/google/importGooglePhotos';
 import type { PickedItem } from '../src/google/picker';
@@ -85,6 +87,46 @@ describe('importGooglePhotos', () => {
     await importGooglePhotos('s1', deps);
 
     expect(processed.mock.calls[0][0].album).toBe('Mobile Uploads 2026');
+  });
+
+  it('uses the date of Google Photos, in local time, when the file has no date', async () => {
+    const { deps, processed } = setup([{ ...photo('1'), createTime: '2015-07-01T08:30:15.500Z' }], {
+      readExif: vi.fn().mockResolvedValue({}),
+    } as unknown as Partial<ImportDeps>);
+
+    await importGooglePhotos('s1', deps);
+
+    const local = new Date('2015-07-01T08:30:15Z');
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const expected = `2015-${pad(local.getMonth() + 1)}-${pad(local.getDate())}T${pad(local.getHours())}:${pad(local.getMinutes())}:15`;
+    expect(processed.mock.calls[0][0]).toMatchObject({ album: 'Mobile Uploads 2015', fallbackDateTime: expected });
+  });
+
+  it('repairs a truncated JPEG before it indexes it, and keeps the hash of the downloaded bytes', async () => {
+    const noise = Buffer.from(Array.from({ length: 200 * 200 * 3 }, (_, i) => (i * 7919) % 251));
+    const whole = await sharp(noise, { raw: { width: 200, height: 200, channels: 3 } })
+      .jpeg()
+      .withExif({ IFD0: { Model: 'Test Camera' } })
+      .toBuffer();
+    const truncated = whole.subarray(0, Math.floor(whole.length * 0.8));
+    const seen: { stats?: unknown; exif?: Buffer; hash?: string } = {};
+    const { deps, picker, messages } = setup([photo('1')], {
+      maxBytes: whole.length,
+      process: vi.fn(async (input: { localPath: string; contentHash: string }) => {
+        seen.stats = await sharp(input.localPath).stats();
+        seen.exif = (await sharp(input.localPath).metadata()).exif;
+        seen.hash = input.contentHash;
+        return {};
+      }),
+    } as unknown as Partial<ImportDeps>);
+    picker.download.mockImplementation(async (_url: string, destination: string) => writeFile(destination, truncated));
+
+    expect(await importGooglePhotos('s1', deps)).toMatchObject({ indexed: 1, failed: 0 });
+    expect(seen.stats).toBeDefined();
+    expect(seen.exif?.includes('Test Camera')).toBe(true);
+    expect(seen.hash).toBe(createHash('sha256').update(truncated).digest('hex'));
+    expect(messages).toContain('Repaired a damaged JPEG: IMG_1.HEIC');
+    expect(await readdir(dir)).toEqual([]);
   });
 
   it('skips a video without a download', async () => {

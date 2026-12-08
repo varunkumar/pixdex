@@ -5,6 +5,7 @@ import { extractExifData } from '../exif';
 import { sha256ContentHash } from '../hashing';
 import { processFile, type ProcessFileDeps } from '../processFile';
 import type { PickedItem, PickerClient } from './picker';
+import { repairJpeg } from './repairJpeg';
 import { formatDuration, formatMB, formatStages, ROLLING_WINDOW, SUMMARY_LOG_INTERVAL_MS } from './progress';
 import { STAGING_PREFIX } from './staging';
 
@@ -30,7 +31,14 @@ export interface ImportDeps extends ProcessFileDeps {
   readExif?: typeof extractExifData;
 }
 
-/** The year of the capture date, as text from EXIF. Without a date, the current year. */
+/** A UTC time as `YYYY-MM-DDTHH:MM:SS` in the time zone of this computer: the form of `photos.date_time`. */
+export function localTime(utc: string | undefined): string | undefined {
+  const date = new Date(utc ?? '');
+  if (Number.isNaN(date.getTime())) return undefined;
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+}
+
+/** The year of the capture date. Without a date, the current year. */
 export function mobileUploadsAlbum(dateTime: string | undefined, now: Date): string {
   return `Mobile Uploads ${dateTime?.slice(0, 4) ?? now.getFullYear()}`;
 }
@@ -121,8 +129,11 @@ export async function importGooglePhotos(sessionId: string, deps: ImportDeps): P
         return { skipped: 'already-indexed' };
       }
       const processStart = now();
+      // After the hash: the hash is of the bytes that Google Photos holds.
+      if (await repairJpeg(file)) onProgress(`Repaired a damaged JPEG: ${item.filename}`);
       const { dateTime } = await readExif(file);
-      const album = mobileUploadsAlbum(dateTime, new Date(now()));
+      const fallbackDateTime = localTime(item.createTime);
+      const album = mobileUploadsAlbum(dateTime ?? fallbackDateTime, new Date(now()));
       const stages = await index(
         {
           localPath: file,
@@ -131,6 +142,7 @@ export async function importGooglePhotos(sessionId: string, deps: ImportDeps): P
           sourcePath: `gphotos://${item.id}`,
           filename: item.filename,
           album,
+          fallbackDateTime,
         },
         processDeps
       );

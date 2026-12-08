@@ -40,7 +40,8 @@ The log has the same lines as the Drive indexer:
 
 ## What you get
 
-- The album is `Mobile Uploads <year>`. A photo without a capture date goes to the current year.
+- The album is `Mobile Uploads <year>`. A photo without a camera date takes the date that Google Photos shows.
+- A JPEG that ends too early is repaired before indexing. The log gives `Repaired a damaged JPEG`.
 - Date and camera details stay. Google removes the GPS position, so these photos have no place.
 - Google gives a JPEG copy, also for HEIC and RAW photos. The sizes in pixels stay.
 - PixdeX stores no original. Editors open the photo in Google Photos with the "Photos" link.
