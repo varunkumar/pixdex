@@ -11,6 +11,7 @@ import {
   PHOTOS_PROFILE,
 } from './google/auth';
 import { importGooglePhotos as defaultImportGooglePhotos } from './google/importGooglePhotos';
+import { defaultPhotosStateFile, readIndexedThrough, writeIndexedThrough } from './google/photosState';
 import { createPickerClient, waitForSelection as defaultWaitForSelection, type PickerClient } from './google/picker';
 import { defaultStagingDir, stagingLimitBytes, sweepStaleStaging } from './google/staging';
 import { loadKnownGallery } from './known/loadKnownGallery';
@@ -28,6 +29,7 @@ export interface RunGooglePhotosDeps {
   importGooglePhotos?: typeof defaultImportGooglePhotos;
   buildIndexDeps?: (config: AgentConfig) => Promise<ProcessFileDeps>;
   stagingDir?: string;
+  stateFile?: string;
   exit?: (code: number) => void;
 }
 
@@ -68,6 +70,7 @@ export async function runIndexGooglePhotos(config: AgentConfig, deps: RunGoogleP
     importGooglePhotos = defaultImportGooglePhotos,
     buildIndexDeps = buildProcessDeps,
     stagingDir = defaultStagingDir(),
+    stateFile = defaultPhotosStateFile(),
     exit = (code) => process.exit(code),
   } = deps;
 
@@ -84,6 +87,9 @@ export async function runIndexGooglePhotos(config: AgentConfig, deps: RunGoogleP
     const session = await picker.createSession();
     try {
       const url = `${session.pickerUri}/autoclose`;
+      const previous = await readIndexedThrough(stateFile);
+      // The picker has no date filter, so this is a hint for the person who selects.
+      if (previous) console.log(`Favourites are indexed through ${previous}. Select the newer ones.`);
       console.log(`Select the photos in Google Photos, then select "Done":\n${url}`);
       openBrowser(url);
       if (!(await waitForSelection(picker, session))) {
@@ -101,6 +107,11 @@ export async function runIndexGooglePhotos(config: AgentConfig, deps: RunGoogleP
       log(
         `Done. Total: ${result.total}, Indexed: ${result.indexed}, Skipped: ${result.skipped}, Failed: ${result.failed}`
       );
+      const through = result.indexedThrough;
+      if (through && (!previous || through > previous)) {
+        await writeIndexedThrough(stateFile, through);
+        console.log(`Favourites are now indexed through ${through}.`);
+      }
       return result.failed > 0 ? 1 : 0;
     } finally {
       // A session also expires by itself, so a failed delete changes nothing for the user.

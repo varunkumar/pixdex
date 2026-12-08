@@ -129,6 +129,25 @@ describe('importGooglePhotos', () => {
     expect(await readdir(dir)).toEqual([]);
   });
 
+  // Noon UTC: the local date is the same in all time zones that this can run in.
+  const taken = (id: string, day: string, type = 'PHOTO'): PickedItem => ({ ...photo(id, type), createTime: `${day}T11:00:00Z` });
+
+  it('reports the newest capture date of the photos it handled', async () => {
+    const { deps } = setup([taken('1', '2026-12-07'), taken('2', '2019-03-02'), taken('3', '2026-12-09', 'VIDEO')]);
+
+    expect((await importGooglePhotos('s1', deps)).indexedThrough).toBe('2026-12-09');
+  });
+
+  it('reports no date at or after the oldest failed photo', async () => {
+    const { deps, picker } = setup([taken('1', '2026-03-01'), taken('2', '2026-05-29'), taken('3', '2026-12-07')]);
+    picker.download.mockImplementation(async (url: string, destination: string) => {
+      if (url.endsWith('/2')) throw new Error('status 429');
+      await writeFile(destination, url);
+    });
+
+    expect((await importGooglePhotos('s1', deps)).indexedThrough).toBe('2026-03-01');
+  });
+
   it('skips a video without a download', async () => {
     const { deps, picker } = setup([photo('1', 'VIDEO')]);
 

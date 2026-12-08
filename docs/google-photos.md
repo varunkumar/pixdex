@@ -38,6 +38,15 @@ The log has the same lines as the Drive indexer:
 - The reason for each skipped photo.
 - A `Progress` line every 5 minutes and a `Summary` line at the end.
 
+## Which photos to select next
+
+The command shows the date through which your favourites are indexed. Select the favourites that are newer.
+
+- At the end of a run, the date moves to the newest capture date that you selected. It does not move back.
+- If a photo fails, the date stays before that photo.
+- The picker has no date filter, so you select by hand. Also select older photos that you made favourites later.
+- The date is in `agent/.index-state/google-photos.json`. You can edit it.
+
 ## What you get
 
 - The album is `Mobile Uploads <year>`. A photo without a camera date takes the date that Google Photos shows.

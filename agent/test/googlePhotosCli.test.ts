@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -35,6 +35,7 @@ function setup(overrides: Partial<RunGooglePhotosDeps> = {}) {
     importGooglePhotos: vi.fn().mockResolvedValue(clean),
     buildIndexDeps: vi.fn().mockResolvedValue({}),
     stagingDir: dir,
+    stateFile: path.join(dir, 'state', 'google-photos.json'),
     exit: vi.fn(),
     ...overrides,
   } as unknown as RunGooglePhotosDeps;
@@ -50,6 +51,38 @@ describe('runIndexGooglePhotos', () => {
     expect(deps.getAuthorizedClient).toHaveBeenCalledWith(config, {}, PHOTOS_PROFILE);
     expect(deps.openBrowser).toHaveBeenCalledWith('https://photos.example/pick/autoclose');
     expect(picker.deleteSession).toHaveBeenCalledWith('s1');
+  });
+
+  const saved = (deps: RunGooglePhotosDeps) => JSON.parse(readFileSync(deps.stateFile!, 'utf8')).indexedThrough;
+  const importThrough = (indexedThrough?: string) => vi.fn().mockResolvedValue({ ...clean, indexedThrough });
+
+  it('saves the date through which the favourites are indexed, and shows it in the next run', async () => {
+    const { deps } = setup({ importGooglePhotos: importThrough('2026-12-07') });
+    await runIndexGooglePhotos(config, deps);
+    expect(saved(deps)).toBe('2026-12-07');
+    expect(console.log).toHaveBeenCalledWith('Favourites are now indexed through 2026-12-07.');
+
+    await runIndexGooglePhotos(config, deps);
+
+    expect(console.log).toHaveBeenCalledWith('Favourites are indexed through 2026-12-07. Select the newer ones.');
+  });
+
+  it('does not move the saved date back, and keeps it when a run gives none', async () => {
+    const { deps } = setup({ importGooglePhotos: importThrough('2026-12-07') });
+    await runIndexGooglePhotos(config, deps);
+
+    for (const date of ['2019-01-01', undefined]) {
+      await runIndexGooglePhotos(config, { ...deps, importGooglePhotos: importThrough(date) });
+      expect(saved(deps)).toBe('2026-12-07');
+    }
+  });
+
+  it('saves no date when nothing is selected', async () => {
+    const { deps } = setup({ waitForSelection: vi.fn().mockResolvedValue(false) });
+
+    await runIndexGooglePhotos(config, deps);
+
+    expect(existsSync(deps.stateFile!)).toBe(false);
   });
 
   it('exits 1 and deletes the session when nothing is selected', async () => {
