@@ -17,6 +17,8 @@ export interface ImportResult {
   indexed: number;
   skipped: number;
   failed: number;
+  /** The newest capture date, `YYYY-MM-DD`, of the handled photos. It stays before the oldest failed one. */
+  indexedThrough?: string;
 }
 
 export interface ImportDeps extends ProcessFileDeps {
@@ -75,6 +77,10 @@ export async function importGooglePhotos(sessionId: string, deps: ImportDeps): P
     })().finally(() => {
       refreshing = undefined;
     }));
+
+  const handledDays: string[] = [];
+  const failedDays: string[] = [];
+  const captureDay = (item: PickedItem) => localTime(item.createTime)?.slice(0, 10);
 
   const startedAt = now();
   let lastSummary = startedAt;
@@ -160,6 +166,8 @@ export async function importGooglePhotos(sessionId: string, deps: ImportDeps): P
     const started = now();
     try {
       const outcome = await indexOne(item);
+      const day = captureDay(item);
+      if (day) handledDays.push(day);
       if ('skipped' in outcome) {
         result.skipped++;
         onProgress(`Skipping ${outcome.skipped}: ${item.filename} | ${position()}`);
@@ -174,6 +182,8 @@ export async function importGooglePhotos(sessionId: string, deps: ImportDeps): P
       }
     } catch (error) {
       result.failed++;
+      const day = captureDay(item);
+      if (day) failedDays.push(day);
       // A decoder error has many lines. Keep one log line for each photo.
       const message = (error instanceof Error ? error.message : String(error)).trim().replace(/\s*\n\s*/g, ' ');
       const taken = item.createTime ? ` | taken ${item.createTime.slice(0, 16).replace('T', ' ')} UTC` : '';
@@ -190,5 +200,10 @@ export async function importGooglePhotos(sessionId: string, deps: ImportDeps): P
   }
   await Promise.all(running);
   summary('Summary');
+  const oldestFailed = failedDays.sort()[0];
+  result.indexedThrough = handledDays
+    .filter((day) => !oldestFailed || day < oldestFailed)
+    .sort()
+    .at(-1);
   return result;
 }
