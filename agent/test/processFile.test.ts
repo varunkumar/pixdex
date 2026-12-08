@@ -79,6 +79,26 @@ describe('processFile', () => {
     expect(payload.subjects).toEqual(['leopard', 'big cat']);
   });
 
+  it('sends the fallback date only when the file has no date', async () => {
+    const cloudflareClient = { uploadThumbnail: vi.fn(), ingestPhoto: vi.fn() };
+    const deps = {
+      cloudflareClient: cloudflareClient as any,
+      ollamaClient: { chat: vi.fn().mockResolvedValue(SAMPLE_RESPONSE) } as any,
+      config,
+    };
+    const input = { contentHash: 'a'.repeat(64), source: 'google_photos' as const, filename: 'f.jpg', fallbackDateTime: '2015-07-01T14:00:15' };
+    const dated = path.join(dir, 'dated.jpg');
+    await sharp(filePath).withExif({ IFD2: { DateTimeOriginal: '2019:03:02 10:00:00' } }).toFile(dated);
+
+    await processFile({ ...input, localPath: filePath }, deps);
+    await processFile({ ...input, localPath: dated }, deps);
+
+    expect(cloudflareClient.ingestPhoto.mock.calls.map(([payload]) => payload.dateTime)).toEqual([
+      '2015-07-01T14:00:15',
+      '2019-03-02T10:00:00',
+    ]);
+  });
+
   it('sends the town name only with a town list and a GPS position', async () => {
     const gazetteer = parseGazetteer(['1', 'Gundlupet', 'Gundlupet', '', '11.81', '76.69', 'P', 'PPL', 'IN'].join('\t'));
     const withGps = path.join(dir, 'gps.jpg');

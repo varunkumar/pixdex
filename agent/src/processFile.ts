@@ -23,6 +23,8 @@ export interface ProcessFileInput {
   driveFileId?: string;
   filename: string;
   album?: string;
+  /** Used only when the file has no capture date. Same form as the EXIF date: `YYYY-MM-DDTHH:MM:SS`. */
+  fallbackDateTime?: string;
 }
 
 export interface ProcessFileDeps {
@@ -116,7 +118,7 @@ export async function processFile(input: ProcessFileInput, deps: ProcessFileDeps
     path: input.sourcePath,
     driveFileId: input.driveFileId,
     filename: input.filename,
-    dateTime: exif.dateTime,
+    dateTime: exif.dateTime ?? input.fallbackDateTime,
     width: exif.dimensions.width,
     height: exif.dimensions.height,
     format: exif.format,
