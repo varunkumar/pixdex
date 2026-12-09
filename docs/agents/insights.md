@@ -64,22 +64,27 @@ All routes use `requireReadToken` and are in the proxy allowlist. The POST is in
 |---|---|---|
 | `time` | 1 | `top-month`, `top-weekday` (100 dated photos); `records` (10 shooting days); `shifts` (4 years of 100 photos) |
 | `gear` | 3 | `top-lens` (20 hits); `hit-rate` (2 lenses of 50, top 4); `recipe`, `zoom`, `burst`, `progress`, `cameras` |
-| `wildlife` | 1 | `life-list` (5 species); `best-chance` (30 photos of the most photographed species) |
+| `wildlife` | 1 | `life-list` (5 species); `best-chance` (top 3 species, plus one tiger and one leopard, of 30 photos each) |
 | `people` | 1 | `together` (top 3 pairs, 10 shared photos); `missed` (20 photos, last over 365 days ago) |
 | `places` | 1 | `travel` (100 GPS photos); `places` (20 photos with a place, top 3 by days) |
 
 - `shifts`: the newer half takes the extra year. It is absent when the peak month is equal.
-- Gear `recipe`: weekday, 2-hour slot and focal group of 50, above average. Its own cache part.
+- Gear `recipe`: weekday, 2-hour slot and focal group of 100 photos. It ranks cells by the low end of the 95% interval
+  of the hit rate (Wilson), because the best of about 400 cells is often a lucky small one. The low end must beat the
+  average. Times are camera times: a camera with a wrong clock gives a wrong slot. Its own cache part.
 - `zoom`: most used lens with max 1.5 times min or more, and 100 photos. `burst`: a new moment after 2 s per camera,
-  2 years of 100. `progress`: 2 years of 100; the camera is context, not a cause. `cameras`: 2 with 20 photos, top 6.
+  2 years of 100. `progress`: 2 years of 100. It shows photos for each year, with no score. The camera is context.
+  `cameras`: 2 with 20 photos, top 6.
 - A hit is a combined score of `HIT_SCORE` (7) or more (16% of the live library, 2026-11-28). Change the "7+" text in
   `factText.ts` with it.
 - `life-list`: the year is the current one if it added a species, else the year before.
-- `best-chance`: the slot is within the species' busiest month. Bad `species` text counts as none.
+- `best-chance`: one item for each of the top 3 species, plus the most photographed tiger and leopard (name match).
+  The slot is within the species' busiest month. Bad `species` text counts as none.
 - People: own people only, `auto` and `confirmed` faces, never ignored. `hydrateFacts` resolves names with
   `PERSON_NAME_SQL` on each read and drops deleted people. `PEOPLE_SQL` starts from the caller's persons.
 - Places: dated photos only, GPS 0,0 skipped. `travel` goes from the 0.1 degree cell with the most days to the farthest
-  cell. `places` shows places new this year, else the year before. The agent gives place names (`photos.place`).
+  cell. `places` counts places new this year, else the year before.
+  With 0 new, the tile shows "Top places" with no "new" count. The agent gives place names (`photos.place`).
 
 ### Daily pick
 

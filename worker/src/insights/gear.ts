@@ -4,7 +4,7 @@ import type { Fact, FocalGroup, TopicBuilder } from './types';
 
 const MIN_TOP_LENS_HITS = 20;
 const MIN_LENS_PHOTOS = 50;
-const MIN_RECIPE_PHOTOS = 50;
+const MIN_RECIPE_PHOTOS = 100;
 const MIN_ZOOM_PHOTOS = 100;
 const MIN_YEAR_PHOTOS = 100;
 const MIN_CAMERA_PHOTOS = 20;
@@ -134,6 +134,17 @@ function zoomLens(rows: GearRow[]): Zoom | undefined {
 
 const rate = (r: { hits: number; photos: number }) => r.hits / r.photos;
 
+/**
+ * The low end of a 95% interval for the hit rate (Wilson). A small cell with a lucky rate ranks below a large cell
+ * with a good rate, so the best of about 400 recipe cells is not just the luckiest one.
+ */
+function lowRate({ hits, photos }: { hits: number; photos: number }): number {
+  const z = 1.96;
+  const p = hits / photos;
+  const d = 1 + (z * z) / photos;
+  return (p + (z * z) / (2 * photos) - z * Math.sqrt((p * (1 - p)) / photos + (z * z) / (4 * photos * photos))) / d;
+}
+
 function lensFacts(rows: LensRow[]): Fact[] {
   const facts: Fact[] = [];
   const knownLensPhotos = rows.reduce((n, r) => n + r.photos, 0);
@@ -151,8 +162,9 @@ function lensFacts(rows: LensRow[]): Fact[] {
 function recipeFacts(rows: RecipeRow[]): Fact[] {
   const allPhotos = rows.reduce((n, r) => n + r.photos, 0);
   const allHits = rows.reduce((n, r) => n + r.hits, 0);
-  const best = rows.filter((r) => r.photos >= MIN_RECIPE_PHOTOS).sort((a, b) => rate(b) - rate(a) || b.photos - a.photos)[0];
-  if (!best || rate(best) <= allHits / allPhotos) return [];
+  const best = rows.filter((r) => r.photos >= MIN_RECIPE_PHOTOS).sort((a, b) => lowRate(b) - lowRate(a) || b.photos - a.photos)[0];
+  // The sure part of the rate must beat the average, else the cell is no recipe.
+  if (!best || lowRate(best) <= allHits / allPhotos) return [];
   const { weekday, slot, focal, hits, photos } = best;
   return [{ id: 'recipe', data: { weekday, slot, focal, hits, photos, allHits, allPhotos } }];
 }
@@ -183,7 +195,7 @@ function progressFacts(rows: CameraYearRow[]): Fact[] {
   const years = [...byYear.values()]
     .filter((y) => y.photos >= MIN_YEAR_PHOTOS)
     .map(({ year, photos, hits, camera }) => ({ year, photos, hits, camera }));
-  return years.length < 2 || years.every((y) => y.hits === 0) ? [] : [{ id: 'progress', data: { years } }];
+  return years.length < 2 ? [] : [{ id: 'progress', data: { years } }];
 }
 
 function cameraFacts(rows: CameraYearRow[]): Fact[] {

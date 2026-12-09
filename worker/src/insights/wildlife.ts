@@ -3,6 +3,9 @@ import type { Fact, TopicBuilder } from './types';
 
 const MIN_SPECIES = 5;
 const MIN_BEST_CHANCE_PHOTOS = 30;
+const BEST_CHANCE_SPECIES = 3;
+/** Species that always get an item (the most photographed match of each word), if they have enough photos. */
+const PINNED = [/\btiger\b/i, /\bleopard\b/i];
 const YEARS_SHOWN = 5;
 
 /** The stored species list as rows; text that is not JSON counts as no species. */
@@ -29,6 +32,7 @@ WHERE name IS NOT NULL GROUP BY name, month, slot ORDER BY name, month, slot`;
 
 type Row = { name: string; month: number | null; slot: number | null; photos: number; first: number | null };
 type SpeciesRow = { name: string; photos: number; first: number | null };
+type BestChance = Extract<Fact, { id: 'best-chance' }>['data']['items'][number];
 type ChanceRow = { month: number; slot: number; photos: number };
 
 /** Each species with its photos and first believable year, most photographed first. */
@@ -67,24 +71,27 @@ function lifeList(species: SpeciesRow[], today: string): Fact[] {
 }
 
 /** The busiest month of the species, and the slots within that month, so the two always fit each other. */
-function bestChance(species: SpeciesRow, rows: ChanceRow[]): Fact[] {
+function bestChance(species: SpeciesRow, rows: ChanceRow[]): BestChance | undefined {
   const months = new Map<number, number>();
   for (const r of rows) months.set(r.month, (months.get(r.month) ?? 0) + r.photos);
   const month = [...months].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0];
-  if (month === undefined) return [];
+  if (month === undefined) return undefined;
   const slots = rows.filter((r) => r.month === month).map(({ slot, photos }) => ({ slot, photos }));
   const slot = slots.reduce((best, s) => (s.photos > best.photos ? s : best)).slot;
-  return [{ id: 'best-chance', data: { species: species.name, photos: species.photos, month, slot, slots } }];
+  return { species: species.name, photos: species.photos, month, slot, slots };
 }
 
 /** One pass over the owner's photos that have species. */
 export const wildlifeFacts: TopicBuilder = async (db, email, today) => {
   const rows = (await db.prepare(SPECIES_SQL).bind(today, email).all<Row>()).results;
   const species = toSpecies(rows);
-  const top = species[0];
-  const chance =
-    top && top.photos >= MIN_BEST_CHANCE_PHOTOS
-      ? bestChance(top, rows.filter((r): r is Row & ChanceRow => r.name === top.name && r.month !== null))
-      : [];
+  // The top species and one tiger and one leopard (most photographed first), each with enough photos.
+  const enough = species.filter((sp) => sp.photos >= MIN_BEST_CHANCE_PHOTOS);
+  const picked = new Set([...enough.slice(0, BEST_CHANCE_SPECIES), ...PINNED.flatMap((re) => enough.filter((sp) => re.test(sp.name)).slice(0, 1))]);
+  const items = enough
+    .filter((sp) => picked.has(sp))
+    .map((sp) => bestChance(sp, rows.filter((r): r is Row & ChanceRow => r.name === sp.name && r.month !== null)))
+    .filter((c): c is BestChance => c !== undefined);
+  const chance: Fact[] = items.length ? [{ id: 'best-chance', data: { items } }] : [];
   return [...lifeList(species, today), ...chance];
 };

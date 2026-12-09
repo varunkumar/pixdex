@@ -43,19 +43,19 @@ const CASES: [Fact, { topic: string; label: string; value: string; headline: str
   ],
   [
     { id: 'progress', data: { years: [{ year: 2021, photos: 100, hits: 9, camera: 'Old' }, { year: 2025, photos: 200, hits: 42, camera: 'New' }] } },
-    { topic: 'gear', label: 'Hit rate by year', value: '9%→21%', headline: 'Your 7+ share went from 9% to 21%', note: 'Main camera: Old in 2021, New in 2025' },
+    { topic: 'gear', label: 'Photos by year', value: '200', headline: '200 photos in 2025', note: 'Main camera: Old in 2021, New in 2025' },
   ],
   [
     { id: 'cameras', data: { total: 38, cameras: [{ camera: 'One', first: '2005-01-01', last: '2010-01-01', photos: 30 }, { camera: 'Two', first: '2010-01-01', last: '2025-01-01', photos: 40 }] } },
-    { topic: 'gear', label: 'Camera eras', value: '38', headline: '38 cameras', note: 'First to last use, top 2 shown' },
+    { topic: 'gear', label: 'Camera eras', value: '38', headline: '38 cameras', note: '2005 to 2025. Top 2 shown.' },
   ],
   [
     { id: 'life-list', data: { total: 84, year: 2025, newInYear: 12, once: 19, byYear: [{ year: 2024, total: 72 }, { year: 2025, total: 84 }] } },
     { topic: 'wildlife', label: 'Life list', value: '84', headline: '84 species, 12 new in 2025', note: '19 species seen only once' },
   ],
   [
-    { id: 'best-chance', data: { species: 'Tiger', photos: 41, month: 3, slot: 6, slots: [{ slot: 6, photos: 20 }] } },
-    { topic: 'wildlife', label: 'Best chance', value: 'Mar', headline: 'Tiger: March, 06:00 to 08:00', note: 'From 41 photos of this species' },
+    { id: 'best-chance', data: { items: [{ species: 'Tiger', photos: 41, month: 3, slot: 6, slots: [{ slot: 6, photos: 20 }] }] } },
+    { topic: 'wildlife', label: 'Best chance', value: 'Mar', headline: 'Tiger: March, 06:00 to 08:00', note: 'Tiger: 06:00 to 08:00. From 41 photos of this species.' },
   ],
   [
     { id: 'together', data: { pairs: [{ a: { id: 'a', name: 'Asha' }, b: { id: 'b', name: 'Ravi' }, photos: 418 }] } },
@@ -94,7 +94,7 @@ describe('describeFact', () => {
       data: { years: [{ year: 2021, photos: 100, hits: 9, camera: first }, { year: 2025, photos: 100, hits: 9, camera: last }] },
     });
     expect(describeFact(progress('Old', null)).note).toBe('Main camera: Old in 2021');
-    expect(describeFact(progress(null, null)).note).toBe('');
+    expect(describeFact(progress(null, null)).note).toBe('2021 to 2025');
   });
 
   it('highlights the top column and places camera spans on one scale', () => {
