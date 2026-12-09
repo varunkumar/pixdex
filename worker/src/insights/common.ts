@@ -1,5 +1,5 @@
 /** Raise this when a fact definition or a cached shape changes: older cache rows are then recalculated. */
-export const INSIGHTS_VERSION = 4;
+export const INSIGHTS_VERSION = 5;
 /** A tile topic is calculated again when its cycle of this many India days ends. */
 export const CYCLE_DAYS = 30;
 const DAY_MS = 86_400_000;
