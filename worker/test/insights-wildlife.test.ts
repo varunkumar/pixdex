@@ -42,15 +42,27 @@ describe('wildlife facts', () => {
     expect(await fact('best-chance')).toBeUndefined();
     await seedPhoto({ species: of('Tiger', 'Tiger'), dt: at('2024-03-05', '10:30:00') });
     expect(await fact('best-chance')).toEqual({
-      species: 'Tiger',
-      photos: 30,
-      month: 3,
-      slot: 6,
-      slots: [
-        { slot: 6, photos: 20 },
-        { slot: 10, photos: 1 },
+      items: [
+        {
+          species: 'Tiger',
+          photos: 30,
+          month: 3,
+          slot: 6,
+          slots: [
+            { slot: 6, photos: 20 },
+            { slot: 10, photos: 1 },
+          ],
+        },
       ],
     });
+  });
+
+  it('adds a tiger and a leopard to the top 3 species', async () => {
+    for (const [name, n] of [['Deer', 60], ['Bird', 50], ['Fox', 45], ['Tiger', 40], ['Leopard', 35], ['Cat', 10]] as const) {
+      await seedMany(n, () => ({ species: of(name), dt: at('2025-03-05', '06:30:00') }));
+    }
+    const data = await fact('best-chance');
+    expect(data.items.map((i: any) => i.species)).toEqual(['Deer', 'Bird', 'Fox', 'Tiger', 'Leopard']);
   });
 
   it('skips bad species text and photos of other owners', async () => {
