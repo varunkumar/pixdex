@@ -47,9 +47,9 @@ describe('cached tile topics', () => {
   });
 
   it('caches the gear recipe apart from the other gear facts, on another day', async () => {
-    // 60 weak photos and 50 strong ones in one group, so that there is a recipe; two lenses for the rest.
+    // 60 weak photos and 100 strong ones in one group, so that there is a recipe; two lenses for the rest.
     await seedMany(60, () => ({ dt: '2025-06-04T06:00:00.000Z', focal_length: 50, lens_model: 'A', score: 2 }));
-    await seedMany(50, () => ({ dt: '2025-06-01T01:00:00.000Z', focal_length: 500, lens_model: 'B', score: 9 }));
+    await seedMany(100, () => ({ dt: '2025-06-01T01:00:00.000Z', focal_length: 500, lens_model: 'B', score: 9 }));
     const first = await facts('gear');
     expect(first.map((f: any) => f.id)).toEqual(['top-lens', 'hit-rate', 'recipe']);
     expect((await row('gear'))!.day).toBe(periodStart(today, 5));

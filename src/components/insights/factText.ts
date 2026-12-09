@@ -34,6 +34,8 @@ const date = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const peak = (values: number[]) => values.indexOf(Math.max(...values));
 const columns = (values: number[], labels: string[], highlight = peak(values)): Chart => ({ type: 'columns', values, labels, highlight });
+/** The years of a span: one year when both ends are in the same year. */
+const years = (from: string, to: string) => (from.slice(0, 4) === to.slice(0, 4) ? from.slice(0, 4) : `${from.slice(0, 4)}-${to.slice(0, 4)}`);
 const oneDecimal = (n: number) => String(Math.round(n * 10) / 10);
 
 /** The most used camera of each year that has one: context for a change in hit rate, never a stated cause. */
@@ -128,23 +130,24 @@ export function describeFact(fact: Fact): FactText {
       const { years } = fact.data;
       const [first, last] = [years[0], years[years.length - 1]];
       return {
-        topic: 'gear', label: 'Hit rate by year', value: `${pct(first.hits, first.photos)}→${pct(last.hits, last.photos)}`,
-        headline: `Your 7+ share went from ${pct(first.hits, first.photos)} to ${pct(last.hits, last.photos)}`,
-        note: cameraNote([first, last]),
-        chart: columns(years.map((y) => share(y.hits, y.photos)), years.map((y) => `’${String(y.year).slice(2)}`), years.length - 1),
+        topic: 'gear', label: 'Photos by year', value: num(last.photos), headline: `${num(last.photos)} photos in ${last.year}`,
+        note: cameraNote([first, last]) || `${first.year} to ${last.year}`,
+        chart: columns(years.map((y) => y.photos), years.map((y) => `’${String(y.year).slice(2)}`), years.length - 1),
       };
     }
     case 'cameras': {
       const { total, cameras } = fact.data;
       const start = Math.min(...cameras.map((c) => Date.parse(c.first)));
       const span = Math.max(...cameras.map((c) => Date.parse(c.last))) - start || 1;
+      const first = new Date(start).getUTCFullYear();
+      const lastYear = new Date(start + span).getUTCFullYear();
       return {
         topic: 'gear', label: 'Camera eras', value: num(total), headline: `${num(total)} cameras`,
-        note: `First to last use, top ${cameras.length} shown`,
+        note: `${first} to ${lastYear}. Top ${cameras.length} shown.`,
         chart: {
           type: 'spans',
           rows: cameras.map((c) => ({
-            label: c.camera,
+            label: `${c.camera} (${years(c.first, c.last)})`,
             start: ((Date.parse(c.first) - start) * 100) / span,
             width: ((Date.parse(c.last) - Date.parse(c.first)) * 100) / span,
           })),
@@ -160,12 +163,17 @@ export function describeFact(fact: Fact): FactText {
       };
     }
     case 'best-chance': {
-      const { species, photos, month, slot, slots } = fact.data;
+      const { items } = fact.data;
+      const [top] = items;
+      const most = Math.max(...items.map((i) => i.photos));
       return {
-        topic: 'wildlife', label: 'Best chance', value: MONTHS[month - 1].slice(0, 3),
-        headline: `${species}: ${MONTHS[month - 1]}, ${hour(slot)} to ${hour(slot + 2)}`,
-        note: `From ${num(photos)} photos of this species`,
-        chart: columns(slots.map((s) => s.photos), slots.map((s) => hour(s.slot)), slots.findIndex((s) => s.slot === slot)),
+        topic: 'wildlife', label: 'Best chance', value: MONTHS[top.month - 1].slice(0, 3),
+        headline: items.length === 1 ? `${top.species}: ${MONTHS[top.month - 1]}, ${hour(top.slot)} to ${hour(top.slot + 2)}` : 'Best month and hour for your top species',
+        note: `${top.species}: ${hour(top.slot)} to ${hour(top.slot + 2)}. From ${num(top.photos)} photos of this species.`,
+        chart: {
+          type: 'bars',
+          rows: items.map((i) => ({ label: i.species, value: share(i.photos, most), text: `${MONTHS[i.month - 1].slice(0, 3)} ${hour(i.slot)}` })),
+        },
       };
     }
     case 'together': {
@@ -200,9 +208,11 @@ export function describeFact(fact: Fact): FactText {
     case 'places': {
       const { year, newCount, top } = fact.data;
       const most = Math.max(...top.map((p) => p.days), 1);
+      // With no new place the tile shows the most visited places, so it never says "0 new".
+      const fresh = newCount > 0;
       return {
-        topic: 'places', label: 'Places', value: `${num(newCount)} new`,
-        headline: `${num(newCount)} new ${newCount === 1 ? 'place' : 'places'} in ${year}`,
+        topic: 'places', label: fresh ? 'Places' : 'Top places', value: fresh ? `${num(newCount)} new` : `${num(top[0].days)} d`,
+        headline: fresh ? `${num(newCount)} new ${newCount === 1 ? 'place' : 'places'} in ${year}` : 'Where you shoot most',
         note: 'Days with photos. Only photos with GPS.',
         chart: { type: 'bars', rows: top.map((p) => ({ label: `Near ${p.place}`, value: share(p.days, most), text: `${num(p.days)} d` })) },
       };

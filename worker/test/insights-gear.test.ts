@@ -45,13 +45,13 @@ describe('gear facts', () => {
     ]);
   });
 
-  it('finds the best weekday, slot and focal group of 50 photos', async () => {
+  it('finds the best weekday, slot and focal group of 100 photos', async () => {
     const good = { dt: at('2025-06-01', '06:30:00'), focal_length: 500, score: 9 }; // Sunday
-    await seedMany(49, () => good);
+    await seedMany(99, () => good);
     await seedMany(60, () => ({ dt: at('2025-06-04'), focal_length: 50, score: 2 }));
     expect(await fact('recipe')).toBeUndefined();
     await seedPhoto(good);
-    expect(await fact('recipe')).toEqual({ weekday: 0, slot: 6, focal: '400-plus', hits: 50, photos: 50, allHits: 50, allPhotos: 110 });
+    expect(await fact('recipe')).toEqual({ weekday: 0, slot: 6, focal: '400-plus', hits: 100, photos: 100, allHits: 100, allPhotos: 160 });
   });
 
   it('has no recipe when no group beats the average', async () => {

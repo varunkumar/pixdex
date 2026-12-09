@@ -282,7 +282,7 @@ export type WildlifeFact =
   /** byYear: the running species total at the end of each of the last years that added one. */
   | { id: 'life-list'; data: { total: number; year: number; newInYear: number; once: number; byYear: { year: number; total: number }[] } }
   /** month: 1 to 12. slots: the 2-hour slots within that month. */
-  | { id: 'best-chance'; data: { species: string; photos: number; month: number; slot: number; slots: { slot: number; photos: number }[] } };
+  | { id: 'best-chance'; data: { items: { species: string; photos: number; month: number; slot: number; slots: { slot: number; photos: number }[] }[] } };
 
 export interface FactPerson {
   id: string;
