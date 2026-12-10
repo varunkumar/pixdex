@@ -121,11 +121,6 @@ export function albumStop(album: JourneyAlbumPhotos): JourneyStop {
   };
 }
 
-const stopsOf = (album: JourneyAlbumPhotos): JourneyStop[] => {
-  const gps = gpsStops(album);
-  return gps.length ? gps : [albumStop(album)];
-};
-
 /** The stops of an album with their times: a GPS stop at its first photo, an album stop at the album date. */
 const timedStopsOf = (album: JourneyAlbumPhotos): { stop: JourneyStop; time: string | null }[] => {
   const spots = spotsOf(album);
@@ -191,13 +186,26 @@ export function spareSpots(stops: JourneyStop[], albums: JourneyAlbumPhotos[]): 
   return out.sort((a, b) => byTime(a.time, b.time));
 }
 
-/** Adds a spot before the first stop with a later time. The time of a stop is the first time of its picks. */
+/** The time of a stop: the first time of its picks, or null. */
+const stopTime = (s: JourneyStop, byId: Map<string, JourneyPhoto>): string | null =>
+  s.picks.map((p) => byId.get(p.photoId)?.dateTime ?? null).reduce<string | null>((a, b) => (a === null || (b !== null && b < a) ? b : a), null);
+
+/** Puts each new stop before the first stop with a later known time. The old stops keep their order. */
+function insertByTime(old: JourneyStop[], added: { stop: JourneyStop; time: string | null }[], byId: Map<string, JourneyPhoto>): JourneyStop[] {
+  const stops = [...old];
+  const times = stops.map((s) => stopTime(s, byId));
+  for (const { stop, time } of [...added].sort((a, b) => byTime(a.time, b.time))) {
+    let i = time === null ? -1 : times.findIndex((t) => t !== null && t > time);
+    if (i < 0) i = stops.length;
+    stops.splice(i, 0, stop);
+    times.splice(i, 0, time);
+  }
+  return stops;
+}
+
+/** Adds a spot before the first stop with a later time. */
 export function addSpot(data: JourneyData, spot: Spot, byId: Map<string, JourneyPhoto>): JourneyData {
-  const timeOf = (s: JourneyStop): string | null =>
-    s.picks.map((p) => byId.get(p.photoId)?.dateTime ?? null).reduce<string | null>((a, b) => (a === null || (b !== null && b < a) ? b : a), null);
-  const i = spot.time === null ? -1 : data.stops.findIndex((s) => byTime(timeOf(s), spot.time) > 0);
-  const stops = [...data.stops];
-  stops.splice(i < 0 ? stops.length : i, 0, spot.stop);
+  const stops = insertByTime(data.stops, [spot], byId);
   return { ...data, stops, legs: relink(data, stops) };
 }
 
@@ -215,9 +223,9 @@ export function relink(old: JourneyData, stops: JourneyStop[]): JourneyLeg[] {
   return stops.slice(1).map((b, i) => kept.get(`${stops[i].id}>${b.id}`) ?? newLeg(stops[i], b));
 }
 
-/** Adds the stops of an album at the end. Only its own GPS stops are joined to stay at 10. */
-export function addAlbum(data: JourneyData, album: JourneyAlbumPhotos): JourneyData {
-  const stops = capStops([...data.stops, ...stopsOf(album)], MAX_STOPS, new Set([album.name]));
+/** Adds the stops of an album in time order. Only its own GPS stops are joined to stay at 10. */
+export function addAlbum(data: JourneyData, album: JourneyAlbumPhotos, byId: Map<string, JourneyPhoto>): JourneyData {
+  const stops = capStops(insertByTime(data.stops, timedStopsOf(album), byId), MAX_STOPS, new Set([album.name]));
   return { ...data, stops, legs: relink(data, stops) };
 }
 

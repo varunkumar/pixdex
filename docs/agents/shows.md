@@ -22,6 +22,7 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the 
 
 The Galaxy and the slideshow use the player, `music/` (`Span`, `renderSpans`, the `spans` option), `capture.ts`,
 `cards.ts`, `video.ts`, `useShowExport`, `LeaveDialog` and `TileCard` (not the Galaxy bar).
+The [journey](journey.md) stage uses the player, the soundtrack, `useFullView` and the bar, but draws its own cards.
 
 ## Album carousel
 

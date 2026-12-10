@@ -91,13 +91,26 @@ describe('stops', () => {
     const manual: JourneyStop = { id: 'm', kind: 'manual', name: 'Times Square', lat: 40.758, lon: -73.985, album: 'A', picks: [{ photoId: 'x', album: 'A' }], seconds: 4 };
     const first: JourneyStop = { id: 'a', kind: 'album', name: 'Renamed', lat: 40.7, lon: -74, album: 'A', picks: [{ photoId: 'y', album: 'A' }], seconds: null };
     const before = data([first, manual]);
-    const after = addAlbum(before, album('B', [photo(42.36, -71.06, { place: 'Boston, US' })]));
+    const after = addAlbum(before, album('B', [photo(42.36, -71.06, { place: 'Boston, US' })]), new Map());
     expect(after.stops.slice(0, 2)).toEqual([first, manual]);
     expect(after.stops[2]).toMatchObject({ album: 'B', name: 'Boston' });
     expect(after.legs[0]).toEqual(before.legs[0]);
     // Times Square to Boston is about 306 km: a flight.
     expect(after.legs[1]).toMatchObject({ mode: 'flight', line: [], seconds: null, approx: false });
     expect(after.legs[1].km).toBeGreaterThan(300);
+  });
+
+  it('addAlbum puts each new stop in time order, and keeps the order of the old stops', () => {
+    const old = photo(40.7, -74, { dateTime: '2026-01-10T10:00:00' });
+    const later = photo(40.71, -74.01, { dateTime: '2026-06-01T10:00:00' });
+    const a: JourneyStop = { id: 'a', kind: 'album', name: 'NYC', lat: 40.7, lon: -74, album: 'A', picks: [{ photoId: old.id, album: 'A' }], seconds: null };
+    const b: JourneyStop = { id: 'b', kind: 'manual', name: 'Pier', lat: 40.71, lon: -74.01, album: 'A', picks: [{ photoId: later.id, album: 'A' }], seconds: null };
+    const byId = new Map([old, later].map((p) => [p.id, p]));
+    const early = photo(42.36, -71.06, { place: 'Boston, US', dateTime: '2019-04-15T10:00:00' });
+    const middle = photo(38.9, -77.03, { place: 'Washington, US', dateTime: '2026-03-01T10:00:00' });
+    const after = addAlbum(data([a, b]), album('B', [early, middle]), byId);
+    expect(after.stops.map((s) => s.name)).toEqual(['Boston', 'NYC', 'Washington', 'Pier']);
+    expect(after.legs).toHaveLength(3);
   });
 
   it('removeAlbum drops its stops and keeps a manual stop without its picks', () => {
