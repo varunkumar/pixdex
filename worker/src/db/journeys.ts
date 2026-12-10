@@ -44,6 +44,8 @@ const cardSeconds = z.union([z.literal(1.5), z.literal(2), z.literal(3)]);
 const card = {
   on: z.boolean(),
   text: z.nullable(z.string().check(z.maxLength(80))),
+  // The line under the opening title, or null for the date range. Missing in cards saved before it.
+  sub: z.optional(z.nullable(z.string().check(z.maxLength(80)))),
   stats: z.boolean(),
   seconds: cardSeconds,
   // One of the picked photos, or null for the first one. Picks of hidden albums are stripped, so this is checked by the

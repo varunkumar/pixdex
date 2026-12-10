@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addManualStop, moveStop, moveStopTo, placeStop, removeStop, setLegMode, togglePick } from '../edit';
+import { addManualStop, moveStop, moveStopTo, placeStop, removeStop, setCard, setLegMode, togglePick } from '../edit';
+import { DEFAULT_CARDS } from '../timeline';
 import { DEFAULT_LOOK } from '../stops';
 import type { JourneyData, JourneyLeg, JourneyStop } from '../types';
 
@@ -65,5 +66,11 @@ describe('journey edits', () => {
     expect(d.legs[0].line).toEqual([]);
     expect(moveStopTo(data, 1, 1)).toBe(data);
     expect(moveStopTo(data, 0, 9)).toBe(data);
+  });
+
+  it('setCard changes one card and keeps the other, also for a journey saved before the cards', () => {
+    const next = setCard(data, 'close', { on: false });
+    expect(next.cards).toEqual({ open: DEFAULT_CARDS.open, close: { ...DEFAULT_CARDS.close, on: false } });
+    expect(setCard(next, 'open', { text: 'Trip' }).cards).toEqual({ open: { ...DEFAULT_CARDS.open, text: 'Trip' }, close: { ...DEFAULT_CARDS.close, on: false } });
   });
 });

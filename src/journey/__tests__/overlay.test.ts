@@ -154,6 +154,12 @@ describe('the cards', () => {
     expect(buildOverlay(cameraAt(own, tlc, 0.5), own, project, text, 0).open).toMatchObject({ photo: 'p1', title: 'Road trip', stats: null });
   });
 
+  it('the opening card uses its own subtitle, or the date range when it has none', () => {
+    const own = { ...withCards, cards: { ...DEFAULT_CARDS, open: { ...DEFAULT_CARDS.open, sub: 'Summer 2012' } } };
+    expect(buildOverlay(cameraAt(own, tlc, 0.5), own, project, text, 0).open?.sub).toBe('Summer 2012');
+    expect(buildOverlay(cameraAt(withCards, tlc, 0.5), withCards, project, text, 0).open?.sub).toBe(text.sub);
+  });
+
   it('the closing card has "Until next time", the stats with days, and the credit; the outro has no title box', () => {
     const o = buildOverlay(cameraAt(withCards, tlc, tlc.total), withCards, project, text, tlc.total);
     expect(o.close).toMatchObject({ text: 'Until next time', stats: '2 stops · 3 days', credit: '© OSM' });

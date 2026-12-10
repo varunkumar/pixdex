@@ -1,5 +1,6 @@
 import { newLeg, newStopId, relink } from './stops';
-import { MAX_PICKS, type AlbumPlace, type JourneyData, type JourneyPick, type LegMode } from './types';
+import { cardsOf } from './timeline';
+import { MAX_PICKS, type AlbumPlace, type JourneyCard, type JourneyData, type JourneyPick, type LegMode } from './types';
 
 /** Pure edits of a journey. A leg whose ends change gets no line, so the editor fetches its route again. */
 
@@ -67,4 +68,10 @@ export function togglePick(data: JourneyData, id: string, pick: JourneyPick): Jo
   const has = stop.picks.some((p) => p.photoId === pick.photoId);
   const picks = has ? stop.picks.filter((p) => p.photoId !== pick.photoId) : [...stop.picks.slice(0, MAX_PICKS - 1), pick];
   return { ...data, stops: data.stops.map((s) => (s.id === id ? { ...s, picks } : s)) };
+}
+
+/** Changes the opening or the closing card. A journey saved before the cards starts from the defaults. */
+export function setCard(data: JourneyData, which: 'open' | 'close', patch: Partial<JourneyCard>): JourneyData {
+  const cards = cardsOf(data);
+  return { ...data, cards: { ...cards, [which]: { ...cards[which], ...patch } } };
 }

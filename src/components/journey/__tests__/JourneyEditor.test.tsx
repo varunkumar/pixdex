@@ -137,6 +137,19 @@ describe('JourneyEditor', () => {
     expect(calls[calls.length - 1][1].data.stops[0].picks.map((p) => p.photoId)).toEqual(['Dam-1', 'Dam-3']);
   });
 
+  it('the card rows frame the stops; turning the closing card off saves it', async () => {
+    show(journey({ stops: [stop('a', { picks: [{ photoId: 'Dam-1', album: 'Dam' }] }), stop('b', { picks: [{ photoId: 'Dam-2', album: 'Dam' }] })] }));
+    const rows = await screen.findAllByRole('button', { name: /Opening card|^a\b|^b\b|Closing card/ });
+    expect(rows.map((r) => /Opening|Closing/.exec(r.textContent ?? '')?.[0] ?? 'stop')).toEqual(['Opening', 'stop', 'stop', 'Closing']);
+    fireEvent.click(screen.getByRole('switch', { name: 'Show the closing card' }));
+    await waitFor(() => expect(workerApiClient.saveJourney).toHaveBeenCalled(), { timeout: 2000 });
+    const calls = vi.mocked(workerApiClient.saveJourney).mock.calls;
+    expect(calls[calls.length - 1][1].data.cards?.close.on).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /Opening card/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    expect(screen.getByRole('button', { name: 'Photo of stop 2' })).toBeInTheDocument();
+  });
+
   it('at 10 albums the typeahead hides and the note "10 albums at most" shows', async () => {
     const ten = Array.from({ length: 10 }, (_, i) => `Album ${i}`);
     vi.mocked(workerApiClient.getAlbums).mockResolvedValue([...ten, 'Extra 1', 'Extra 2']);

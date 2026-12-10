@@ -1039,6 +1039,25 @@ button.pdx-tile-pick {
 .pdx-journey-stop[data-dragging] {
   opacity: 0.6;
 }
+/* The opening and closing cards: dashed, because they are not places. */
+.pdx-journey-card {
+  border-style: dashed;
+  margin-block: 6px;
+}
+.pdx-journey-card .pdx-journey-stop-head {
+  padding-inline-end: 10px;
+}
+.pdx-journey-card-icon {
+  width: 32px;
+  flex: none;
+  text-align: center;
+}
+.pdx-journey-card-off {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 4px;
+  opacity: 0.7;
+}
 .pdx-journey-stop-head {
   display: flex;
   align-items: center;
