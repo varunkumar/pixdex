@@ -1,4 +1,4 @@
-import { Button, Group, Text } from '@mantine/core';
+import { Text } from '@mantine/core';
 import type { StyleProvider } from '../../journey/services';
 
 const MAP_NAMES: Record<StyleProvider, string> = {
@@ -11,26 +11,18 @@ interface Props {
   map: StyleProvider | null;
   approx: number;
   searchDown: boolean;
-  onRetry: () => void;
 }
 
-/** The small status line of the outside services, and "Retry routes" when a leg has an approximate line. */
-export function ServiceStatus({ map, approx, searchDown, onRetry }: Props) {
+/** The small status line of the outside services. The editor tries approximate routes again in the background. */
+export function ServiceStatus({ map, approx, searchDown }: Props) {
   const parts = [
     `Map: ${map ? MAP_NAMES[map] : 'loading'}`,
     `Routes: ${approx ? `${approx} approximate` : 'OK'}`,
     ...(searchDown ? ['Search: not reachable'] : []),
   ];
   return (
-    <Group gap="xs">
-      <Text size="xs" c="dimmed">
-        {parts.join(' · ')}
-      </Text>
-      {approx > 0 && (
-        <Button size="compact-xs" variant="light" onClick={onRetry}>
-          Retry routes
-        </Button>
-      )}
-    </Group>
+    <Text size="xs" c="dimmed">
+      {parts.join(' · ')}
+    </Text>
   );
 }

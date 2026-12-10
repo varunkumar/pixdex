@@ -109,6 +109,18 @@ describe('journeys', () => {
     expect((await read(OWNER, id)).status).toBe(404);
   });
 
+  it('keeps the opening and closing cards, and rejects a bad card time', async () => {
+    const cards = {
+      open: { on: true, text: 'Malaysia', sub: 'Summer 2012', stats: false, seconds: 2, photoId: 'A-1' },
+      close: { on: false, text: null, stats: true, seconds: 3, photoId: null },
+    };
+    const body = journey(['A']);
+    const { id } = await create(OWNER, { ...body, data: { ...body.data, cards } });
+    expect(await (await read(OWNER, id)).json()).toMatchObject({ data: { cards } });
+    const bad = { ...cards, close: { ...cards.close, seconds: 9 } };
+    expect((await create(OWNER, { ...body, data: { ...body.data, cards: bad } })).res.status).toBe(400);
+  });
+
   it('post with an album the user cannot see gives 404', async () => {
     expect((await create(VIEWER, journey(['A', 'C']))).res.status).toBe(404);
     expect((await create(OWNER, journey(['Nope']))).res.status).toBe(404);
