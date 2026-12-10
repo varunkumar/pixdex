@@ -47,6 +47,7 @@ export function JourneyStage(props: Props) {
   const { data, title, sub = '', days = null, photos, track, onProvider } = props;
   const showEl = useRef<HTMLDivElement>(null);
   const mapEl = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
   const canvasEl = useRef<HTMLCanvasElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const providerRef = useRef(onProvider);
@@ -62,6 +63,8 @@ export function JourneyStage(props: Props) {
   useEffect(() => player.setHolds(holdsOf(totalMs), Date.now()), [player, totalMs]);
   useEffect(() => player.start(Date.now()), [player]);
   const view = useFullView(showEl);
+  // The preview keeps the camera flight, but a viewer who asks for reduced motion gets no pin hop.
+  const [still] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   // The music follows the parts of the journey: the intro, each stop with its leg, and the outro.
   const spans = useMemo(() => musicSpans(timeline), [timeline]);
@@ -161,11 +164,13 @@ export function JourneyStage(props: Props) {
         return [q.x, q.y];
       };
       const ready = new Map([...imgs].filter(([, img]) => img.complete && img.naturalWidth > 0));
-      drawOverlay(ctx, buildOverlay(cam, d, project, txt, t), ready);
+      drawOverlay(ctx, buildOverlay(cam, d, project, txt, t, { still }), ready);
     };
+    // While the browser skips the stage (off screen, `content-visibility: auto`), there is nothing to draw.
+    let skipped = false;
     const loop = () => {
       frame = 0;
-      if (document.hidden) return;
+      if (document.hidden || skipped) return;
       player.tick(Date.now());
       paint();
       if (player.running(Date.now())) request.current();
@@ -176,20 +181,27 @@ export function JourneyStage(props: Props) {
     request.current();
     const unsubscribe = player.subscribe(() => request.current());
     const wake = () => request.current();
+    const onSkip = (event: Event) => {
+      skipped = (event as ContentVisibilityAutoStateChangeEvent).skipped;
+      if (!skipped) request.current();
+    };
+    const frameEl = frameRef.current;
     document.addEventListener('visibilitychange', wake);
+    frameEl?.addEventListener('contentvisibilityautostatechange', onSkip);
     return () => {
       unsubscribe();
       document.removeEventListener('visibilitychange', wake);
+      frameEl?.removeEventListener('contentvisibilityautostatechange', onSkip);
       cancelAnimationFrame(frame);
       request.current = () => {};
     };
-  }, [player]);
+  }, [player, still]);
 
   const blocks = useMemo(() => barBlocks(timeline), [timeline]);
 
   return (
     <div ref={showEl} className="pdx-mosaic-show pdx-journey-show" data-full={view.full || undefined} data-quiet={view.quiet || undefined}>
-      <div className="pdx-journey-frame" style={{ width: STAGE.w, height: STAGE.h, transform: scale === 1 ? undefined : `scale(${scale})` }}>
+      <div ref={frameRef} className="pdx-journey-frame" role="img" aria-label={mapLabel(title, data)} style={{ width: STAGE.w, height: STAGE.h, transform: scale === 1 ? undefined : `scale(${scale})` }}>
         <div ref={mapEl} style={{ position: 'absolute', inset: 0 }} />
         <canvas ref={canvasEl} style={{ position: 'absolute', inset: 0, width: STAGE.w, height: STAGE.h, pointerEvents: 'none' }} />
       </div>
@@ -217,6 +229,12 @@ export function JourneyStage(props: Props) {
       />
     </div>
   );
+}
+
+/** The text of the drawn map for screen readers: the canvas shows the title and the stop names, so say them. */
+function mapLabel(title: string, data: JourneyData): string {
+  const stops = data.stops.map((s, i) => `${i + 1} ${s.name}`).join(', ');
+  return `Journey map: ${title}. Stops: ${stops}.`;
 }
 
 /** The show player bar of a journey: the timeline on its own row, then play, the time and the actions. */

@@ -97,6 +97,32 @@ describe('JourneyStage', () => {
     expect(await screen.findByText(/95 s · too long for a Reel/)).toBeInTheDocument();
   });
 
+  it('names the drawn map for screen readers: the title and the stops in order', () => {
+    renderWithProviders(<JourneyStage {...props} />);
+    expect(screen.getByRole('img', { name: 'Journey map: Coast. Stops: 1 Monterey, 2 Carmel.' })).toBeInTheDocument();
+  });
+
+  it('shows the picked colour with a check, not with a focus-like outline', async () => {
+    renderWithProviders(<JourneyStage {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Map and colours' }));
+    const picked = (await screen.findAllByRole('button', { pressed: true })).filter((b) => b.classList.contains('pdx-journey-swatch'));
+    expect(picked.length).toBeGreaterThan(0);
+    picked.forEach((b) => expect(b.querySelector('svg')).not.toBeNull());
+  });
+
+  it('stops drawing while the browser skips the stage, and draws again when it shows', async () => {
+    const { container } = renderWithProviders(<JourneyStage {...props} />);
+    await waitFor(() => expect(maps[0].jumpTo).toHaveBeenCalled());
+    const frame = container.querySelector('.pdx-journey-frame')!;
+    fireEvent(frame, Object.assign(new Event('contentvisibilityautostatechange'), { skipped: true }));
+    maps[0].jumpTo.mockClear();
+    fireEvent.change(screen.getByRole('slider', { name: 'Timeline' }), { target: { value: '2000' } });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(maps[0].jumpTo).not.toHaveBeenCalled();
+    fireEvent(frame, Object.assign(new Event('contentvisibilityautostatechange'), { skipped: false }));
+    await waitFor(() => expect(maps[0].jumpTo).toHaveBeenCalled());
+  });
+
   it('has a full screen button', () => {
     renderWithProviders(<JourneyStage {...props} />);
     expect(screen.getByRole('button', { name: 'Full screen' })).toBeInTheDocument();

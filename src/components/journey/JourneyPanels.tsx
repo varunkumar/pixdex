@@ -1,6 +1,6 @@
 import { ColorSwatch, Group, Stack, Text, UnstyledButton } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { MdPalette, MdTimer } from 'react-icons/md';
+import { MdCheck, MdPalette, MdTimer } from 'react-icons/md';
 import { REEL_MAX } from '../../journey/timeline';
 import type { JourneyLook, Pace } from '../../journey/types';
 import { Panel } from '../mosaic/ShowControls';
@@ -79,7 +79,10 @@ export function StylePanel({ look, onLook }: { look: JourneyLook; onLook: (look:
                   aria-pressed={look.colors[kind] === hex}
                   onClick={() => onLook({ ...look, colors: { ...look.colors, [kind]: hex } })}
                   className="pdx-journey-swatch"
-                />
+                >
+                  {/* A check marks the picked colour, so it does not look like the focus ring. */}
+                  {look.colors[kind] === hex && <MdCheck size={14} color={name === 'White' || name === 'Yellow' ? '#000' : '#fff'} aria-hidden />}
+                </ColorSwatch>
               ))}
             </Group>
           ))}
