@@ -21,7 +21,8 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Design:
 - The show has no route of its own. It reads the album summary (`/albums?limit=1&name=`) and the picked
   thumbnails and originals.
 - A summary with no album means not found: the viewer cannot see the album. Show nothing of the picks then.
-- Do not add a server pick of photos. The old pool route read every photo of an album and did not scale.
+- Do not add a server pick of photos. The old pool route read every photo of an album and did not scale. The one
+  approved exception is `GET /journeys/photos` ([journey](journey.md)): 10 photos for each album, on create only.
 - Originals only for the picked photos (20 at most). The show starts on thumbnails and does not wait for originals.
 - A failed original (offline, unknown format, 30 s with no answer) keeps the thumbnail.
 - A video or a picture waits for the originals of its frame in `prepare(t)`.

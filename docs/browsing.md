@@ -60,7 +60,8 @@ The album page shows a large cover with the album name and photo count.
 
 ## Shows
 
-The Mosaic, the People Galaxy and the album slideshow have their own guide: [shows](shows.md).
+The Mosaic, the People Galaxy and the album slideshow have their own guide: [shows](shows.md). Journey videos on a
+map have theirs: [journeys](journeys.md).
 
 ## Photo grids
 
