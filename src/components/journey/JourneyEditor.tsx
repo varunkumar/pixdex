@@ -60,6 +60,12 @@ export default function JourneyEditor() {
     );
   }, [missingKey]);
 
+  // Every loaded photo by id: the times of the stops, and the photos of the cards.
+  const byId = useMemo(() => {
+    const m = new Map<string, JourneyPhoto>();
+    photos.forEach((a) => [...a.gps, ...a.top].forEach((p) => m.set(p.id, p)));
+    return m;
+  }, [photos]);
   // First open: build the stops once all album photos are here. Later adds merge the new album's stops.
   const ready = visible.every((a) => photos.has(a));
   useEffect(() => {
@@ -74,9 +80,9 @@ export default function JourneyEditor() {
       const album = photos.get(name);
       if (!album) continue;
       toAdd.current.delete(name);
-      editData((d) => addAlbum(d, album));
+      editData((d) => addAlbum(d, album, byId));
     }
-  }, [body, ready, visible, photos, editData]);
+  }, [body, ready, visible, photos, byId, editData]);
 
   // Routes: legs with no line are fetched one at a time. A result is kept only if its leg did not change meanwhile.
   const pending = body ? unrouted(body.data) : [];
@@ -163,11 +169,6 @@ export default function JourneyEditor() {
     stops?.forEach((s) => s.picks.forEach((p) => urls[p.photoId] && (m[p.photoId] = urls[p.photoId])));
     return m;
   }, [stops, urls]);
-  const byId = useMemo(() => {
-    const m = new Map<string, JourneyPhoto>();
-    photos.forEach((a) => [...a.gps, ...a.top].forEach((p) => m.set(p.id, p)));
-    return m;
-  }, [photos]);
   // The GPS spots of the visible albums that are not stops yet, for "Add stop".
   const spots = useMemo(
     () => (stops ? spareSpots(stops, visible.flatMap((a) => photos.get(a) ?? [])) : []),

@@ -170,6 +170,17 @@ describe('JourneyEditor', () => {
     expect(screen.queryByText('10 albums at most')).toBeNull();
   });
 
+  it('Enter adds the first album that matches the text', async () => {
+    show(journey());
+    await screen.findByRole('button', { name: 'Remove Dam' });
+    const input = screen.getByPlaceholderText('Add an album…');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'pa' } });
+    await screen.findByRole('option', { name: /Park/ });
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+    expect(await screen.findByRole('button', { name: 'Remove Park' })).toBeInTheDocument();
+  });
+
   it('Add stop lists the spare GPS spots in time order and adds one at its time', async () => {
     const gps = (id: string, t: string, lat: number, place: string): JourneyPhoto => ({ ...photo(id, 5), dateTime: t, lat, lon: 10, place });
     const photos = [gps('g1', '2012-06-23T09:12:00', 10, 'One, XX'), gps('g2', '2012-06-24T10:00:00', 20, 'Two, XX'), gps('g3', '2012-06-25T11:00:00', 30, 'Three, XX')];
