@@ -62,6 +62,9 @@ const ALLOWED_PATHS = [
   /^faces\/[^/]+\/crop$/,
   // Access requests list for the admin page; the Worker answers 404 to anyone but ADMIN_EMAIL.
   /^admin\/requests$/,
+  // The viewer's own journeys (the Worker answers 404 for others) and the photos of the albums in one.
+  /^journeys$/,
+  /^journeys\/[^/]+$/,
 ];
 
 // Full-resolution local-disk originals, served by the agent through a tunnel.
@@ -176,9 +179,13 @@ const WRITE_PATHS: Record<'PUT' | 'POST' | 'PATCH' | 'DELETE', RegExp[]> = {
   // Choosing an album's cover; sharing an album, framing its cover and its journey place (owner-only, enforced by the
   // Worker); a viewer's own name for a person; adding a photo to the viewer's own favourites (the Worker checks that
   // it is visible).
-  PUT: [/^albums\/cover$/, /^albums\/shares$/, /^albums\/framing$/, /^albums\/place$/, /^people\/[^/]+\/label$/, /^favorites\/[^/]+$/],
+  PUT: [/^albums\/cover$/, /^albums\/shares$/, /^albums\/framing$/, /^albums\/place$/, /^people\/[^/]+\/label$/, /^favorites\/[^/]+$/,
+    // Saving the viewer's own journey (creator only, enforced by the Worker).
+    /^journeys\/[^/]+$/],
   // Creating people, assigning faces to people, and face review.
   POST: [
+    // Creating a journey.
+    /^journeys$/,
     // Forgetting the viewer's own cached dashboard facts, so that they are calculated again.
     /^insights\/refresh$/,
     /^people$/,
@@ -197,7 +204,7 @@ const WRITE_PATHS: Record<'PUT' | 'POST' | 'PATCH' | 'DELETE', RegExp[]> = {
   // Human review of one photo (rating, title, subjects, tags); renaming a person.
   PATCH: [/^photos\/[^/]+$/, /^people\/[^/]+$/],
   // Deleting a person (owner-only); clearing a viewer's own name for a person; removing the viewer's own favourite.
-  DELETE: [/^people\/[^/]+$/, /^people\/[^/]+\/label$/, /^favorites\/[^/]+$/],
+  DELETE: [/^people\/[^/]+$/, /^people\/[^/]+\/label$/, /^favorites\/[^/]+$/, /^journeys\/[^/]+$/],
 };
 
 // Forward one allowed browser write to the Worker with the server-side token.

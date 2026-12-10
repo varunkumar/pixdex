@@ -189,6 +189,39 @@ describe('Pages Function identity', () => {
     expect(upstreamCalls()).toHaveLength(2);
   });
 
+  it('forwards the journey routes, and refuses a deeper path', async () => {
+    const send = async (fn: typeof onRequestPut, method: string, path: string) =>
+      fn({
+        request: new Request(`https://pixdex.example.dev/api/${path}`, {
+          method,
+          headers: {
+            'content-type': 'application/json',
+            'Cf-Access-Jwt-Assertion': await signJwt(key, validClaims({ email: 'friend@example.com' })),
+          },
+          ...(method === 'PUT' || method === 'POST' ? { body: '{}' } : {}),
+        }),
+        env,
+      });
+    expect((await send(onRequestPost, 'POST', 'journeys')).status).toBe(200);
+    expect((await send(onRequestPut, 'PUT', 'journeys/j1')).status).toBe(200);
+    expect((await send(onRequestDelete, 'DELETE', 'journeys/j1')).status).toBe(200);
+    expect(upstreamCalls().map(([url, init]) => `${init.method} ${String(url)}`)).toEqual([
+      'POST https://worker.example.dev/journeys',
+      'PUT https://worker.example.dev/journeys/j1',
+      'DELETE https://worker.example.dev/journeys/j1',
+    ]);
+    await get('/api/journeys', 'friend@example.com');
+    await get('/api/journeys/j1', 'friend@example.com');
+    await get('/api/journeys/photos?albums=A', 'friend@example.com');
+    expect(upstreamCalls().slice(3).map(([url]) => String(url))).toEqual([
+      'https://worker.example.dev/journeys',
+      'https://worker.example.dev/journeys/j1',
+      'https://worker.example.dev/journeys/photos?albums=A',
+    ]);
+    expect((await send(onRequestPut, 'PUT', 'journeys/a/b')).status).toBe(404);
+    expect((await send(onRequestPost, 'POST', 'journeys/j1')).status).toBe(404);
+  });
+
   it('forwards GET albums/carousel with the verified email', async () => {
     await get('/api/albums/carousel?name=A&after=1%7C%7C', 'Friend@example.com');
     const [[url, init]] = upstreamCalls();
