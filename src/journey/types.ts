@@ -39,6 +39,26 @@ export interface JourneyLook {
   colors: { car: string; plane: string; walk: string };
 }
 
+export type CardSeconds = 1.5 | 2 | 3;
+
+/** The opening or the closing card of the video. */
+export interface JourneyCard {
+  on: boolean;
+  /** Null for the default: the title (opening) or "Until next time" (closing). */
+  text: string | null;
+  /** Show the stops, the distance and (closing) the days. */
+  stats: boolean;
+  /** Not scaled by the pace. */
+  seconds: CardSeconds;
+  /** The opening photo: one of the picked photos, or null for the first pick of stop 1. Not used by the closing card. */
+  photoId: string | null;
+}
+
+export interface JourneyCards {
+  open: JourneyCard;
+  close: JourneyCard;
+}
+
 /** The saved journey. The Worker checks the same shape (worker/src/db/journeys.ts). */
 export interface JourneyData {
   version: 1;
@@ -46,6 +66,8 @@ export interface JourneyData {
   legs: JourneyLeg[];
   look: JourneyLook;
   pace: Pace;
+  /** Missing in journeys saved before the cards: see `cardsOf`. */
+  cards?: JourneyCards;
 }
 
 export interface Journey {

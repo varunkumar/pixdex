@@ -20,6 +20,12 @@ export const PROVIDERS = [
 
 export const ATTRIBUTION = '© OpenStreetMap contributors, OpenFreeMap';
 
+/** The map credit for the provider that answered. The plain map has no map data, so it has no credit. */
+export function creditOf(provider: (typeof PROVIDERS)[number]['id'] | 'plain'): string | null {
+  const found = PROVIDERS.find((p) => p.id === provider);
+  return found ? `© OpenStreetMap contributors, ${found.name}` : null;
+}
+
 export const plainStyle = (theme: Theme): StyleSpecification => ({
   version: 8,
   sources: {},

@@ -40,6 +40,16 @@ const leg = z.object({
   // Longitudes of a flight line can pass 180 (unwrapped), so they are not range checked.
   line: z.array(z.tuple([z.number(), z.number()])).check(z.maxLength(MAX_LINE_POINTS)),
 });
+const cardSeconds = z.union([z.literal(1.5), z.literal(2), z.literal(3)]);
+const card = {
+  on: z.boolean(),
+  text: z.nullable(z.string().check(z.maxLength(80))),
+  stats: z.boolean(),
+  seconds: cardSeconds,
+  // One of the picked photos, or null for the first one. Picks of hidden albums are stripped, so this is checked by the
+  // client against the picks it sees.
+  photoId: z.nullable(z.string().check(z.maxLength(200))),
+};
 const data = z.object({
   version: z.literal(1),
   stops: z.array(stop).check(z.maxLength(MAX_JOURNEY_STOPS)),
@@ -50,6 +60,8 @@ const data = z.object({
     colors: z.object({ car: hex, plane: hex, walk: hex }),
   }),
   pace: z.union([z.literal(0.7), z.literal(1), z.literal(1.4)]),
+  // The opening and closing cards of the video. Older journeys have none: the client uses its defaults.
+  cards: z.optional(z.object({ open: z.object(card), close: z.object(card) })),
 });
 export const journeyBody = z.object({
   title: name,
