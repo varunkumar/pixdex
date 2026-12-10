@@ -225,6 +225,8 @@ export interface AlbumContents {
   people: AlbumPersonTile[];
   known: AlbumKnownTile[];
   species: AlbumSpeciesTile[];
+  /** True when at least one photo of the album that the viewer can see has GPS. Absent from an older Worker. */
+  hasGps?: boolean;
 }
 
 /** A known personality (global reference data) matched in at least one photo the caller can see. */

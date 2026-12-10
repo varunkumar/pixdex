@@ -69,14 +69,14 @@ describe('GET /albums/contents?name=@favourites', () => {
   it('gives empty lists and status 200 for a user with no favourites', async () => {
     const res = await contents(OWNER);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ people: [], known: [], species: [] });
+    expect(await res.json()).toEqual({ people: [], known: [], species: [], hasGps: false });
   });
 
   it('leaves out a favourite of an album the viewer cannot see, and a person name stays private', async () => {
     await send('PUT', '/favorites/k1', VIEWER);
     await run(`UPDATE albums SET shared_with = NULL WHERE name = 'Kanha'`);
     const body = await (await contents(VIEWER)).json<any>();
-    expect(body).toEqual({ people: [], known: [], species: [] });
+    expect(body).toEqual({ people: [], known: [], species: [], hasGps: false });
     await run(`UPDATE albums SET shared_with = '["viewer@example.com"]' WHERE name = 'Kanha'`);
     const back = await (await contents(VIEWER)).json<any>();
     // The viewer does not own person p1, so the owner's private name never shows (PERSON_NAME_SQL).
@@ -86,6 +86,6 @@ describe('GET /albums/contents?name=@favourites', () => {
   it('does not use the favourites of another user', async () => {
     await send('PUT', '/favorites/k1', OWNER);
     const body = await (await contents(VIEWER)).json<any>();
-    expect(body).toEqual({ people: [], known: [], species: [] });
+    expect(body).toEqual({ people: [], known: [], species: [], hasGps: false });
   });
 });
