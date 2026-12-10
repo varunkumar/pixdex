@@ -15,7 +15,7 @@ struct PhotoAnalysis: Codable {
     var season: String
     @Guide(description: "Detailed description of the habitat or setting")
     var environment: String
-    @Guide(description: "Search keywords, at most 15, with specific and broader terms")
+    @Guide(description: "Search keywords, at most 15, with specific and broader terms. Add \"captive\" if an animal is in a zoo, cage, aviary, enclosure or tank, or is a pet held by people")
     var tags: [String]
     @Guide(description: "A detailed, professional description of the photo")
     var description: String

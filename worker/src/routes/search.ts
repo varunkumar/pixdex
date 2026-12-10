@@ -1,6 +1,6 @@
 import type { Context } from 'hono';
 import type { Env } from '../types';
-import { expandQueryTiers } from '../search/synonyms';
+import { searchPlan } from '../search/synonyms';
 import { COMBINED_SCORE_SQL } from '../db/rating';
 import { dateFilterSql, parseDateFilter } from '../db/dateFilter';
 import { userOf } from '../access';
@@ -42,9 +42,12 @@ export async function searchRoute(c: Context<{ Bindings: Env }>) {
   const access = scopeFor(user, 'photos.album');
   const canEdit = await canEditFor(c.env.DB, user);
 
-  async function run(match: string | null) {
+  // `exclude` is an FTS5 expression for photos to leave out ("birds without cages").
+  async function run(tier: string | null, exclude: string | null = null) {
     const params: unknown[] = [];
     let from: string;
+    // With words to find, the exclusion is part of the one MATCH (FTS5 NOT): no extra query.
+    const match = tier && exclude ? `(${tier}) NOT ${exclude}` : tier;
     if (match) {
       from = `FROM photos JOIN photos_fts ON photos.rowid = photos_fts.rowid WHERE photos_fts MATCH ?`;
       params.push(match);
@@ -56,6 +59,11 @@ export async function searchRoute(c: Context<{ Bindings: Env }>) {
       from = `FROM photos WHERE 1=1`;
     }
     // The other colors (all of them with text) are primary-key probes for each candidate.
+    if (!match && exclude) {
+      // Only words to leave out ("no people"): FTS5 cannot match a bare NOT, so subtract the matches.
+      from += ` AND photos.rowid NOT IN (SELECT rowid FROM photos_fts WHERE photos_fts MATCH ?)`;
+      params.push(exclude);
+    }
     for (const color of match ? colors : colors.slice(1)) {
       from += ` AND ${HAS_COLOR_SQL}`;
       params.push(color);
@@ -94,7 +102,7 @@ export async function searchRoute(c: Context<{ Bindings: Env }>) {
               : colors.length > 0
                 ? `ORDER BY pc0.share DESC, photos.id`
                 : `ORDER BY last_indexed DESC`;
-    const unfiltered = !match && !album && !dates.sql && people.length === 0 && !known.sql && !species.sql && colors.length === 0 && access.sql === '';
+    const unfiltered = !match && !exclude && !album && !dates.sql && people.length === 0 && !known.sql && !species.sql && colors.length === 0 && access.sql === '';
     const [rows, count] = await Promise.all([
       // The favourite flag is in the SELECT list: its parameter comes before the FROM parameters.
       c.env.DB.prepare(`SELECT photos.*, ${isFavoriteSql('photos.id')} ${from} ${order} LIMIT ? OFFSET ?`)
@@ -113,12 +121,15 @@ export async function searchRoute(c: Context<{ Bindings: Env }>) {
   if (!q) return c.json(await run(null));
 
   // Try the strictest reading first and loosen only while nothing matches
-  // (see expandQueryTiers); the last tier is any word, ranked by bm25.
-  const tiers = expandQueryTiers(q);
-  let response = await run(tiers[0] ?? null);
-  for (const tier of tiers.slice(1)) {
+  // (see searchPlan); the last tier is any word, ranked by bm25. Excluded words apply to every tier.
+  const { tiers, exclude, anyTier } = searchPlan(q);
+  let tier = tiers[0] ?? null;
+  let response = await run(tier, exclude);
+  for (const next of tiers.slice(1)) {
     if (response.total > 0) break;
-    response = await run(tier);
+    tier = next;
+    response = await run(tier, exclude);
   }
-  return c.json(response);
+  // "partial": no photo has every word, so these photos match only some of them. The UI says so.
+  return c.json(tier !== null && tier === anyTier ? { ...response, partial: true } : response);
 }

@@ -130,6 +130,18 @@ describe('Search (plain mode)', () => {
     expect(screen.getByText('Showing 25-48 of 56')).toBeInTheDocument();
   });
 
+  it('says so when the results match only some words', async () => {
+    vi.mocked(workerApiClient.searchPage).mockResolvedValue({ results: page(3), total: 3, partial: true });
+    go('/search?q=bird%20parrot');
+    expect(await screen.findByText('No photo matches every word. These photos match some of them.')).toBeInTheDocument();
+  });
+
+  it('shows no partial note for a full match', async () => {
+    go('/search?q=eagle');
+    await waitFor(() => expect(workerApiClient.searchPage).toHaveBeenCalled());
+    expect(screen.queryByTestId('partial-match')).not.toBeInTheDocument();
+  });
+
   it("shows each result's album name on its tile", async () => {
     renderWithProviders(<Search />, { route: '/search?q=lion' });
     expect((await screen.findAllByText('Goa 2024')).length).toBeGreaterThan(0);

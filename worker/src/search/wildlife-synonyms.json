@@ -287,5 +287,73 @@
   "party": [
     "birthday",
     "celebration"
+  ],
+  "people": [
+    "person",
+    "man",
+    "woman",
+    "men",
+    "women",
+    "child",
+    "children",
+    "boy",
+    "girl",
+    "baby",
+    "kid",
+    "couple",
+    "family",
+    "crowd",
+    "human",
+    "visitor",
+    "tourist"
+  ],
+  "person": [
+    "people",
+    "man",
+    "woman",
+    "men",
+    "women",
+    "child",
+    "children",
+    "boy",
+    "girl",
+    "baby",
+    "kid",
+    "couple",
+    "family",
+    "crowd",
+    "human",
+    "visitor",
+    "tourist"
+  ],
+  "vehicle": [
+    "car",
+    "bus",
+    "motorcycle",
+    "van",
+    "truck",
+    "jeep",
+    "suv",
+    "sedan",
+    "scooter",
+    "bicycle",
+    "auto rickshaw"
+  ],
+  "car": [
+    "sedan",
+    "suv",
+    "hatchback",
+    "jeep"
+  ],
+  "boat": [
+    "sailboat",
+    "ferry",
+    "yacht",
+    "kayak",
+    "canoe",
+    "ship"
+  ],
+  "dog": [
+    "puppy"
   ]
 }
