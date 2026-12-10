@@ -1,5 +1,5 @@
 import { Combobox, Pill, PillsInput, Text, useCombobox } from '@mantine/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import type { JourneyAlbumPhotos } from '../../journey/types';
 
 /** Options shown at one time. Typing finds the others. */
@@ -34,9 +34,11 @@ export function AlbumPicker({ albums, names, loaded, max, onAdd, onRemove }: Pro
   const options = names.filter((n) => !albums.includes(n) && n.toLowerCase().includes(q));
   const first = options[0];
   // Select the first match after the options render, so that Enter adds it.
+  // The combobox store is a new object on each render: read it in an effect event, so a re-render keeps the arrow keys' choice.
+  const selectFirst = useEffectEvent(() => combobox.selectFirstOption());
   useEffect(() => {
-    if (q) combobox.selectFirstOption();
-  }, [q, first, combobox]);
+    if (q) selectFirst();
+  }, [q, first]);
 
   return (
     <Combobox
@@ -70,9 +72,6 @@ export function AlbumPicker({ albums, names, loaded, max, onAdd, onRemove }: Pro
                   onChange={(e) => {
                     setFind(e.currentTarget.value);
                     combobox.openDropdown();
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Backspace' && !find && albums.length) onRemove(albums[albums.length - 1]);
                   }}
                 />
               </Combobox.EventsTarget>

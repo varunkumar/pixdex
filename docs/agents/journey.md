@@ -31,8 +31,9 @@ music and the video exporter. The core rules are in [`AGENTS.md`](../../AGENTS.m
 - Each public service has a fallback. A failed service never blocks an edit, a save or a video.
 - The screen and the video draw through one overlay (`buildOverlay`, `drawOverlay`). Do not add map layers for these.
 - Limits: 10 albums, 2 photos for each stop, 256 kB of `data`. The Worker checks the size before it parses.
-- The video takes 10 stops at most. The Worker stores 20, because an album added at 10 stops adds stops (at most
-  19). Autosave keeps them until the owner removes stops.
+- The video takes 10 stops at most. `capStops` joins a GPS stop with the next stop of the same album, also across
+  other stops. An album added at 10 stops gives 11 stops at most. The Worker stores 20. Autosave keeps the extra stops
+  until the owner removes stops.
 - `prepare` puts the journey in one longitude space (`nearLon`), so a leg across 180 keeps the camera on the line.
 - `GET /journeys/photos` is the one approved server pick of photos (top 10 by combined score). See
   [slideshow](slideshow.md). It runs on create and on "add album" only, not on each open.
@@ -49,7 +50,7 @@ music and the video exporter. The core rules are in [`AGENTS.md`](../../AGENTS.m
 - Default mode: walk below 2 km, car up to 300 km, else flight. The user can change it for each leg.
 - Walk and car legs ask OSRM for a route, then smooth it. A flight is a great-circle arc. No route call.
 - A route failure gives a soft curve and a "~" distance. The editor tries it again after 30 s, 2 min and 10 min
-  (`ROUTE_RETRY_AFTER`). There is no button.
+  (`ROUTE_RETRY_AFTER`). There is no button. Each leg has these 3 tries, also when other legs change.
 - `buildStops` puts the GPS stops of all albums in time order. An album stop goes at the album date. No time goes last.
 - "Add stop" lists `spareSpots`: the GPS clusters that are not in the journey.
 - `addSpot` and `addAlbum` put new stops before the first stop with a later known time. Old stops do not move.
@@ -60,7 +61,8 @@ music and the video exporter. The core rules are in [`AGENTS.md`](../../AGENTS.m
 - `data.cards` (optional) holds the opening and closing cards: `on`, `text`, `sub`, `stats`, `seconds`, `photoId`.
   A journey saved without it uses `DEFAULT_CARDS`. Null text or sub gives the default text.
 - The credit is on the closing card. When that card is off, the overlay draws the credit in a corner.
-- Pins carry the stop number. Future stops are grey. The current pin hops, except with reduced motion.
+- Pins carry the stop number. A stop with no place has no pin. Future stops are grey. The current pin hops, except
+  with reduced motion.
 - `clipLine` cuts each route at the camera near plane. Points behind the camera made the random red lines.
 
 ### Public services
@@ -86,7 +88,8 @@ music and the video exporter. The core rules are in [`AGENTS.md`](../../AGENTS.m
 - `JourneyVideo` uses `useShowExport` with `TALL_CHOICES` (1080 x 1920, H.264). It hides without an encoder and
   above 10 stops.
 - The preview plays the music. `music.ts` composes the video sound 1.5 s after the last change and keeps one (about
-  23 MB for 60 s). Without a Web Worker, the download composes it.
+  23 MB for 60 s). A new sound or a closed editor stops an old composition, but not one that a download waits for.
+  Without a Web Worker, the download composes it.
 - The offscreen map is 360 x 640 CSS px with `pixelRatio` 3, so labels match the stage.
 - `prepare(t)` moves the camera, calls `map.redraw()`, and waits for the tiles (events and a 500 ms poll), 15 s at most.
 - A tile timeout throws `TilesFailed`. The page then makes the video again from frame 0 on the plain style, and stays

@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Button, Group, Select, SegmentedControl, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Badge, Button, Group, Select, SegmentedControl, Stack, Text, TextInput, UnstyledButton, VisuallyHidden } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { MdDelete, MdExpandMore } from 'react-icons/md';
@@ -80,7 +80,8 @@ function undock(e: ReactPointerEvent<HTMLDivElement>) {
 
 /** The photos of a stop as a Dock strip. A click opens the large preview, where the stop picks a photo. */
 function StopPhotos({ stop, choices, urls, onChange }: { stop: JourneyStop; choices: Choice[]; urls: Record<string, string>; onChange: Edit }) {
-  const [open, setOpen] = useState<number | null>(null);
+  // The open photo, and the list at the time it opened: a pick or a removal does not change the list under the preview.
+  const [view, setView] = useState<{ list: Choice[]; id: string } | null>(null);
   // Picks first, so a pick that is not among the best still shows.
   const all = useMemo(() => {
     const picked = stop.picks.filter((p) => !choices.some((c) => c.id === p.photoId)).map((p) => ({ id: p.photoId, album: p.album, url: urls[p.photoId] ?? '' }));
@@ -104,7 +105,14 @@ function StopPhotos({ stop, choices, urls, onChange }: { stop: JourneyStop; choi
           {all.map((c, i) => {
             const at = picks.indexOf(c.id);
             return (
-              <UnstyledButton key={c.id} data-dock="" className="pdx-journey-dock-item" aria-label={at >= 0 ? `Photo ${c.id}, pick ${at + 1}` : `Photo ${c.id}`} data-picked={at >= 0 || undefined} onClick={() => setOpen(i)}>
+              <UnstyledButton
+                key={c.id}
+                data-dock=""
+                className="pdx-journey-dock-item"
+                aria-label={`Photo ${i + 1} of ${all.length}${at >= 0 ? `, pick ${at + 1}` : ''}`}
+                data-picked={at >= 0 || undefined}
+                onClick={() => setView({ list: all, id: c.id })}
+              >
                 {c.url ? <img src={c.url} alt="" loading="lazy" /> : null}
                 {at >= 0 && <span className="pdx-journey-pick-badge">{at + 1}</span>}
               </UnstyledButton>
@@ -119,17 +127,17 @@ function StopPhotos({ stop, choices, urls, onChange }: { stop: JourneyStop; choi
           </Text>
         </>
       )}
-      {open !== null && (
+      {view && (
         <PhotoLightbox
-          photos={all}
-          index={open}
+          photos={view.list}
+          index={Math.max(0, view.list.findIndex((c) => c.id === view.id))}
           picks={picks}
-          onIndex={setOpen}
+          onIndex={(i) => setView({ ...view, id: view.list[i].id })}
           onPick={(id) => {
-            const c = all.find((x) => x.id === id);
+            const c = view.list.find((x) => x.id === id);
             if (c) onChange((d) => togglePick(d, stop.id, { photoId: c.id, album: c.album }));
           }}
-          onClose={() => setOpen(null)}
+          onClose={() => setView(null)}
         />
       )}
     </Stack>
@@ -220,6 +228,8 @@ export function StopList({ data, albums, urls, selected, onSelect, onChange, onP
   const [open, setOpen] = useState<string | null>(null);
   const [placing, setPlacing] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
+  // Tells a screen reader the new place of a stop after an arrow key move.
+  const [moved, setMoved] = useState('');
   const list = useRef<HTMLDivElement>(null);
   const baseId = useId();
   const albumNames = albums.map((a) => a.name);
@@ -264,7 +274,10 @@ export function StopList({ data, albums, urls, selected, onSelect, onChange, onP
                   const step = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
                   if (!step) return;
                   e.preventDefault();
+                  const to = i + step;
+                  if (to < 0 || to > last) return;
                   onChange((d) => moveStop(d, d.stops.findIndex((s) => s.id === stop.id), step));
+                  setMoved(`${stop.name} moved to stop ${to + 1} of ${last + 1}`);
                 }}
                 onPointerDown={(e) => {
                   if (e.button !== 0) return;
@@ -370,6 +383,7 @@ export function StopList({ data, albums, urls, selected, onSelect, onChange, onP
           </div>
         );
       })}
+      <VisuallyHidden role="status">{moved}</VisuallyHidden>
     </Stack>
   );
 }

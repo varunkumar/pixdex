@@ -97,6 +97,14 @@ describe('JourneyEditor', () => {
     vi.spyOn(workerApiClient, 'search').mockResolvedValue([]);
   });
 
+  it('an arrow key that cannot move the first stop does not save', async () => {
+    show(journey());
+    const grips = await screen.findAllByRole('button', { name: /^Move .*arrow keys/ });
+    fireEvent.keyDown(grips[0], { key: 'ArrowUp' });
+    await new Promise((r) => setTimeout(r, 2000));
+    expect(workerApiClient.saveJourney).not.toHaveBeenCalled();
+  });
+
   it('saves at once on play', async () => {
     show(journey());
     fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Big trip' } });
@@ -129,9 +137,9 @@ describe('JourneyEditor', () => {
   it('a third pick replaces the second and saves', async () => {
     show(journey({ stops: [stop('a', { picks: [{ photoId: 'Dam-1', album: 'Dam' }, { photoId: 'Dam-2', album: 'Dam' }] }), stop('b')] }));
     fireEvent.click(await screen.findByRole('button', { name: /^a\b/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Photo Dam-3' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Photo 3 of \d+$/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Pick (replaces the 2nd)' }));
-    expect(await screen.findByRole('button', { name: 'Photo Dam-3, pick 2' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Photo 3 of \d+, pick 2$/ })).toBeInTheDocument();
     await waitFor(() => expect(workerApiClient.saveJourney).toHaveBeenCalled(), { timeout: 2000 });
     const calls = vi.mocked(workerApiClient.saveJourney).mock.calls;
     expect(calls[calls.length - 1][1].data.stops[0].picks.map((p) => p.photoId)).toEqual(['Dam-1', 'Dam-3']);
@@ -168,6 +176,15 @@ describe('JourneyEditor', () => {
     fireEvent.click(await screen.findByRole('option', { name: /Park/ }));
     expect(await screen.findByRole('button', { name: 'Remove Park' })).toBeInTheDocument();
     expect(screen.queryByText('10 albums at most')).toBeNull();
+  });
+
+  it('Backspace in the empty album field does not remove an album', async () => {
+    show(journey());
+    await screen.findByRole('button', { name: 'Remove Dam' });
+    const input = screen.getByPlaceholderText('Add an album…');
+    fireEvent.keyDown(input, { key: 'Backspace', code: 'Backspace' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole('button', { name: 'Remove Dam' })).toBeInTheDocument();
   });
 
   it('Enter adds the first album that matches the text', async () => {
@@ -218,6 +235,18 @@ describe('JourneyEditor', () => {
     await waitFor(() => expect(retryApproxRoutes).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByText(/~4\.2 km/)).toBeNull());
     expect(screen.queryByText(/approximate route/)).toBeNull();
+  });
+
+  it('a fixed route does not give the other approximate routes more tries', async () => {
+    let calls = 0;
+    retryApproxRoutes.mockImplementation(async (_data, onLeg) => {
+      calls += 1;
+      if (calls === 1) onLeg(1, legOf({ km: 9.9 }));
+    });
+    show(journey({ stops: [stop('a'), stop('b'), stop('c')], legs: [legOf({ approx: true }), legOf({ approx: true })] }));
+    await waitFor(() => expect(retryApproxRoutes).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 300));
+    expect(calls).toBe(3);
   });
 
   it('TilesFailed restarts on plain', async () => {

@@ -169,7 +169,9 @@ export function buildOverlay(
   }
   const pins: OverlayFrame['pins'] = [];
   p.pos.forEach((at, i) => {
-    if (i >= data.stops.length || depthOf(frame, at) < NEAR) return;
+    // A stop with no place borrows the place of a neighbour: its pin would cover that pin.
+    const s = data.stops[i];
+    if (!s || s.lat == null || s.lon == null || depthOf(frame, at) < NEAR) return;
     const [x, y] = project(at);
     const current = frame.kind === 'stop' && i === frame.reached;
     pins.push({ x, y, n: i + 1, future: i > frame.reached, current, hop: current && !still ? hopAt(frame.cardAt) : 0 });

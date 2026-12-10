@@ -8,16 +8,26 @@ export interface SoundCache {
   prepare(track: TrackId, spans: Span[], totalMs: number): void;
   /** The kept sound if it matches, else a new composition with the given composer. */
   get(track: TrackId, spans: Span[], totalMs: number, composer: SpanComposer): Promise<Sound>;
+  /** Stops a composition that has not ended. */
+  dispose(): void;
 }
 
 /** Keeps one composed sound (about 23 MB for 60 s), so that a download does not wait for the music. */
 export function createSoundCache(make: () => SpanComposer = createComposer): SoundCache {
   let kept: { key: string; sound: Promise<Sound> } | null = null;
+  // The worker of the composition that has not ended: a new sound or dispose stops it.
+  let busy: SpanComposer | null = null;
+  const stop = () => {
+    busy?.close();
+    busy = null;
+  };
   const keyOf = (track: TrackId, spans: Span[], totalMs: number) => `${track}|${totalMs}|${spans.map((s) => `${s.start}:${s.ms}`).join(',')}`;
   return {
     prepare(track, spans, totalMs) {
       const key = keyOf(track, spans, totalMs);
       if (kept?.key === key) return;
+      stop();
+      kept = null;
       let composer: SpanComposer;
       try {
         composer = make();
@@ -27,15 +37,19 @@ export function createSoundCache(make: () => SpanComposer = createComposer): Sou
       }
       const sound = composer.spans(track, spans, totalMs);
       // The worker ends when its one job ends.
-      void sound.then(
-        () => composer.close(),
-        () => composer.close()
-      );
+      const done = () => {
+        composer.close();
+        if (busy === composer) busy = null;
+      };
+      void sound.then(done, done);
+      busy = composer;
       kept = { key, sound };
     },
     async get(track, spans, totalMs, composer) {
       const key = keyOf(track, spans, totalMs);
       if (kept?.key === key) {
+        // The download now needs this composition: nothing stops it.
+        busy = null;
         try {
           return await kept.sound;
         } catch {
@@ -43,6 +57,10 @@ export function createSoundCache(make: () => SpanComposer = createComposer): Sou
         }
       }
       return composer.spans(track, spans, totalMs);
+    },
+    dispose() {
+      stop();
+      kept = null;
     },
   };
 }

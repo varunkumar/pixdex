@@ -11,7 +11,8 @@ Only you see your journeys. The details for developers are in [journey](agents/j
 2. Under **Albums**, type a name to add an album. Each album shows as a chip. You can use 10 albums at most.
 3. Check the stops. An album with GPS photos gives a stop for each place. An album with no GPS gives one stop.
 4. For a stop that shows "needs a place", open it and select **Set place**. Type a name, `lat, lon`, or drop a pin.
-5. Open a stop and select one or two photos for it. Select a photo to see it large, then select **Pick**.
+5. Open a stop and select one or two photos for it. Select a photo to see it large, then select
+   **Pick for this stop**. At two picks, the button replaces the 2nd pick.
 6. Select **Play** to watch it, with the music.
 
 - The journey saves itself. "Saved" shows at the top.

@@ -53,4 +53,14 @@ describe('useJourney', () => {
     await act(() => result.current.saveNow());
     expect(workerApiClient.saveJourney).not.toHaveBeenCalled();
   });
+
+  it('an update that returns the same body does not save', async () => {
+    const { result } = renderHook(() => useJourney('j1'));
+    await waitFor(() => expect(result.current.body).toBeTruthy());
+    vi.useFakeTimers();
+    act(() => result.current.update((b) => b));
+    await act(async () => vi.advanceTimersByTime(3000));
+    expect(workerApiClient.saveJourney).not.toHaveBeenCalled();
+    expect(result.current.save).not.toBe('pending');
+  });
 });
