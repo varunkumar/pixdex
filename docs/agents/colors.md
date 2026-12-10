@@ -56,7 +56,7 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). The design record is
 
 - `colors=red,blue`: known names only, at most 3, AND. Unknown names are dropped.
 - Colors without text: the first color drives the query (`FROM photo_colors pc0`), order `pc0.share DESC`. The
-  frontend then defaults the sort to "Best match". The other colors are `IN` lists on the same index.
+  frontend then defaults the sort to "Best match". The other colors are `EXISTS` probes by primary key.
 - The detail swatches link to `/search?colors=<name>`. A photo without a version gets the browser fallback.
 - The search box suggests a color chip for 3 or more letters of a color name (`Gray` matches Grey).
 - The dot row hides the unpicked dots when 3 are picked. Each dot has the name as its accessible name.
@@ -68,7 +68,8 @@ measured: check `wrangler d1 insights` after the first backfill run.
 
 - Search with colors and no text: an index-only walk of `(color, share)`, no temp b-tree. Rows read: the photos
   with that color, bounded by the color, plus the scope and the page. The COUNT reads them again.
-- Each extra color: one `IN` list from the same index.
+- Each extra color, and each color with text: one primary-key probe for each candidate photo. Do not use an `IN`
+  list: it reads every photo with that color, so its cost grows with the library.
 - Photo detail: at most 3 more rows by primary key, in parallel with the photo read.
 - `POST /ingest/photo` with a palette: 3 more statements, at most 3 rows deleted and 3 written.
 - `POST /ingest/colors` of 100 photos: 1 read by content hash, then 3 set-based statements (`json_each`): at most

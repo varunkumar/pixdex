@@ -55,7 +55,7 @@ export async function searchRoute(c: Context<{ Bindings: Env }>) {
     } else {
       from = `FROM photos WHERE 1=1`;
     }
-    // The other colors (all of them with text) are IN lists from the same index.
+    // The other colors (all of them with text) are primary-key probes for each candidate.
     for (const color of match ? colors : colors.slice(1)) {
       from += ` AND ${HAS_COLOR_SQL}`;
       params.push(color);

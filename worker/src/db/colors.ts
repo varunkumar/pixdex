@@ -35,8 +35,11 @@ export function parseColors(raw: string | undefined): string[] {
 /** A photo's colors, biggest first (at most 3 rows, by the primary key). */
 export const PALETTE_FOR_PHOTO_SQL = 'SELECT color, hex, share FROM photo_colors WHERE photo_id = ? ORDER BY share DESC, color';
 
-/** Photos that have this color: an IN list built from idx_photo_colors_color_share. */
-export const HAS_COLOR_SQL = 'photos.id IN (SELECT photo_id FROM photo_colors WHERE color = ?)';
+/**
+ * The photo has this color: one primary-key probe for each candidate photo. Not an IN list: that reads every photo
+ * with the color, so its cost grows with the library. This costs only the candidates (text matches or color rows).
+ */
+export const HAS_COLOR_SQL = 'EXISTS (SELECT 1 FROM photo_colors hc WHERE hc.photo_id = photos.id AND hc.color = ?)';
 
 export const DELETE_PALETTES_SQL = 'DELETE FROM photo_colors WHERE photo_id IN (SELECT value FROM json_each(?))';
 export const INSERT_PALETTES_SQL = `INSERT INTO photo_colors (photo_id, color, hex, share)
