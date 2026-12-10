@@ -10,6 +10,8 @@ import { GROUP_CANDIDATES_SQL, MATCH_CANDIDATES_SQL, MATCH_MOVED_SQL, MATCH_UNNA
 import { IGNORE_FACES_SQL, personPhotoFacesSql, RESTORE_FACES_SQL } from '../src/routes/faces';
 import { CHOOSE_REFERENCES_SQL, DROP_REFERENCES_SQL } from '../src/people/referenceSelection';
 import { pendingSpeciesSql, SPECIES_ROWS_BY_HASH_SQL } from '../src/routes/ingest-species';
+import { COLOR_ROWS_BY_HASH_SQL, pendingColorsSql } from '../src/routes/ingest-colors';
+import { DELETE_PALETTES_SQL, STAMP_PALETTES_SQL } from '../src/db/colors';
 import { mosaicPhotosSql } from '../src/routes/mosaic';
 import { galaxySql, togetherSql } from '../src/routes/galaxy';
 import { carouselSql } from '../src/routes/carousel';
@@ -334,6 +336,16 @@ describe('person label resolution', () => {
     const pending = await plan(pendingSpeciesSql(), 'bioclip-2', 0, 100);
     expect(pending).toMatch(/SEARCH photos USING INTEGER PRIMARY KEY \(rowid>\?\)/);
     expect(pending).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+  });
+
+  it('colors: rows by content_hash, pending by rowid range, writes by primary key', async () => {
+    const byHash = await plan(COLOR_ROWS_BY_HASH_SQL, '[]');
+    expect(byHash).toMatch(/SEARCH photos USING (COVERING )?INDEX sqlite_autoindex_photos_\d \(content_hash=\?\)/);
+    const pending = await plan(pendingColorsSql(), 1, 0, 100);
+    expect(pending).toMatch(/SEARCH photos USING INTEGER PRIMARY KEY \(rowid>\?\)/);
+    expect(pending).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+    expect(await plan(DELETE_PALETTES_SQL, '[]')).toMatch(/SEARCH photo_colors USING PRIMARY KEY \(photo_id=\?\)/);
+    expect(await plan(STAMP_PALETTES_SQL, 1, '[]')).toMatch(/SEARCH photos USING (COVERING )?INDEX sqlite_autoindex_photos_1 \(id=\?\)/);
   });
 
   it('album contents start from idx_photos_album and probe faces by idx_faces_photo_id', async () => {

@@ -65,3 +65,19 @@ export async function getThumbnailRoute(c: Context<{ Bindings: Env }>) {
     },
   });
 }
+
+/**
+ * The stored thumbnail for the owner's agent (`backfill-colors` reads its pixels). The ingest token already sees
+ * every photo, so there is no D1 read: one R2 get. The phone token cannot call it (not in PHONE_ROUTES).
+ */
+export async function getIngestThumbnailRoute(c: Context<{ Bindings: Env }>) {
+  const contentHash = c.req.param('contentHash');
+  if (!contentHash || !CONTENT_HASH_PATTERN.test(contentHash)) {
+    return c.text('Bad Request', 400);
+  }
+  const object = await c.env.THUMBNAILS.get(keyFor(contentHash));
+  if (!object) {
+    return c.text('Not Found', 404);
+  }
+  return new Response(object.body, { headers: { 'Content-Type': object.httpMetadata?.contentType ?? 'image/jpeg' } });
+}

@@ -38,27 +38,31 @@ export const PALETTE_FOR_PHOTO_SQL = 'SELECT color, hex, share FROM photo_colors
 /** Photos that have this color: an IN list built from idx_photo_colors_color_share. */
 export const HAS_COLOR_SQL = 'photos.id IN (SELECT photo_id FROM photo_colors WHERE color = ?)';
 
-/** The statements that replace the stored palette of one photo (delete, insert each color, stamp the version). */
-export function replacePaletteStatements(db: D1Database, photoId: string, palette: Palette): D1PreparedStatement[] {
-  const insert = db.prepare('INSERT INTO photo_colors (photo_id, color, hex, share) VALUES (?, ?, ?, ?)');
-  // A repeated name in one request keeps the last one (the primary key would reject the second insert).
-  const byName = new Map(palette.colors.map((c) => [c.name, c]));
+export const DELETE_PALETTES_SQL = 'DELETE FROM photo_colors WHERE photo_id IN (SELECT value FROM json_each(?))';
+export const INSERT_PALETTES_SQL = `INSERT INTO photo_colors (photo_id, color, hex, share)
+  SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]')
+  FROM json_each(?)`;
+export const STAMP_PALETTES_SQL = 'UPDATE photos SET palette_version = ? WHERE id IN (SELECT value FROM json_each(?))';
+
+/**
+ * The 3 set-based statements that replace the stored colors of some photos and stamp the version: one DELETE, one
+ * INSERT and one UPDATE, whatever the number of photos (json_each batching). Run them in one batch.
+ */
+export function replacePalettesStatements(
+  db: D1Database,
+  version: number,
+  photos: { photoId: string; colors: Palette['colors'] }[]
+): D1PreparedStatement[] {
+  const ids = photos.map((p) => p.photoId);
+  const rows: [string, string, string, number][] = [];
+  for (const p of photos) {
+    // A repeated name keeps the last one (the primary key would reject the second insert).
+    const byName = new Map(p.colors.map((c) => [c.name, c]));
+    for (const c of byName.values()) rows.push([p.photoId, c.name, c.hex.toUpperCase(), c.share]);
+  }
   return [
-    db.prepare('DELETE FROM photo_colors WHERE photo_id = ?').bind(photoId),
-    ...[...byName.values()].map((c) => insert.bind(photoId, c.name, c.hex.toUpperCase(), c.share)),
-    db.prepare('UPDATE photos SET palette_version = ? WHERE id = ?').bind(palette.version, photoId),
+    db.prepare(DELETE_PALETTES_SQL).bind(JSON.stringify(ids)),
+    db.prepare(INSERT_PALETTES_SQL).bind(JSON.stringify(rows)),
+    db.prepare(STAMP_PALETTES_SQL).bind(version, JSON.stringify(ids)),
   ];
-}
-
-export interface StoredColor {
-  name: string;
-  hex: string;
-  share: number;
-}
-
-/** The photo's stored palette for the API, or null when its colors are not computed yet. */
-export async function readPalette(db: D1Database, photoId: string, version: number | null | undefined): Promise<StoredColor[] | null> {
-  if (version === null || version === undefined) return null;
-  const { results } = await db.prepare(PALETTE_FOR_PHOTO_SQL).bind(photoId).all<{ color: string; hex: string; share: number }>();
-  return results.map((r) => ({ name: r.color, hex: r.hex, share: r.share }));
 }
