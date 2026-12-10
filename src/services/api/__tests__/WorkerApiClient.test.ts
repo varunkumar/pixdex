@@ -91,6 +91,24 @@ describe('WorkerApiClient', () => {
       expect(await client.getJourneyPhotos(['A,1', 'B'])).toEqual([]);
       expect(call()[0]).toBe('/api/journeys/photos?albums=A%2C1&albums=B');
     });
+
+    it('getMapPoints sends the filters', async () => {
+      ok({ points: [['a', 1, 2]], truncated: false });
+      expect(await client.getMapPoints({ album: 'K & A', people: ['p1', 'p2'], known: ['Q1'] })).toEqual({ points: [['a', 1, 2]], truncated: false });
+      expect(call()[0]).toBe('/api/map/points?album=K+%26+A&people=p1%2Cp2&known=Q1');
+    });
+
+    it('getMapPoints with no filter has no query', async () => {
+      ok({ points: [], truncated: false });
+      await client.getMapPoints({});
+      expect(call()[0]).toBe('/api/map/points');
+    });
+
+    it('getMapPhotos GETs the ids and gives the photos', async () => {
+      ok({ photos: [{ id: 'a' }] });
+      expect(await client.getMapPhotos(['a', 'b'])).toEqual([{ id: 'a' }]);
+      expect(call()[0]).toBe('/api/map/photos?ids=a%2Cb');
+    });
   });
 
   it('setAlbumPlace PUTs the album and the place', async () => {
