@@ -91,7 +91,7 @@ type CoverRow = FaceRow & { key: string; person_name: string | null; content_has
  * row), then five photo-driven statements that start from idx_photos_album and probe faces via idx_faces_photo_id
  * (or json_each over photos.species). Rows read are bounded by the album's photos and faces; the person-name
  * label lookup runs once per people-count row and once per kept cover (never per face row), only for people the
- * caller does not own. The last statement (hasGps) stops at the first GPS photo of the album. Worker CPU: mapping at most 200 tiles per list.
+ * caller does not own. The last statement (hasGps) stops at the first GPS photo of the album; an album with no GPS photo reads all its photos once more. Worker CPU: mapping at most 200 tiles per list.
  */
 export async function albumContentsRoute(c: Context<{ Bindings: Env }>) {
   const name = c.req.query('name') ?? '';
@@ -114,7 +114,7 @@ export async function albumContentsRoute(c: Context<{ Bindings: Env }>) {
     db.prepare(SPECIES_SQL(scope.sql, pick.sql)).bind(...pick.params, ...scope.params),
     db.prepare(PEOPLE_COVERS_SQL(scope.sql, pick.sql)).bind(...names, ...pick.params, ...scope.params),
     db.prepare(KNOWN_COVERS_SQL(scope.sql, pick.sql)).bind(...names, ...pick.params, ...scope.params),
-    // Shows the album Map link. EXISTS stops at the first GPS photo of the album.
+    // Shows the album Map link. EXISTS stops at the first GPS photo. With no GPS photo, it reads each photo of the album.
     db.prepare(`SELECT EXISTS(SELECT 1 FROM photos ph WHERE ${WITH_GPS_SQL('ph')} AND ${pick.sql}${scope.sql}) AS has`).bind(
       ...pick.params,
       ...scope.params

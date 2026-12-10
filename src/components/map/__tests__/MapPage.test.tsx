@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { workerApiClient } from '../../../services/api/WorkerApiClient';
 import { makePhoto } from '../../../test/fixtures';
-import { renderWithRouter } from '../../../test/renderWithProviders';
+import { leaveAndGoBack, renderWithRouter } from '../../../test/renderWithProviders';
 import type { Bounds, MapView } from '../../../map/points';
 import MapPage from '../MapPage';
 
@@ -46,7 +46,14 @@ const WORLD: Bounds = { west: -180, south: -90, east: 180, north: 90 };
 const pointsOf = (n: number, prefix = 'p') => Array.from({ length: n }, (_, i) => [`${prefix}${i}`, 10, 20 + i * 0.001] as [string, number, number]);
 const photosFor = (ids: string[]) => ids.map((id) => makePhoto({ id, description: `Photo ${id}.` }));
 
-const renderAt = (url: string) => renderWithRouter([{ path: '/map', element: <MapPage /> }], [url]);
+const renderAt = (url: string) =>
+  renderWithRouter(
+    [
+      { path: '/map', element: <MapPage /> },
+      { path: '/elsewhere', element: <div>elsewhere</div> },
+    ],
+    [url],
+  );
 const search = (router: { state: { location: { search: string } } }) => new URLSearchParams(router.state.location.search);
 
 async function move(bounds: Bounds = WORLD) {
@@ -160,5 +167,23 @@ describe('MapPage', () => {
     expect(screen.queryByAltText('Photo p0.')).toBeNull();
     fireEvent.click(handle);
     expect(await screen.findByAltText('Photo p0.')).toBeInTheDocument();
+  });
+
+  it('on a phone, keeps the sheet open after a photo and Back', async () => {
+    vi.mocked(window.matchMedia).mockImplementation((query: string) => ({ matches: false, media: query, onchange: null, addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn() }));
+    const { router } = renderAt('/map');
+    await waitFor(() => expect(map.count).toBe(70));
+    await move();
+    fireEvent.click(await screen.findByRole('button', { name: /70 photos in this area/ }));
+    expect(await screen.findByAltText('Photo p0.')).toBeInTheDocument();
+    await leaveAndGoBack(router);
+    await move();
+    expect(await screen.findByAltText('Photo p0.')).toBeInTheDocument();
+  });
+
+  it('shows the Favourites album as "Favourites"', async () => {
+    renderAt('/map?album=%40favourites');
+    await waitFor(() => expect(workerApiClient.getMapPoints).toHaveBeenCalledWith({ album: '@favourites' }));
+    await waitFor(() => expect(screen.getByLabelText('Select photo album')).toHaveValue('Favourites'));
   });
 });
