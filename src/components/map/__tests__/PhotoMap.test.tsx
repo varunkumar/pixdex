@@ -125,6 +125,28 @@ describe('PhotoMap', () => {
     await waitFor(() => expect(maps[0].fitBounds).toHaveBeenCalledTimes(1));
   });
 
+  it('fits the new points when the view is cleared (a filter change)', async () => {
+    const { rerender } = renderMap(<PhotoMap points={points} view={{ lat: 1, lon: 2, zoom: 9 }} onMove={vi.fn()} />);
+    await waitFor(() => expect(maps[0]?.jumpTo).toHaveBeenCalledTimes(1));
+    rerender(<PhotoMap points={[]} view={null} onMove={vi.fn()} />);
+    expect(maps[0].fitBounds).not.toHaveBeenCalled();
+    rerender(<PhotoMap points={points.slice(1)} view={null} onMove={vi.fn()} />);
+    await waitFor(() => expect(maps[0].fitBounds).toHaveBeenCalledTimes(1));
+    expect(maps[0].fitBounds.mock.calls[0][0]).toEqual([
+      [40, -5],
+      [40, -5],
+    ]);
+  });
+
+  it('does not move the map again for the same points', async () => {
+    const { rerender } = renderMap(<PhotoMap points={points} view={null} onMove={vi.fn()} />);
+    await waitFor(() => expect(maps[0]?.fitBounds).toHaveBeenCalledTimes(1));
+    rerender(<PhotoMap points={points} view={{ lat: 5, lon: 6, zoom: 7 }} onMove={vi.fn()} />);
+    rerender(<PhotoMap points={points} view={null} onMove={vi.fn()} />);
+    expect(maps[0].fitBounds).toHaveBeenCalledTimes(1);
+    expect(maps[0].jumpTo).not.toHaveBeenCalled();
+  });
+
   it('reports bounds and view on moveend', async () => {
     const onMove = vi.fn();
     renderMap(<PhotoMap points={points} view={null} onMove={onMove} />);

@@ -52,6 +52,7 @@ const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import('./components/carousel/CarouselPage')).default }),
       },
       { path: '/timeline', element: <Timeline /> },
+      { path: '/map', lazy: async () => ({ Component: (await import('./components/map/MapPage')).default }) },
       { path: '/search', element: <Search /> },
       { path: '/photos/:id', element: <PhotoDetail /> },
       { path: '/people', element: <People /> },
