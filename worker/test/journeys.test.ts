@@ -111,7 +111,7 @@ describe('journeys', () => {
 
   it('keeps the opening and closing cards, and rejects a bad card time', async () => {
     const cards = {
-      open: { on: true, text: 'Malaysia', stats: false, seconds: 2, photoId: 'A-1' },
+      open: { on: true, text: 'Malaysia', sub: 'Summer 2012', stats: false, seconds: 2, photoId: 'A-1' },
       close: { on: false, text: null, stats: true, seconds: 3, photoId: null },
     };
     const body = journey(['A']);

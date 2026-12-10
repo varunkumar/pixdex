@@ -3,12 +3,12 @@ import { notifications } from '@mantine/notifications';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { addManualStop, placeStop } from '../../journey/edit';
-import { dateSpan } from '../../journey/overlay';
+import { addManualStop, placeStop, setCard } from '../../journey/edit';
+import { dateSpan, overlayText } from '../../journey/overlay';
 import { retryApproxRoutes, ROUTE_RETRY_AFTER, routeAll, type StyleProvider } from '../../journey/services';
 import { creditOf } from '../../journey/style';
 import { addAlbum, addSpot, buildStops, relink, removeAlbum, spareSpots } from '../../journey/stops';
-import { buildTimeline } from '../../journey/timeline';
+import { buildTimeline, cardsOf } from '../../journey/timeline';
 import { MAX_ALBUMS, type AlbumPlace, type JourneyAlbumPhotos, type JourneyData, type JourneyPhoto, type JourneyStop } from '../../journey/types';
 import { TRACKS, type TrackId } from '../../mosaic/music/tracks';
 import { thumbUrl } from '../../journey/thumb';
@@ -17,6 +17,7 @@ import { workerApiClient } from '../../services/api/WorkerApiClient';
 import PageLoading from '../PageLoading';
 import { AddStopMenu } from './AddStopMenu';
 import { AlbumPicker } from './AlbumPicker';
+import { CardRow, type CardPhoto } from './CardRow';
 import { JourneyStage } from './JourneyStage';
 import { JourneyVideo } from './JourneyVideo';
 import { ServiceStatus } from './ServiceStatus';
@@ -177,12 +178,25 @@ export default function JourneyEditor() {
     const times = (stops ?? []).flatMap((s) => s.picks.map((p) => byId.get(p.photoId)?.dateTime ?? null)).filter((t): t is string => t !== null);
     return dateSpan(times);
   }, [stops, byId]);
+  // The picked photos, in stop order: the opening card shows one of them.
+  const cardPhotos = useMemo<CardPhoto[]>(
+    () =>
+      (stops ?? []).flatMap((s, i) =>
+        s.picks.map((p) => {
+          const hash = byId.get(p.photoId)?.contentHash;
+          return { id: p.photoId, url: urls[p.photoId] ?? (hash ? thumbUrl(hash) : ''), label: `stop ${i + 1}` };
+        })
+      ),
+    [stops, byId, urls]
+  );
   if (error) return <Alert color="red">Could not load the journey.</Alert>;
   if (!body || !timeline) return <PageLoading label="Loading the journey" />;
 
   const full = body.albums.length >= MAX_ALBUMS;
   const checked = [...body.albums].sort((a, b) => (photos.get(a)?.date ?? '￿').localeCompare(photos.get(b)?.date ?? '￿'));
   const approx = body.data.legs.filter((l) => l.approx && l.line.length).length;
+  const cards = cardsOf(body.data);
+  const cardText = overlayText(body.data, body.title, span.sub, { days: span.days });
 
   const setAlbum = (name: string, on: boolean) => {
     if (on) {
@@ -284,6 +298,7 @@ export default function JourneyEditor() {
                 )}
               </Group>
               {body.data.stops.length > 10 && <Alert color="yellow" p="xs">More than 10 stops. Remove stops to make a video.</Alert>}
+              <CardRow which="open" card={cards.open} title={body.title} sub={span.sub} stats={cardText.stats} photos={cardPhotos} onChange={(patch) => editData((d) => setCard(d, 'open', patch))} />
               <StopList
                 data={body.data}
                 albums={visible.flatMap((a) => photos.get(a) ?? [])}
@@ -295,6 +310,7 @@ export default function JourneyEditor() {
                 onSearchDown={setSearchDown}
                 onPhotos={addUrls}
               />
+              <CardRow which="close" card={cards.close} title={body.title} sub="" stats={cardText.closeStats} photos={[]} onChange={(patch) => editData((d) => setCard(d, 'close', patch))} />
             </Stack>
           </Stack>
         </Grid.Col>

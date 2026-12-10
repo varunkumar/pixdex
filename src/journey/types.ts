@@ -46,6 +46,8 @@ export interface JourneyCard {
   on: boolean;
   /** Null for the default: the title (opening) or "Until next time" (closing). */
   text: string | null;
+  /** The line under the opening title. Null or missing for the date range. Not used by the closing card. */
+  sub?: string | null;
   /** Show the stops, the distance and (closing) the days. */
   stats: boolean;
   /** Not scaled by the pace. */

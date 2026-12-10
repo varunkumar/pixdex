@@ -202,7 +202,7 @@ export function buildOverlay(
   if (frame.kind === 'open') {
     const picks = data.stops.flatMap((s) => s.picks.map((k) => k.photoId));
     const photo = cards.open.photoId && picks.includes(cards.open.photoId) ? cards.open.photoId : (picks[0] ?? null);
-    open = { photo, title: cards.open.text ?? text.title, sub: text.sub, stats: cards.open.stats ? text.stats : null, at: frame.cardAt };
+    open = { photo, title: cards.open.text ?? text.title, sub: cards.open.sub ?? text.sub, stats: cards.open.stats ? text.stats : null, at: frame.cardAt };
   }
   const close: OverlayFrame['close'] =
     frame.kind === 'close'
