@@ -3,7 +3,7 @@ import type { AlbumPlace } from '../types/api';
 export type { AlbumPlace };
 /** A point as [longitude, latitude], the order of MapLibre and GeoJSON. */
 export type LngLat = [number, number];
-export type LegMode = 'walk' | 'car' | 'flight';
+export type LegMode = 'walk' | 'car' | 'train' | 'flight';
 export type StopKind = 'gps' | 'album' | 'manual';
 export type Pace = 0.7 | 1 | 1.4;
 
@@ -36,7 +36,8 @@ export interface JourneyLeg {
 export interface JourneyLook {
   theme: 'light' | 'dark';
   car: 'sedan' | 'suv';
-  colors: { car: string; plane: string; walk: string };
+  /** `train` is missing in journeys saved before the train mode: see `trainColor`. */
+  colors: { car: string; plane: string; walk: string; train?: string };
 }
 
 export type CardSeconds = 1.5 | 2 | 3;

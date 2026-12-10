@@ -16,7 +16,7 @@ music and the video exporter. The core rules are in [`AGENTS.md`](../../AGENTS.m
 | `src/journey/frames.ts` | `createJourneyFrames`: the video frame source with an offscreen map |
 | `src/journey/useJourney.ts`, `edit.ts` | Load and autosave; pure stop, leg, pick and card edits |
 | `src/journey/music.ts` | The video music, composed in the background before the download |
-| `src/components/journey/` | Page, editor, stage and player bar, `StopList`, `CardRow`, `AlbumPicker`, `AddStopMenu`, `PhotoLightbox` |
+| `src/components/journey/` | Page, editor, stage and player bar, `StopList`, `CardRow`, `AlbumPicker`, `AddStopMenu`, `PhotoLightbox`, `AlbumPhotos` |
 | `GET /journeys`, `POST /journeys` | `worker/src/routes/journeys.ts`, `worker/src/db/journeys.ts` |
 | `GET`, `PUT`, `DELETE /journeys/:id` | Same files |
 | `GET /journeys/photos?albums=` | Same files. One `albums=` parameter for each album |
@@ -47,7 +47,9 @@ music and the video exporter. The core rules are in [`AGENTS.md`](../../AGENTS.m
 - A GPS album gives one stop for each cluster. The radius is 4% of the album spread, from 25 m to 25 km.
 - An album with no GPS gives one album stop at `albums.place`. A stop with no place shows "needs a place".
 - A manual stop has a name, a place and picks from any journey album.
-- Default mode: walk below 2 km, car up to 300 km, else flight. The user can change it for each leg.
+- Default mode: walk below 2 km, car up to 300 km, else flight. The user can change it for each leg, also to train.
+- A train leg is `approxLine`, straight distance, `approx: false`: no public rail router, so no call and no retry.
+  `look.colors.train` is optional (older journeys); `trainColor` gives the default.
 - Walk and car legs ask OSRM for a route, then smooth it. A flight is a great-circle arc. No route call.
 - A route failure gives a soft curve and a "~" distance. The editor tries it again after 30 s, 2 min and 10 min
   (`ROUTE_RETRY_AFTER`). There is no button. Each leg has these 3 tries, also when other legs change.
@@ -55,6 +57,9 @@ music and the video exporter. The core rules are in [`AGENTS.md`](../../AGENTS.m
 - "Add stop" lists `spareSpots`: the GPS clusters that are not in the journey.
 - `addSpot` and `addAlbum` put new stops before the first stop with a later known time. Old stops do not move.
 - A third pick replaces the second pick.
+- The strip offers `candidates` (10 at most). "All photos of the album" (`AlbumPhotos`) pages the whole album with
+  `GET /albums/carousel` (500 a page, time order). A manual stop uses its "Photos from" album. A pick sends its
+  thumbnail URL to the editor (`onPhotos`).
 
 ### Cards and map
 
@@ -118,6 +123,9 @@ music and the video exporter. The core rules are in [`AGENTS.md`](../../AGENTS.m
 - Not measured: Worker CPU of `GET /journeys/photos` on a large album. Use `wrangler tail` on the live Worker.
 - No hot path changes. Search, albums, timeline and the shows have no new reads.
 - Cards: a few fields in `data`, inside the 256 kB limit. No new table or query.
+- "All photos of the album": no new route or query. Each page is one `/albums/carousel` request (see
+  [albums](albums.md) costs), only when the user opens the grid or selects "Show more". Cached 5 minutes.
+- Train: no request and no D1 change. One more vehicle image in the browser.
 - Browser: the journey chunk is 1,105 kB (300 kB gzip) with MapLibre (build of 2026-12-10). A video loads map tiles
   and at most 20 originals.
 - Mock video (2026-12-10, Chrome on a Mac, 2 stops, 409 km flight): 17.8 s of 1080 x 1920 MP4, 22 MB, made in 14 s.

@@ -1,4 +1,5 @@
 import { vehicleSvg, walkerSvg, WALK_SWINGS } from './vehicles';
+import { trainColor } from './stops';
 import type { JourneyLook } from './types';
 
 const svgImage = (svg: string): HTMLImageElement => {
@@ -13,6 +14,7 @@ export function journeyImages(look: JourneyLook, photos: Record<string, string>)
   const { colors, car } = look;
   m.set(car, svgImage(vehicleSvg(car, colors.car)));
   m.set('plane', svgImage(vehicleSvg('plane', colors.plane)));
+  m.set('train', svgImage(vehicleSvg('train', trainColor(look))));
   WALK_SWINGS.forEach((s, i) => m.set(`walk${i}`, svgImage(walkerSvg(colors.walk, s))));
   for (const [id, url] of Object.entries(photos)) {
     const img = new Image();

@@ -33,7 +33,7 @@ const stop = z.object({
   seconds,
 });
 const leg = z.object({
-  mode: z.enum(['walk', 'car', 'flight']),
+  mode: z.enum(['walk', 'car', 'train', 'flight']),
   seconds,
   km: z.number().check(z.minimum(0)),
   approx: z.boolean(),
@@ -59,7 +59,8 @@ const data = z.object({
   look: z.object({
     theme: z.enum(['light', 'dark']),
     car: z.enum(['sedan', 'suv']),
-    colors: z.object({ car: hex, plane: hex, walk: hex }),
+    // `train` came later: older journeys have none.
+    colors: z.object({ car: hex, plane: hex, walk: hex, train: z.optional(hex) }),
   }),
   pace: z.union([z.literal(0.7), z.literal(1), z.literal(1.4)]),
   // The opening and closing cards of the video. Older journeys have none: the client uses its defaults.

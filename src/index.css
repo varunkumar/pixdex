@@ -1162,6 +1162,17 @@ button.pdx-tile-pick {
   line-height: 16px;
   text-align: center;
 }
+.pdx-journey-all-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+  padding: 6px;
+}
+.pdx-journey-all-item {
+  width: auto;
+  height: auto;
+  aspect-ratio: 1;
+}
 .pdx-journey-pick-badge-big {
   top: 8px;
   right: 8px;

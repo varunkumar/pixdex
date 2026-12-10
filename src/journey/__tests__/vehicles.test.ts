@@ -4,7 +4,7 @@ import { vehicleSvg, walkerSvg } from '../vehicles';
 const parse = (s: string) => new DOMParser().parseFromString(s, 'image/svg+xml');
 
 describe('vehicles', () => {
-  it.each(['sedan', 'suv', 'plane'] as const)('gives valid %s SVG in the colour', (kind) => {
+  it.each(['sedan', 'suv', 'plane', 'train'] as const)('gives valid %s SVG in the colour', (kind) => {
     const svg = vehicleSvg(kind, '#1f5fd6');
     const doc = parse(svg);
     expect(doc.querySelector('parsererror')).toBeNull();

@@ -66,7 +66,8 @@ export async function fetchRoute(
 const at = (s: { lat: number | null; lon: number | null }): LngLat | null => (s.lat === null || s.lon === null ? null : [s.lon, s.lat]);
 
 /**
- * Fills each leg that has no line, one at a time (the road server limits bursts). A flight needs no call. A leg with a
+ * Fills each leg that has no line, one at a time (the road server limits bursts). A flight or a train needs no call:
+ * no public server routes trains, so a train takes the soft curve, not marked as approximate. A leg with a
  * stop that has no position stays empty. `onLeg` gets each new leg as it comes.
  */
 export async function routeAll(
@@ -84,7 +85,9 @@ export async function routeAll(
     const next: JourneyLeg =
       leg.mode === 'flight'
         ? { ...leg, line: flightLine(a, b), km: Math.round(km(a, b) * 10) / 10, approx: false }
-        : { ...leg, ...(await fetchRoute(a, b, leg.mode, fetchFn, wait)) };
+        : leg.mode === 'train'
+          ? { ...leg, line: approxLine(a, b), km: Math.round(km(a, b) * 10) / 10, approx: false }
+          : { ...leg, ...(await fetchRoute(a, b, leg.mode, fetchFn, wait)) };
     legs[i] = next;
     onLeg(i, next);
   }
@@ -103,7 +106,7 @@ export async function retryApproxRoutes(data: JourneyData, onLeg: (index: number
     const leg = data.legs[i];
     const a = at(data.stops[i]);
     const b = at(data.stops[i + 1]);
-    if (!leg.approx || leg.mode === 'flight' || !a || !b) continue;
+    if (!leg.approx || leg.mode === 'flight' || leg.mode === 'train' || !a || !b) continue;
     const got = await fetchRoute(a, b, leg.mode, fetchFn, sleep, 0);
     if (!got.approx) onLeg(i, { ...leg, ...got });
   }
