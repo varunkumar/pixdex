@@ -1,0 +1,71 @@
+# Photo map
+
+Read this note before you change the `/map` page, `GET /map/points`, `GET /map/photos` or `hasGps`.
+
+## Parts
+
+| Part | File |
+|---|---|
+| `GET /map/points?album=&people=&known=` | `worker/src/routes/map.ts` (`mapPointsSql`) |
+| `GET /map/photos?ids=a,b` | `worker/src/routes/map.ts` |
+| GPS filter, people and scope SQL | `worker/src/db/photoFilters.ts` (`WITH_GPS_SQL`) |
+| `hasGps` in `GET /albums/contents` | `worker/src/routes/album-contents.ts` |
+| Point helpers, `at=` format, constants | `src/map/points.ts` |
+| URL state | `src/hooks/useMapParams.ts` |
+| Page, area grid, map | `src/components/map/` (`MapPage`, `AreaGrid`, `PhotoMap`) |
+| Album menu item "Map" | `src/components/slideshow/SlideshowMenu.tsx` |
+
+## Rules
+
+- Scope both routes to the viewer. A photo in an album that the viewer cannot see is never sent.
+- A photo has GPS only by `WITH_GPS_SQL`: both values set, and not `0,0`. Use it in every map query.
+- The map has no date filter. Dates belong to the Timeline.
+- Pins show counts, not thumbnails. Thumbnails for a whole area would cost one request for each pin.
+- Load MapLibre only in lazy routes. The main chunk must not hold it.
+- `/map/points` and `/map/photos` are on the proxy allowlist with no edge cache. Points change with each ingest.
+- `hasGps` is optional in the frontend type. Pages and the Worker do not deploy at the same moment.
+
+## Behaviour
+
+### Points
+
+- One request gives `[id, lat, lon]` for every GPS photo that matches the filters, best combined score first.
+- Values have 5 decimals (about 1 m). At most `MAP_POINT_CAP` (50,000). Over the cap, `truncated` is `true` and the
+  page says "Showing the best 50,000 photos".
+- `album=@favourites` works as on other routes (`albumPick`).
+- The browser keeps the points for 5 minutes (`staleTime`).
+
+### Area grid
+
+- On each `moveend`, the browser finds the points in view (`idsInBounds`). A view across the 180th meridian works.
+- `/map/photos` takes 1 to 60 IDs (`MAP_PAGE`) and keeps their order. Other values give 400.
+- The grid query key holds the IDs. A late answer for an old area never shows in the grid of a new area.
+
+### URL
+
+- `at=lat,lon,zoom` keeps the camera. A move replaces the history entry.
+- A filter change pushes one entry and drops `at`, so the map fits the new points.
+- A bad `at` value is ignored. The map then fits all points.
+
+### Layers
+
+- `heat` (heatmap) fades out between zoom 9 and 12. `pins` (clusters) start at zoom 10 (`PIN_ZOOM`).
+- A pin click zooms in by 2.
+- `pin-count` needs glyphs. On the plain fallback style, pins show with no count.
+
+## Costs
+
+Measured on production D1 on 2026-12-10: 32,745 photos, 2,441 with GPS.
+
+| Request | Cost |
+|---|---|
+| `/map/points`, owner, no filter | 1 statement, 36,070 rows read, 90 ms D1 time, 2,441 points, about 144 KB JSON before gzip |
+| `/map/points` with `album=` | Reads only that album's photos (`idx_photos_album`) |
+| `/map/photos` | 1 statement, 60 primary-key reads at most, 0 written |
+| `hasGps` | 1 more statement in the `/albums/contents` batch, `EXISTS` stops at the first GPS photo |
+| `MapPage` chunk | 14.8 KB (5.7 KB gzip). MapLibre is the shared lazy chunk of journeys (275 KB gzip) |
+
+- The unfiltered read is all visible photos, not only the GPS photos. If it grows past about 50,000 rows, add a
+  partial index on the GPS photos ([design](../superpowers/specs/2026-12-10-photo-map-design.md)).
+- Worker CPU: one JSON encode of the points. At the 50,000 cap it is about 3 MB. Not measured on the Worker.
+- `worker/test/query-plans.test.ts` pins the album index plan of the points query.
