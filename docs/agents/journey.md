@@ -8,14 +8,15 @@ music and the video exporter. The core rules are in [`AGENTS.md`](../../AGENTS.m
 
 | File or route | Task |
 |---|---|
-| `src/journey/stops.ts` | GPS stops, album stops, cap of 10, candidates, new legs. Pure |
+| `src/journey/stops.ts` | GPS stops in time order, album stops, cap of 10, spare spots, new legs. Pure |
 | `src/journey/geo.ts` | Distance, default mode, flight arc, approximate line, smoothing. Pure |
-| `src/journey/timeline.ts` | Times of intro, stops, legs and outro; pace, overrides, music spans. Pure |
+| `src/journey/timeline.ts` | Times of the cards, stops and legs; pace, overrides, music spans. Pure |
 | `src/journey/camera.ts`, `overlay.ts`, `images.ts` | Camera of a time, the overlay drawing, vehicle and photo images |
 | `src/journey/services.ts`, `style.ts` | Tile provider chain, OSRM, Photon, timeouts, plain and night styles |
 | `src/journey/frames.ts` | `createJourneyFrames`: the video frame source with an offscreen map |
-| `src/journey/useJourney.ts`, `edit.ts` | Load and autosave; pure stop and leg edits |
-| `src/components/journey/` | `JourneysPage`, `JourneyEditor`, `JourneyStage`, `JourneyVideo`, `StopList`, `LookPanel` |
+| `src/journey/useJourney.ts`, `edit.ts` | Load and autosave; pure stop, leg, pick and card edits |
+| `src/journey/music.ts` | The video music, composed in the background before the download |
+| `src/components/journey/` | Page, editor, stage and player bar, `StopList`, `CardRow`, `AlbumPicker`, `AddStopMenu`, `PhotoLightbox` |
 | `GET /journeys`, `POST /journeys` | `worker/src/routes/journeys.ts`, `worker/src/db/journeys.ts` |
 | `GET`, `PUT`, `DELETE /journeys/:id` | Same files |
 | `GET /journeys/photos?albums=` | Same files. One `albums=` parameter for each album |
@@ -30,8 +31,9 @@ music and the video exporter. The core rules are in [`AGENTS.md`](../../AGENTS.m
 - Each public service has a fallback. A failed service never blocks an edit, a save or a video.
 - The screen and the video draw through one overlay (`buildOverlay`, `drawOverlay`). Do not add map layers for these.
 - Limits: 10 albums, 2 photos for each stop, 256 kB of `data`. The Worker checks the size before it parses.
-- The video takes 10 stops at most. The Worker stores 20, because an album added at 10 stops adds stops (at most
-  19). Autosave keeps them until the owner removes stops.
+- The video takes 10 stops at most. `capStops` joins a GPS stop with the next stop of the same album, also across
+  other stops. An album added at 10 stops gives 11 stops at most. The Worker stores 20. Autosave keeps the extra stops
+  until the owner removes stops.
 - `prepare` puts the journey in one longitude space (`nearLon`), so a leg across 180 keeps the camera on the line.
 - `GET /journeys/photos` is the one approved server pick of photos (top 10 by combined score). See
   [slideshow](slideshow.md). It runs on create and on "add album" only, not on each open.
@@ -47,7 +49,21 @@ music and the video exporter. The core rules are in [`AGENTS.md`](../../AGENTS.m
 - A manual stop has a name, a place and picks from any journey album.
 - Default mode: walk below 2 km, car up to 300 km, else flight. The user can change it for each leg.
 - Walk and car legs ask OSRM for a route, then smooth it. A flight is a great-circle arc. No route call.
-- A route failure gives a soft curve and a "~" distance, with "Retry routes".
+- A route failure gives a soft curve and a "~" distance. The editor tries it again after 30 s, 2 min and 10 min
+  (`ROUTE_RETRY_AFTER`). There is no button. Each leg has these 3 tries, also when other legs change.
+- `buildStops` puts the GPS stops of all albums in time order. An album stop goes at the album date. No time goes last.
+- "Add stop" lists `spareSpots`: the GPS clusters that are not in the journey.
+- `addSpot` and `addAlbum` put new stops before the first stop with a later known time. Old stops do not move.
+- A third pick replaces the second pick.
+
+### Cards and map
+
+- `data.cards` (optional) holds the opening and closing cards: `on`, `text`, `sub`, `stats`, `seconds`, `photoId`.
+  A journey saved without it uses `DEFAULT_CARDS`. Null text or sub gives the default text.
+- The credit is on the closing card. When that card is off, the overlay draws the credit in a corner.
+- Pins carry the stop number. A stop with no place has no pin. Future stops are grey. The current pin hops, except
+  with reduced motion.
+- `clipLine` cuts each route at the camera near plane. Points behind the camera made the random red lines.
 
 ### Public services
 
@@ -71,12 +87,15 @@ music and the video exporter. The core rules are in [`AGENTS.md`](../../AGENTS.m
 
 - `JourneyVideo` uses `useShowExport` with `TALL_CHOICES` (1080 x 1920, H.264). It hides without an encoder and
   above 10 stops.
+- The preview plays the music. `music.ts` composes the video sound 1.5 s after the last change and keeps one (about
+  23 MB for 60 s). A new sound or a closed editor stops an old composition, but not one that a download waits for.
+  Without a Web Worker, the download composes it.
 - The offscreen map is 360 x 640 CSS px with `pixelRatio` 3, so labels match the stage.
 - `prepare(t)` moves the camera, calls `map.redraw()`, and waits for the tiles (events and a 500 ms poll), 15 s at most.
 - A tile timeout throws `TilesFailed`. The page then makes the video again from frame 0 on the plain style, and stays
   on it for the visit. `useShowExport` hides the error, so a `prepare` wrapper sets the retry flag.
 - Originals of the picks load 2 at a time, at most 20, as 720 px copies. A failed original keeps the thumbnail.
-- The end card shows the map attribution. The music choice is not saved.
+- The music choice is not saved.
 - Hidden tab: not tested. The video loop uses map events and a 500 ms timer, and a browser slows timers in a
   hidden tab. Keep the tab visible until the video is done.
 
@@ -95,6 +114,7 @@ music and the video exporter. The core rules are in [`AGENTS.md`](../../AGENTS.m
   `idx_journeys_owner`, the albums read uses the primary key.
 - Not measured: Worker CPU of `GET /journeys/photos` on a large album. Use `wrangler tail` on the live Worker.
 - No hot path changes. Search, albums, timeline and the shows have no new reads.
-- Browser: the journey chunk is 1,082 kB (293 kB gzip) with MapLibre (build of 2026-12-10). A video loads map tiles
+- Cards: a few fields in `data`, inside the 256 kB limit. No new table or query.
+- Browser: the journey chunk is 1,105 kB (300 kB gzip) with MapLibre (build of 2026-12-10). A video loads map tiles
   and at most 20 originals.
 - Mock video (2026-12-10, Chrome on a Mac, 2 stops, 409 km flight): 17.8 s of 1080 x 1920 MP4, 22 MB, made in 14 s.

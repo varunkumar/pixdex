@@ -1,15 +1,15 @@
-import { Button, Group, Select, Stack, Text } from '@mantine/core';
+import { Button, Stack, Text } from '@mantine/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MdMovie } from 'react-icons/md';
 import { createJourneyFrames, TilesFailed } from '../../journey/frames';
 import { journeyImages } from '../../journey/images';
 import { overlayText } from '../../journey/overlay';
 import { pickStyle } from '../../journey/services';
-import { ATTRIBUTION, plainStyle } from '../../journey/style';
+import { createSoundCache } from '../../journey/music';
+import { plainStyle } from '../../journey/style';
 import { buildTimeline, musicSpans } from '../../journey/timeline';
 import type { JourneyData } from '../../journey/types';
-import { CARD_MS, withCards } from '../../mosaic/cards';
-import { isTrack, TRACKS, type TrackId } from '../../mosaic/music/tracks';
+import type { TrackId } from '../../mosaic/music/tracks';
 import { TALL_CHOICES } from '../../mosaic/support';
 import { INTRO_MS } from '../../mosaic/timeline';
 import LeaveDialog from '../mosaic/LeaveDialog';
@@ -19,17 +19,25 @@ import VideoProgress from '../mosaic/VideoProgress';
 interface Props {
   data: JourneyData;
   title: string;
+  /** The line under the title on the opening card, for example the dates. */
+  sub: string;
+  /** The days of the journey, for the closing card. */
+  days: number | null;
+  /** The map credit of the provider that answered, or null for the plain map. */
+  credit: string | null;
+  /** The music of the stage, or null for none. */
+  track: TrackId | null;
   /** Photo id to thumbnail URL, as the stage has them. */
   photos: Record<string, string>;
   /** Called before a video starts: the editor saves the journey. */
   onStart: () => void;
 }
 
-const MUSIC = [{ value: 'off', label: 'Off' }, ...TRACKS.map((t) => ({ value: t.id, label: t.name }))];
+/** Waits this long after the last change before the music is composed ahead. */
+const COMPOSE_AFTER_MS = 1500;
 
-/** The 9:16 video of a journey: music, download, progress. If the map tiles do not load, it makes the video again on the plain map. */
-export function JourneyVideo({ data, title, photos, onStart }: Props) {
-  const [track, setTrack] = useState<TrackId | null>(TRACKS[0].id);
+/** The 9:16 video of a journey: download and progress. If the map tiles do not load, it makes the video again on the plain map. */
+export function JourneyVideo({ data, title, sub, days, credit, track, photos, onStart }: Props) {
   /** Set when the tiles of a video did not load: later videos of this visit use the plain map. */
   const plain = useRef(false);
   const [plainNote, setPlainNote] = useState(false);
@@ -39,13 +47,25 @@ export function JourneyVideo({ data, title, photos, onStart }: Props) {
   const totalMs = Math.round(timeline.total * 1000);
   const images = useMemo(() => journeyImages(data.look, photos), [data.look, photos]);
   const changes = useMemo(() => ({ data, title, track }), [data, title, track]);
+  const spans = useMemo(() => musicSpans(timeline), [timeline]);
+
+  // The music is composed in the background, so the download does not wait for it.
+  const [sounds] = useState(() => createSoundCache());
+  useEffect(() => {
+    if (track === null) return;
+    const timer = window.setTimeout(() => sounds.prepare(track, spans, totalMs), COMPOSE_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [sounds, track, spans, totalMs]);
+  useEffect(() => () => sounds.dispose(), [sounds]);
 
   const exports = useShowExport({
     frames: (size, forVideo) => {
       if (!forVideo) return null;
       const theme = data.look.theme;
       const style = plain.current ? plainStyle(theme) : pickStyle(theme).then((r) => r.style);
-      const source = createJourneyFrames(data, size, { text: overlayText(data, title, ''), images, style });
+      // The plain map has no map data, so it has no credit.
+      const text = overlayText(data, title, sub, { days, credit: plain.current ? null : credit });
+      const source = createJourneyFrames(data, size, { text, images, style });
       const prepare = source.prepare!.bind(source);
       // useShowExport shows one message for each failure, so the tile failure comes back through this flag.
       source.prepare = async (t) => {
@@ -60,13 +80,13 @@ export function JourneyVideo({ data, title, photos, onStart }: Props) {
           throw error;
         }
       };
-      return withCards(source, { showMs: totalMs, introMs: CARD_MS, endMs: CARD_MS, subtitle: title || undefined, endSubtitle: ATTRIBUTION });
+      return source;
     },
     choices: TALL_CHOICES,
     time: () => 0,
-    // The video is the cards and the journey: INTRO_MS plus the one hold.
-    video: () => ({ faces: 1, holds: [totalMs + 2 * CARD_MS - INTRO_MS] }),
-    sound: track === null ? undefined : (composer) => composer.spans(track, musicSpans(timeline, CARD_MS), totalMs + 2 * CARD_MS),
+    // The journey has its own cards. The video is INTRO_MS plus the one hold.
+    video: () => ({ faces: 1, holds: [Math.max(0, totalMs - INTRO_MS)] }),
+    sound: track === null ? undefined : (composer) => sounds.get(track, spans, totalMs, composer),
     prefix: 'pixdex-journey',
     changes,
   });
@@ -82,30 +102,19 @@ export function JourneyVideo({ data, title, photos, onStart }: Props) {
   if (!choice) return null;
   return (
     <Stack gap={6}>
-      <Group gap="xs" wrap="nowrap">
-        <Select
+      {!making && (
+        <Button
           size="xs"
-          label="Music"
-          data={MUSIC}
-          value={track ?? 'off'}
-          onChange={(v) => setTrack(isTrack(v) ? v : null)}
-          allowDeselect={false}
-          w={140}
-        />
-        {!making && (
-          <Button
-            mt="lg"
-            size="xs"
-            leftSection={<MdMovie size={16} />}
-            onClick={() => {
-              onStart();
-              downloadVideo(choice);
-            }}
-          >
-            Download video
-          </Button>
-        )}
-      </Group>
+          variant="light"
+          leftSection={<MdMovie size={16} />}
+          onClick={() => {
+            onStart();
+            downloadVideo(choice);
+          }}
+        >
+          Download video
+        </Button>
+      )}
       {video && (
         <VideoProgress job={video} onCancel={exports.cancelVideo} onClose={exports.closeVideo} onDownload={exports.download} onShare={exports.share} />
       )}

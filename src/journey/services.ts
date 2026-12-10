@@ -45,11 +45,12 @@ export async function fetchRoute(
   b: LngLat,
   mode: 'walk' | 'car',
   fetchFn: Fetch = fetch,
-  wait: Wait = sleep
+  wait: Wait = sleep,
+  retries = RETRY_WAITS.length
 ): Promise<{ line: LngLat[]; km: number; approx: boolean }> {
   const profile = mode === 'walk' ? 'routed-foot' : 'routed-car';
   const url = `https://routing.openstreetmap.de/${profile}/route/v1/driving/${a[0]},${a[1]};${b[0]},${b[1]}?overview=full&geometries=geojson`;
-  for (let attempt = 0; attempt <= RETRY_WAITS.length; attempt++) {
+  for (let attempt = 0; attempt <= retries; attempt++) {
     if (attempt > 0) await wait(RETRY_WAITS[attempt - 1]);
     try {
       const route = (await getJson<Osrm>(url, ROUTE_TIMEOUT, fetchFn)).routes[0];
@@ -88,6 +89,24 @@ export async function routeAll(
     onLeg(i, next);
   }
   return { ...data, legs };
+}
+
+/** The waits before each background retry of the approximate routes. After the last, the line stays approximate. */
+export const ROUTE_RETRY_AFTER = [30_000, 120_000, 600_000];
+
+/**
+ * A background retry: one try for each approximate leg, one at a time. `onLeg` gets only a road route, so the
+ * approximate line stays on the map while the server is down.
+ */
+export async function retryApproxRoutes(data: JourneyData, onLeg: (index: number, leg: JourneyLeg) => void, fetchFn: Fetch = fetch): Promise<void> {
+  for (let i = 0; i < data.legs.length; i++) {
+    const leg = data.legs[i];
+    const a = at(data.stops[i]);
+    const b = at(data.stops[i + 1]);
+    if (!leg.approx || leg.mode === 'flight' || !a || !b) continue;
+    const got = await fetchRoute(a, b, leg.mode, fetchFn, sleep, 0);
+    if (!got.approx) onLeg(i, { ...leg, ...got });
+  }
 }
 
 interface Photon {

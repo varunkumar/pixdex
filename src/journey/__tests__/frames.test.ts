@@ -19,7 +19,7 @@ const data: JourneyData = {
   look: DEFAULT_LOOK,
   pace: 1,
 };
-const text = { title: 'Coast', sub: '2026', outro: '2 stops' };
+const text = { title: 'Coast', sub: '2026', stats: '2 stops', closeStats: '2 stops', credit: null };
 
 /** A map whose tiles load when the test says so. */
 function fakeMap() {

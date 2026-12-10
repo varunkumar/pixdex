@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { at, buildTimeline, musicSpans, REEL_MAX } from '../timeline';
+import { at, barBlocks, buildTimeline, cardsOf, DEFAULT_CARDS, musicSpans, REEL_MAX } from '../timeline';
 import type { JourneyData, JourneyLeg, JourneyStop } from '../types';
 
 const stop = (picks = 1, seconds: number | null = null): JourneyStop => ({
@@ -19,6 +19,7 @@ const journey = (stops: JourneyStop[], legs: JourneyLeg[], pace: JourneyData['pa
   legs,
   look: { theme: 'light', car: 'sedan', colors: { car: '#d7262e', plane: '#1f5fd6', walk: '#1f9d55' } },
   pace,
+  cards: { open: { ...DEFAULT_CARDS.open, on: false }, close: { ...DEFAULT_CARDS.close, on: false } },
 });
 const car10 = 2.6 + Math.log10(11) * 0.9;
 
@@ -74,13 +75,65 @@ describe('timeline', () => {
   });
 });
 
+describe('cards', () => {
+  it('a journey without cards gets both cards on, 2 s each', () => {
+    const old = journey([stop()], []);
+    delete old.cards;
+    expect(cardsOf(old)).toEqual(DEFAULT_CARDS);
+    expect(DEFAULT_CARDS.open).toMatchObject({ on: true, seconds: 2, stats: true, text: null, photoId: null });
+    const t = buildTimeline(old);
+    expect(t.segments.map((s) => s.kind)).toEqual(['open', 'intro', 'stop', 'outro', 'close']);
+  });
+
+  it('card times are not scaled by pace', () => {
+    const data = journey([stop()], [], 1.4);
+    data.cards = { open: { ...DEFAULT_CARDS.open, seconds: 3 }, close: { ...DEFAULT_CARDS.close, seconds: 1.5 } };
+    const t = buildTimeline(data);
+    expect(t.segments[0]).toMatchObject({ kind: 'open', start: 0, end: 3 });
+    const close = t.segments[t.segments.length - 1];
+    expect(close.end - close.start).toBeCloseTo(1.5, 6);
+    expect(t.total).toBeCloseTo(3 + (1.6 + 2.6 + 2.8) * 1.4 + 1.5, 6);
+  });
+
+  it('a card that is off has no segment', () => {
+    const data = journey([stop()], []);
+    data.cards = { ...DEFAULT_CARDS, close: { ...DEFAULT_CARDS.close, on: false } };
+    expect(buildTimeline(data).segments.map((s) => s.kind)).toEqual(['open', 'intro', 'stop', 'outro']);
+  });
+});
+
 describe('musicSpans', () => {
-  it('gives one part for the intro, one for each stop with its leg, and one for the outro, after the card', () => {
+  it('gives one part for the intro, one for each stop with its leg, and one for the outro', () => {
     const tl = buildTimeline(journey([stop(), stop(1, 4)], [leg(10, 'car', 3)]));
-    const spans = musicSpans(tl, 1500);
-    expect(spans.map((s) => s.ms)).toEqual([3100, 5600, 4000, 4300]);
+    const spans = musicSpans(tl);
+    expect(spans.map((s) => s.ms)).toEqual([1600, 5600, 4000, 2800]);
     expect(spans[0].start).toBe(0);
-    expect(spans[1].start).toBe(3100);
-    expect(spans[3].start + spans[3].ms).toBe(1500 + tl.total * 1000 + 1500);
+    expect(spans[1].start).toBe(1600);
+    expect(spans[3].start + spans[3].ms).toBe(Math.round(tl.total * 1000));
+  });
+
+  it('the opening card goes with the intro and the closing card with the outro', () => {
+    const data = journey([stop()], []);
+    data.cards = DEFAULT_CARDS;
+    const spans = musicSpans(buildTimeline(data));
+    expect(spans.map((s) => s.ms)).toEqual([3600, 2600, 4800]);
+  });
+});
+
+describe('barBlocks', () => {
+  it('gives one block for each stop, and the cards as card blocks at the ends', () => {
+    const data = journey([stop(), stop(1, 4)], [leg(10, 'car', 3)]);
+    data.cards = DEFAULT_CARDS;
+    const tl = buildTimeline(data);
+    const blocks = barBlocks(tl);
+    expect(blocks.map((b) => b.card)).toEqual([true, false, false, true]);
+    expect(blocks.map((b) => b.ms)).toEqual([2000, 1600 + 5600, 4000 + 2800, 2000]);
+    expect(blocks[1].start).toBe(2000);
+    expect(blocks.reduce((sum, b) => sum + b.ms, 0)).toBe(Math.round(tl.total * 1000));
+  });
+
+  it('has no card blocks when the cards are off', () => {
+    const blocks = barBlocks(buildTimeline(journey([stop()], [])));
+    expect(blocks).toEqual([{ start: 0, ms: 1600 + 2600 + 2800, card: false }]);
   });
 });
