@@ -112,6 +112,14 @@ describe('musicSpans', () => {
     expect(spans[3].start + spans[3].ms).toBe(Math.round(tl.total * 1000));
   });
 
+  it('the PixdeX cards of a video lengthen the first and the last part', () => {
+    const tl = buildTimeline(journey([stop(), stop(1, 4)], [leg(10, 'car', 3)]));
+    const spans = musicSpans(tl, 1500);
+    expect(spans.map((s) => s.ms)).toEqual([3100, 5600, 4000, 4300]);
+    expect(spans.map((s) => s.start)).toEqual([0, 3100, 8700, 12700]);
+    expect(spans[3].start + spans[3].ms).toBe(Math.round(tl.total * 1000) + 3000);
+  });
+
   it('the opening card goes with the intro and the closing card with the outro', () => {
     const data = journey([stop()], []);
     data.cards = DEFAULT_CARDS;
