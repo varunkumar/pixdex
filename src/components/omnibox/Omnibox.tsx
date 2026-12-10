@@ -5,6 +5,7 @@ import { useOmniboxData, type OmniboxSelection } from '../../hooks/useOmniboxDat
 import { removeWords, type Candidate, type CandidateKind, type Span } from '../../services/omnibox/matcher';
 import { MAX_PEOPLE_FILTER } from '../../services/peopleSelection';
 import { kindColor } from '../chipStyle';
+import { colorLabel, MAX_PALETTE_COLORS } from '../../services/colorParam';
 import SuggestionPanel, {
   ALBUM_GROUP,
   ChipLabel,
@@ -73,13 +74,20 @@ export default function Omnibox(props: OmniboxProps) {
     if (expanded !== null) inputRef.current?.focus();
   }, [expanded]);
 
-  const { people, known, album } = selection;
+  const { people, known, album, colors } = selection;
   const canAddPerson = people.length + known.length < MAX_PEOPLE_FILTER;
-  const allowed = (c: Candidate) => c.kind === 'album' || canAddPerson;
+  const allowed = (c: Candidate) =>
+    c.kind === 'album' || (c.kind === 'color' ? colors.length < MAX_PALETTE_COLORS : canAddPerson);
 
   const pick = (c: Candidate, span?: Span) => {
     const patch: Partial<OmniboxSelection> =
-      c.kind === 'own' ? { people: [...people, c.id] } : c.kind === 'known' ? { known: [...known, c.id] } : { album: c.id };
+      c.kind === 'own'
+        ? { people: [...people, c.id] }
+        : c.kind === 'known'
+          ? { known: [...known, c.id] }
+          : c.kind === 'color'
+            ? { colors: [...colors, c.id] }
+            : { album: c.id };
     if (span) onSelection(patch, removeWords(text, [span]));
     else onSelection(patch);
     setHighlighted(null);
@@ -246,6 +254,9 @@ export default function Omnibox(props: OmniboxProps) {
               ),
             )}
             {date && chip('date', 'date', date, () => onSelection({ from: '', to: '', onThisDay: '' }))}
+            {colors.map((slug) =>
+              chip('color', `color:${slug}`, colorLabel(slug), () => onSelection({ colors: colors.filter((c) => c !== slug) })),
+            )}
             <PillsInput.Field
               ref={inputRef}
               role="combobox"

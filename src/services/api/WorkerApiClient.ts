@@ -38,6 +38,8 @@ export interface SearchParams {
   known?: string[];
   /** Scientific name of one species (photos of it, any album you can see). */
   species?: string;
+  /** Dominant color slugs, at most 3 (AND). Without `q` and `sort`, the most of the first color comes first. */
+  colors?: string[];
   sort?: PhotoSort;
   limit?: number;
   offset?: number;
@@ -130,6 +132,7 @@ export class WorkerApiClient {
     if (params.people?.length) query.set('people', params.people.join(','));
     if (params.known?.length) query.set('known', params.known.join(','));
     if (params.species) query.set('species', params.species);
+    if (params.colors?.length) query.set('colors', params.colors.join(','));
     if (params.sort) query.set('sort', params.sort);
     if (params.limit != null) query.set('limit', String(params.limit));
     if (params.offset != null) query.set('offset', String(params.offset));

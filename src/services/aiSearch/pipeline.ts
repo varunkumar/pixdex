@@ -41,6 +41,7 @@ export interface AiFilters {
   from?: string;
   to?: string;
   onThisDay?: string;
+  colors?: string[];
 }
 
 // Drop empty strings and empty arrays so they are never sent to the Worker.
@@ -53,6 +54,7 @@ function cleanFilters(filters: AiFilters | undefined): AiFilters {
   if (filters.from) out.from = filters.from;
   if (filters.to) out.to = filters.to;
   if (filters.onThisDay) out.onThisDay = filters.onThisDay;
+  if (filters.colors?.length) out.colors = filters.colors;
   return out;
 }
 

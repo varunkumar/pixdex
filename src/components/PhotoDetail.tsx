@@ -92,7 +92,7 @@ const PhotoDetail = () => {
     setSearchParams(next, { replace: true });
   };
 
-  const palette = usePalette(id, photo ? workerApiClient.thumbnailUrl(photo) : null);
+  const palette = usePalette(id, photo ? workerApiClient.thumbnailUrl(photo) : null, photo?.palette);
   usePageTitle(photo ? (photo.shortCaption ?? photo.filename ?? 'Photo') : undefined);
   if (isLoading) {
     return (

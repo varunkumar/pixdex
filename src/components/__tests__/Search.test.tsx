@@ -53,6 +53,41 @@ beforeEach(() => {
   ]);
 });
 
+describe('Search (colors)', () => {
+  it('searches colors alone with Best match as the default sort', async () => {
+    go('/search?colors=Red,blue,mauve');
+    await waitFor(() =>
+      expect(workerApiClient.searchPage).toHaveBeenCalledWith({ q: '', album: '', colors: ['red', 'blue'], sort: undefined, limit: 48, offset: 0 })
+    );
+    expect(await screen.findByRole('button', { name: 'Remove Red' })).toBeInTheDocument();
+  });
+
+  it('a color dot adds the color to the URL in one update and resets the page', async () => {
+    const { router } = go('/search?q=eagle&page=3');
+    const red = await screen.findByRole('button', { name: 'Red' });
+    fireEvent.click(red);
+    await waitFor(() => expect(urlParams(router).get('colors')).toBe('red'));
+    expect(urlParams(router).get('page')).toBeNull();
+  });
+
+  it('with 3 colors only the picked dots stay', async () => {
+    go('/search?colors=red,blue,green');
+    await screen.findByRole('button', { name: 'Red', pressed: true });
+    expect(screen.queryByRole('button', { name: 'Teal' })).toBeNull();
+  });
+
+  it('typing a color word suggests a color chip; the pick trims the word', async () => {
+    const { router } = go('/search?q=red%20leaf');
+    const input = await box();
+    fireEvent.focus(input);
+    const option = await screen.findByRole('option', { name: /^Red/ });
+    expect(option).toHaveTextContent('Red (color)');
+    fireEvent.click(option);
+    await waitFor(() => expect(urlParams(router).get('colors')).toBe('red'));
+    expect(urlParams(router).get('q')).toBe('leaf');
+  });
+});
+
 describe('Search (plain mode)', () => {
   it('sorts by rating when asked in the URL and leaves relevance as the default', async () => {
     renderWithProviders(<Search />, { route: '/search?q=eagle&sort=rating' });
@@ -498,6 +533,7 @@ describe('Search (AI mode)', () => {
         from: '',
         to: '',
         onThisDay: '',
+        colors: [],
       })
     );
   });
@@ -543,6 +579,7 @@ describe('Search (AI mode)', () => {
         from: '2025-01-01',
         to: '2025-12-31',
         onThisDay: '',
+        colors: [],
       })
     );
   });
