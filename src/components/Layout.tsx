@@ -15,7 +15,7 @@ import {
 import { useDisclosure } from '@mantine/hooks';
 import { Fragment, useEffect, useRef } from 'react';
 import type { IconType } from 'react-icons';
-import { MdAdminPanelSettings, MdAlbum, MdArrowDropDown, MdArrowDropUp, MdDarkMode, MdHome, MdLightMode, MdLogout, MdPeople, MdPhoto, MdSearch, MdTimeline } from 'react-icons/md';
+import { MdAdminPanelSettings, MdAlbum, MdArrowDropDown, MdArrowDropUp, MdDarkMode, MdHome, MdLightMode, MdLogout, MdMap, MdPeople, MdPhoto, MdSearch, MdTimeline } from 'react-icons/md';
 import { Link, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import { useMe } from '../hooks/useMe';
 import { BRAND, HEADER_GRADIENT } from '../theme';
@@ -37,6 +37,7 @@ const LINKS: NavItem[] = [
   { to: '/search', label: 'Search', icon: MdSearch, end: false },
   { to: '/people', label: 'People', icon: MdPeople, end: false },
   { to: '/daily', label: 'Daily pick', icon: MdPhoto, end: false },
+  { to: '/journeys', label: 'Journeys', icon: MdMap, end: false },
 ];
 
 /** Shown (never disabled) only to the admin. */

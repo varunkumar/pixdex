@@ -26,6 +26,7 @@ import type {
   TogetherData,
   AlbumPlace,
 } from '../../types/api';
+import type { Journey, JourneyAlbumPhotos, JourneyBody, JourneySummary } from '../../journey/types';
 import type { Framing } from '../framing';
 
 export type PhotoSort = 'date' | 'name' | 'rating';
@@ -242,6 +243,35 @@ export class WorkerApiClient {
   /** Saves the place of an album with no GPS (owner only). Null clears it. */
   async setAlbumPlace(album: string, place: AlbumPlace | null): Promise<void> {
     await this.sendJson('PUT', '/albums/place', { album, place });
+  }
+
+  /** The caller's own journeys, newest first (at most 50). */
+  async listJourneys(): Promise<JourneySummary[]> {
+    return (await this.getJson<{ journeys: JourneySummary[] }>('/journeys')).journeys;
+  }
+
+  async getJourney(id: string): Promise<Journey> {
+    return this.getJson<Journey>(`/journeys/${encodeURIComponent(id)}`);
+  }
+
+  /** Returns the id of the new journey. */
+  async createJourney(body: JourneyBody): Promise<string> {
+    const response = await this.sendJson('POST', '/journeys', body);
+    return ((await response.json()) as { id: string }).id;
+  }
+
+  async saveJourney(id: string, body: JourneyBody): Promise<void> {
+    await this.sendJson('PUT', `/journeys/${encodeURIComponent(id)}`, body);
+  }
+
+  async deleteJourney(id: string): Promise<void> {
+    await this.sendJson('DELETE', `/journeys/${encodeURIComponent(id)}`);
+  }
+
+  /** Date, place, GPS photos and best photos of each album. One `albums` param each: a name can hold a comma. */
+  async getJourneyPhotos(albums: string[]): Promise<JourneyAlbumPhotos[]> {
+    const query = albums.map((a) => `albums=${encodeURIComponent(a)}`).join('&');
+    return (await this.getJson<{ albums: JourneyAlbumPhotos[] }>(`/journeys/photos?${query}`)).albums;
   }
 
   /** Adds or removes the caller's own favourite. Idempotent. A refusal rejects with the status (409 at the cap). */

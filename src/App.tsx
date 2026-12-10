@@ -63,6 +63,9 @@ const router = createBrowserRouter([
       // Its own chunk: only a viewer who opens the mosaic loads the renderer.
       { path: '/people/:id/mosaic', lazy: async () => ({ Component: (await import('./components/mosaic/MosaicPage')).default }) },
       { path: '/daily', element: <DailySuggestion /> },
+      // Their own chunk: only a user who opens a journey loads the map library.
+      { path: '/journeys', lazy: async () => ({ Component: (await import('./components/journey/JourneysPage')).default }) },
+      { path: '/journeys/:id', lazy: async () => ({ Component: (await import('./components/journey/JourneyEditor')).default }) },
       { path: '/admin/access', element: <AdminAccess /> },
       { path: '/ai-search', element: <LegacyAiRedirect /> },
     ],

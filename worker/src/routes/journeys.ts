@@ -144,14 +144,14 @@ interface JourneyPhoto {
 }
 
 /**
- * GET /journeys/photos?albums=A,B: for each album (1 to 10, all visible, else 400 or 404), its date and place, its GPS
+ * GET /journeys/photos?albums=A&albums=B (one param for each album: a name can hold a comma): for each album (1 to 10, all visible, else 400 or 404), its date and place, its GPS
  * photos in time order (at most 2,000, sampled) and its 10 best photos.
  * D1: 1 albums read, then one batch of 2 statements per album. Rows read: the album's rows twice (GPS range and the
  * top sort), so at most 2 x the photos of 10 albums. CPU: one pass over at most 2,000 + 10 rows for each album.
  */
 export async function journeyPhotosRoute(c: C) {
   const { email } = userOf(c);
-  const names = (c.req.query('albums') ?? '').split(',').filter(Boolean);
+  const names = (c.req.queries('albums') ?? []).filter(Boolean);
   if (names.length === 0 || names.length > MAX_JOURNEY_ALBUMS || new Set(names).size !== names.length) {
     return c.json({ error: 'Give 1 to 10 albums' }, 400);
   }
