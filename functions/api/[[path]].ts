@@ -65,6 +65,9 @@ const ALLOWED_PATHS = [
   // The viewer's own journeys (the Worker answers 404 for others) and the photos of the albums in one.
   /^journeys$/,
   /^journeys\/[^/]+$/,
+  // The photo map: the GPS points of the visible photos, and the photos of one grid page.
+  /^map\/points$/,
+  /^map\/photos$/,
 ];
 
 // Full-resolution local-disk originals, served by the agent through a tunnel.
