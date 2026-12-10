@@ -29,7 +29,10 @@ music and the video exporter. The core rules are in [`AGENTS.md`](../../AGENTS.m
 - The Worker does not call a map, route or search service. Only the browser does. No secret goes to them.
 - Each public service has a fallback. A failed service never blocks an edit, a save or a video.
 - The screen and the video draw through one overlay (`buildOverlay`, `drawOverlay`). Do not add map layers for these.
-- Limits: 10 albums, 10 stops, 2 photos for each stop, 256 kB of `data`. The Worker checks the size before it parses.
+- Limits: 10 albums, 2 photos for each stop, 256 kB of `data`. The Worker checks the size before it parses.
+- The video takes 10 stops at most. The Worker stores 20, because an album added at 10 stops adds stops (at most
+  19). Autosave keeps them until the owner removes stops.
+- `prepare` puts the journey in one longitude space (`nearLon`), so a leg across 180 keeps the camera on the line.
 - `GET /journeys/photos` is the one approved server pick of photos (top 10 by combined score). See
   [slideshow](slideshow.md). It runs on create and on "add album" only, not on each open.
 - `?albums=` repeats, one name each. Do not use a comma list: album names can hold commas.

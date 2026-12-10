@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { blankJourney } from '../../journey/stops';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { hasWebGpu } from '../../mosaic/support';
+import { FAVOURITES_ALBUM } from '../../services/favorites';
 import { MIN_SLIDESHOW_PHOTOS } from '../../slideshow/timeline';
 
 /** The shows of an album: the carousel of all photos, the slideshow of picked photos and the journey video on a map. */
@@ -39,9 +40,11 @@ export default function SlideshowMenu(props: { album: string; photoCount: number
             Create slideshow
           </Menu.Item>
         )}
-        <Menu.Item leftSection={<MdMap size={18} />} onClick={() => void journey()}>
-          Journey video
-        </Menu.Item>
+        {props.album !== FAVOURITES_ALBUM && (
+          <Menu.Item leftSection={<MdMap size={18} />} onClick={() => void journey()}>
+            Journey video
+          </Menu.Item>
+        )}
       </Menu.Dropdown>
     </Menu>
   );

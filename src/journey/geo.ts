@@ -83,8 +83,12 @@ export function flightLine(a: LngLat, b: LngLat, steps = 96): LngLat[] {
   });
 }
 
-/** The fallback line when the road server fails: a soft curve, so it does not look like a flight. */
-export function approxLine(a: LngLat, b: LngLat): LngLat[] {
+/** The copy of longitude `lon` (plus or minus a multiple of 360) that is nearest to `ref`. */
+export const nearLon = (lon: number, ref: number): number => lon + 360 * Math.round((ref - lon) / 360);
+
+/** The fallback line when the road server fails: a soft curve, so it does not look like a flight. Takes the short way across 180. */
+export function approxLine(a: LngLat, start: LngLat): LngLat[] {
+  const b: LngLat = [nearLon(start[0], a[0]), start[1]];
   const n = 40;
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];

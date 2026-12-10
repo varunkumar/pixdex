@@ -17,7 +17,8 @@ Only you see your journeys. The details for developers are in [journey](agents/j
 - The journey saves itself. "Saved" shows at the top.
 - **Also save on the album** keeps the place on the album for the next journey. Only the album owner sees it.
 - **Add stop** makes a manual stop, for example a part of a city. Give it a name, a place and photos.
-- Use the arrows to change the order of the stops. A journey has 10 stops at most.
+- Use the arrows to change the order of the stops. A video has 10 stops at most.
+- If you add an album at 10 stops, the journey gets more stops. Remove stops to make the video.
 
 ## Change the look and the time
 

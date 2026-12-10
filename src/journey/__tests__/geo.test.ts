@@ -32,6 +32,11 @@ describe('geo', () => {
     expect(mid[1]).toBeGreaterThan(40.5);
   });
 
+  it('approxLine takes the short way across 180', () => {
+    const line = approxLine([179, 0], [-179, 0]);
+    expect(Math.max(...line.map((p) => Math.abs(p[0] - 180)))).toBeLessThan(2);
+  });
+
   it('crosses 180', () => {
     const line = flightLine(TOKYO, LA);
     for (let i = 1; i < line.length; i++) expect(Math.abs(line[i][0] - line[i - 1][0])).toBeLessThan(10);
