@@ -4,7 +4,7 @@ import type { Env } from '../types';
 import { isPhoneCaller } from '../auth';
 import { cameraTime } from '../db/cameraTime';
 import { isFavouritesAlbum } from '../db/favorites';
-import { replacePaletteStatements } from '../db/colors';
+import { replacePalettesStatements } from '../db/colors';
 import { buildPrimaryText, buildSearchText, effectiveText, ingestPhotoSchema, speciesWords, type PhotoRow } from '../db/photos';
 
 export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
@@ -134,8 +134,8 @@ export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
         p.shortCaption ?? null,
         JSON.stringify(species), speciesModel, p.place ?? null
       );
-    // Colors sent replace the stored ones in the same transaction (at most 5 more statements); none sent keeps them.
-    if (p.palette) await c.env.DB.batch([upsert, ...replacePaletteStatements(c.env.DB, p.id, p.palette)]);
+    // Colors sent replace the stored ones in the same transaction (3 more statements); none sent keeps them.
+    if (p.palette) await c.env.DB.batch([upsert, ...replacePalettesStatements(c.env.DB, p.palette.version, [{ photoId: p.id, colors: p.palette.colors }])]);
     else await upsert.run();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
