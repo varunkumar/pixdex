@@ -16,6 +16,18 @@ struct SpeciesEntry: Codable, Equatable {
     var box: [Double]?
 }
 
+/// One dominant color, as `paletteColorSchema` in worker/src/db/colors.ts: a lowercase name, `#RRGGBB`, a whole percent.
+struct PaletteEntry: Codable, Equatable {
+    var name: String
+    var hex: String
+    var share: Int
+}
+
+struct PalettePayload: Codable, Equatable {
+    var version: Int
+    var colors: [PaletteEntry]
+}
+
 /// Body of `POST /ingest/photo`. Names match `ingestPhotoSchema` in `worker/src/db/photos.ts`.
 struct PhotoPayload: Codable, Equatable {
     var id: String
@@ -56,6 +68,7 @@ struct PhotoPayload: Codable, Equatable {
     var iso: Int?
     var latitude: Double?
     var longitude: Double?
+    var palette: PalettePayload?
 }
 
 /// One face. `embedding` is base64. Values 0...1 as in the Worker's `faceSchema`.
