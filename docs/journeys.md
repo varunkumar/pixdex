@@ -1,6 +1,6 @@
 # Journeys
 
-A journey is a short tall video of a trip for Instagram. A car, a plane or a walker moves on a map from stop to stop.
+A journey is a short tall video of a trip for Instagram. A vehicle or a walker moves on a map from stop to stop.
 Each stop shows one or two photos. A red pill shows the distance.
 
 Only you see your journeys. The details for developers are in [journey](agents/journey.md).
@@ -15,6 +15,8 @@ Only you see your journeys. The details for developers are in [journey](agents/j
 4. For a stop that shows "needs a place", open it and select **Set place**. Type a name, `lat, lon`, or drop a pin.
 5. Open a stop and select one or two photos for it. Select a photo to see it large, then select
    **Pick for this stop**. At two picks, the button replaces the 2nd pick.
+   The strip shows the 10 best photos. To pick any other photo, select **All photos of the album**, then select a
+   photo in the grid. The grid shows the album oldest first. Select **Show more** for the next 500 photos.
 6. Select **Play** to watch it, with the music.
 
 - The journey saves itself. "Saved" shows at the top.
@@ -37,8 +39,9 @@ The first row and the last row of the list are the cards of the video. They have
 
 ## Change the look and the time
 
-- In a stop row, select **Walk**, **Car** or **Flight** for the next leg.
-- Short legs start as walks, long legs as flights.
+- In a stop row, select **Walk**, **Car**, **Train** or **Flight** for the next leg.
+- Short legs start as walks, long legs as flights. A leg never starts as a train: select it.
+- A train leg is a soft curve between the stops, not the rail line. No public service gives rail routes.
 - Use the buttons under the player:
   - The music note selects the track.
   - The palette selects **Light** or **Dark**, the car type and a colour for each vehicle.

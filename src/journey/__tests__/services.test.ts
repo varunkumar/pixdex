@@ -97,6 +97,16 @@ describe('routeAll', () => {
     expect(got.legs[1].approx).toBe(false);
     expect(got.legs[2].line).toEqual([A, B]);
   });
+
+  it('train leg makes no fetch and gets the soft curve, not marked approximate', async () => {
+    const f = fake(down);
+    const d = data();
+    d.legs = [{ mode: 'train', seconds: null, km: 0, approx: false, line: [] }, d.legs[2], d.legs[2]];
+    const got = await routeAll(d, vi.fn(), f, noWait);
+    expect(f).not.toHaveBeenCalled();
+    expect(got.legs[0].line.length).toBe(41);
+    expect(got.legs[0]).toMatchObject({ approx: false, km: 13.9 });
+  });
 });
 
 describe('retryApproxRoutes', () => {
@@ -120,6 +130,14 @@ describe('retryApproxRoutes', () => {
     expect(onLeg).toHaveBeenCalledTimes(1);
     expect(onLeg.mock.calls[0][0]).toBe(0);
     expect(onLeg.mock.calls[0][1]).toMatchObject({ approx: false, km: 15 });
+  });
+
+  it('never asks for a train leg', async () => {
+    const f = fake(down);
+    const d = data();
+    d.legs[0] = { ...d.legs[0], mode: 'train' };
+    await retryApproxRoutes(d, vi.fn(), f);
+    expect(f).not.toHaveBeenCalled();
   });
 
   it('keeps the approximate line when the server is still down', async () => {

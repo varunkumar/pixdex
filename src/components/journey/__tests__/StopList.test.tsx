@@ -1,8 +1,9 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LOOK } from '../../../journey/stops';
 import type { JourneyAlbumPhotos, JourneyData, JourneyPhoto, JourneyStop } from '../../../journey/types';
+import { workerApiClient } from '../../../services/api/WorkerApiClient';
 import { renderWithProviders } from '../../../test/renderWithProviders';
 import { StopList } from '../StopList';
 
@@ -111,5 +112,30 @@ describe('StopList', () => {
     renderWithProviders(<Harness />);
     fireEvent.keyDown(screen.getByRole('button', { name: /^Move One/ }), { key: 'ArrowDown' });
     expect(screen.getByRole('status')).toHaveTextContent('One moved to stop 2 of 3');
+  });
+
+  it('All photos of the album lists every page and picks a photo from deep in the album', async () => {
+    latest = start;
+    const page = vi.spyOn(workerApiClient, 'getCarouselPage').mockImplementation(async (_album, after) =>
+      after ? { total: 3, photos: [{ id: 'deep', hash: 'h-deep' }], next: null } : { total: 3, photos: [{ id: 'd1', hash: 'h-d1' }, { id: 'd9', hash: 'h-d9' }], next: 'c1' },
+    );
+    renderWithProviders(<Harness />);
+    fireEvent.click(head('One'));
+    fireEvent.click(screen.getByRole('button', { name: 'All photos of the album' }));
+    expect(await screen.findByText('3 photos, oldest first')).toBeInTheDocument();
+    expect(page).toHaveBeenCalledWith('Dam', undefined);
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Photo 3' }));
+    await waitFor(() => expect(latest.stops[0].picks).toEqual([{ photoId: 'deep', album: 'Dam' }]));
+    expect(screen.getByRole('button', { name: 'Photo 3, pick 1' })).toHaveAttribute('aria-pressed', 'true');
+    page.mockRestore();
+  });
+
+  it('a leg can be a train', () => {
+    latest = start;
+    renderWithProviders(<Harness />);
+    fireEvent.click(head('One'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Train' }));
+    expect(latest.legs[0]).toMatchObject({ mode: 'train', line: [], approx: false });
   });
 });

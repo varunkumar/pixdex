@@ -10,6 +10,7 @@ import { LEG_OVERRIDES, STOP_OVERRIDES } from '../../journey/timeline';
 import { MAX_PICKS, type AlbumPlace, type JourneyAlbumPhotos, type JourneyData, type JourneyLeg, type JourneyPhoto, type JourneyStop, type LegMode, type LngLat } from '../../journey/types';
 import { thumbUrl } from '../../journey/thumb';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
+import { AlbumPhotos } from './AlbumPhotos';
 import { PhotoLightbox } from './PhotoLightbox';
 import { PlaceFinder } from './PlaceFinder';
 
@@ -78,10 +79,14 @@ function undock(e: ReactPointerEvent<HTMLDivElement>) {
   }
 }
 
-/** The photos of a stop as a Dock strip. A click opens the large preview, where the stop picks a photo. */
-function StopPhotos({ stop, choices, urls, onChange }: { stop: JourneyStop; choices: Choice[]; urls: Record<string, string>; onChange: Edit }) {
+/**
+ * The photos of a stop as a Dock strip. A click opens the large preview, where the stop picks a photo. "All photos"
+ * opens every photo of `album`, so any photo of the album can be a pick.
+ */
+function StopPhotos({ stop, album, choices, urls, onChange, onPhotos }: { stop: JourneyStop; album: string | null; choices: Choice[]; urls: Record<string, string>; onChange: Edit; onPhotos: (c: Choice[]) => void }) {
   // The open photo, and the list at the time it opened: a pick or a removal does not change the list under the preview.
   const [view, setView] = useState<{ list: Choice[]; id: string } | null>(null);
+  const [browse, setBrowse] = useState(false);
   // Picks first, so a pick that is not among the best still shows.
   const all = useMemo(() => {
     const picked = stop.picks.filter((p) => !choices.some((c) => c.id === p.photoId)).map((p) => ({ id: p.photoId, album: p.album, url: urls[p.photoId] ?? '' }));
@@ -97,6 +102,11 @@ function StopPhotos({ stop, choices, urls, onChange }: { stop: JourneyStop; choi
       <Text size="xs">{`Pick 1 or ${MAX_PICKS} (${picks.length} picked)`}</Text>
     </Group>
   );
+  const allButton = album ? (
+    <Button size="compact-xs" variant="subtle" onClick={() => setBrowse(true)} w="fit-content">
+      All photos of the album
+    </Button>
+  ) : null;
   return (
     <Stack gap={4}>
       {all.length ? (
@@ -140,6 +150,18 @@ function StopPhotos({ stop, choices, urls, onChange }: { stop: JourneyStop; choi
           onClose={() => setView(null)}
         />
       )}
+      {allButton}
+      {browse && album && (
+        <AlbumPhotos
+          album={album}
+          picks={picks}
+          onPick={(c) => {
+            onPhotos([c]);
+            onChange((d) => togglePick(d, stop.id, { photoId: c.id, album: c.album }));
+          }}
+          onClose={() => setBrowse(false)}
+        />
+      )}
     </Stack>
   );
 }
@@ -155,7 +177,7 @@ function ManualPhotos({ stop, albumNames, urls, onChange, onPhotos }: { stop: Jo
       {albumNames.length > 1 && (
         <Select size="xs" label="Photos from" data={albumNames} value={album ?? stop.album ?? albumNames[0]} onChange={setAlbum} allowDeselect={false} w={220} />
       )}
-      <StopPhotos stop={stop} choices={choices} urls={urls} onChange={onChange} />
+      <StopPhotos stop={stop} album={album ?? stop.album ?? albumNames[0] ?? null} choices={choices} urls={urls} onChange={onChange} onPhotos={onPhotos} />
     </Stack>
   );
 }
@@ -177,6 +199,7 @@ function LegControls({ leg, index, placed, onChange }: { leg: JourneyLeg; index:
           data={[
             { value: 'walk', label: 'Walk' },
             { value: 'car', label: 'Car' },
+            { value: 'train', label: 'Train' },
             { value: 'flight', label: 'Flight' },
           ]}
         />
@@ -375,7 +398,7 @@ export function StopList({ data, albums, urls, selected, onSelect, onChange, onP
                 {stop.kind === 'manual' ? (
                   <ManualPhotos stop={stop} albumNames={albumNames} urls={urls} onChange={onChange} onPhotos={onPhotos} />
                 ) : (
-                  <StopPhotos stop={stop} choices={choices} urls={urls} onChange={onChange} />
+                  <StopPhotos stop={stop} album={stop.album} choices={choices} urls={urls} onChange={onChange} onPhotos={onPhotos} />
                 )}
                 {leg && <LegControls leg={leg} index={i} placed={!!where && !!pos(data.stops[i + 1])} onChange={onChange} />}
               </Stack>
