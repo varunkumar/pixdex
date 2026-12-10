@@ -15,6 +15,7 @@ import { galaxySql, togetherSql } from '../src/routes/galaxy';
 import { carouselSql } from '../src/routes/carousel';
 import { FAVOURITES_SUMMARY_SQL } from '../src/db/favorites';
 import { albumPick, isFavoriteSql } from '../src/db/favorites';
+import { HAS_COLOR_SQL, PALETTE_FOR_PHOTO_SQL } from '../src/db/colors';
 
 import { ON_THIS_DAY_SQL } from '../src/insights/onThisDay';
 import { PEOPLE_SQL } from '../src/insights/people';
@@ -435,5 +436,25 @@ describe('ignored-face indexes leave the older queries alone, with or without ta
       await env.DB.prepare('DELETE FROM sqlite_stat1').run();
       await env.DB.prepare('ANALYZE sqlite_schema').run(); // drop the cached statistics
     }
+  });
+});
+
+describe('search by color walks idx_photo_colors_color_share', () => {
+  it('no text: the first color drives the read, in share order, with no sort step', async () => {
+    const s = scopeFor(U, 'photos.album');
+    const p = await plan(
+      `SELECT photos.id FROM photo_colors pc0 JOIN photos ON photos.id = pc0.photo_id WHERE pc0.color = ? AND ${HAS_COLOR_SQL}${s.sql} ORDER BY pc0.share DESC, photos.id LIMIT 20`,
+      'red',
+      'blue',
+      ...s.params
+    );
+    expect(p).toMatch(/SEARCH pc0 USING (COVERING )?INDEX idx_photo_colors_color_share \(color=\?\)/);
+    expect(p).toMatch(/SEARCH photos USING INDEX sqlite_autoindex_photos_\d \(id=\?\)/);
+    expect(p).toMatch(/SEARCH photo_colors USING (COVERING )?INDEX idx_photo_colors_color_share \(color=\?\)/);
+    expect(p).not.toMatch(/SCAN photos\b|SCAN pc0|TEMP B-TREE FOR ORDER BY/);
+  });
+
+  it('a photo palette reads the primary key', async () => {
+    expect(await plan(PALETTE_FOR_PHOTO_SQL, 'p1')).toMatch(/SEARCH photo_colors USING PRIMARY KEY \(photo_id=\?\)/);
   });
 });

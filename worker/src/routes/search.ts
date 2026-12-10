@@ -9,6 +9,7 @@ import { knownFilterSql, MAX_FILTER_PEOPLE, parseKnown } from '../db/known';
 import { speciesFilterSql } from '../db/species';
 import { serializePhoto, type PhotoRow } from '../db/photos';
 import { albumPick, isFavoriteSql } from '../db/favorites';
+import { HAS_COLOR_SQL, parseColors } from '../db/colors';
 
 export async function searchRoute(c: Context<{ Bindings: Env }>) {
   const q = c.req.query('q');
@@ -27,6 +28,8 @@ export async function searchRoute(c: Context<{ Bindings: Env }>) {
   // Known personalities share the cap with people: people take their slots first.
   const known = knownFilterSql(parseKnown(c.req.query('known'), people.length));
   const species = speciesFilterSql(c.req.query('species'));
+  // Dominant colors (AND, at most 3, unknown names dropped). See docs/agents/colors.md.
+  const colors = parseColors(c.req.query('colors'));
   const limit = Math.min(Math.max(Number(c.req.query('limit')) || 20, 1), 100);
   const offset = Math.max(Number(c.req.query('offset')) || 0, 0);
 
@@ -45,8 +48,17 @@ export async function searchRoute(c: Context<{ Bindings: Env }>) {
     if (match) {
       from = `FROM photos JOIN photos_fts ON photos.rowid = photos_fts.rowid WHERE photos_fts MATCH ?`;
       params.push(match);
+    } else if (colors.length > 0) {
+      // No text: start at the first color's index rows, so "most <color> first" reads the index in order (no sort).
+      from = `FROM photo_colors pc0 JOIN photos ON photos.id = pc0.photo_id WHERE pc0.color = ?`;
+      params.push(colors[0]);
     } else {
       from = `FROM photos WHERE 1=1`;
+    }
+    // The other colors (all of them with text) are IN lists from the same index.
+    for (const color of match ? colors : colors.slice(1)) {
+      from += ` AND ${HAS_COLOR_SQL}`;
+      params.push(color);
     }
     if (album) {
       // A normal name, or the caller's favourites. The scope below still applies in both cases.
@@ -68,8 +80,8 @@ export async function searchRoute(c: Context<{ Bindings: Env }>) {
     params.push(...species.params);
 
     // Album pages sort by date (newest first), name (file name) or rating (best first).
-    // Otherwise best text match first; newest indexed first among equals and when
-    // there is no query.
+    // Otherwise best text match first; newest indexed first among equals. With colors and
+    // no text, most of the first color first; with neither, newest indexed first.
     const order =
       sort === 'date'
         ? `ORDER BY photos.date_time DESC, last_indexed DESC`
@@ -79,8 +91,10 @@ export async function searchRoute(c: Context<{ Bindings: Env }>) {
             ? `ORDER BY ${COMBINED_SCORE_SQL} IS NULL, ${COMBINED_SCORE_SQL} DESC, photos.date_time DESC, photos.id`
             : match
               ? `ORDER BY bm25(photos_fts, 1.0, 4.0), last_indexed DESC`
-              : `ORDER BY last_indexed DESC`;
-    const unfiltered = !match && !album && !dates.sql && people.length === 0 && !known.sql && !species.sql && access.sql === '';
+              : colors.length > 0
+                ? `ORDER BY pc0.share DESC, photos.id`
+                : `ORDER BY last_indexed DESC`;
+    const unfiltered = !match && !album && !dates.sql && people.length === 0 && !known.sql && !species.sql && colors.length === 0 && access.sql === '';
     const [rows, count] = await Promise.all([
       // The favourite flag is in the SELECT list: its parameter comes before the FROM parameters.
       c.env.DB.prepare(`SELECT photos.*, ${isFavoriteSql('photos.id')} ${from} ${order} LIMIT ? OFFSET ?`)

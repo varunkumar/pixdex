@@ -4,6 +4,7 @@ import type { Env } from '../types';
 import { isPhoneCaller } from '../auth';
 import { cameraTime } from '../db/cameraTime';
 import { isFavouritesAlbum } from '../db/favorites';
+import { replacePaletteStatements } from '../db/colors';
 import { buildPrimaryText, buildSearchText, effectiveText, ingestPhotoSchema, speciesWords, type PhotoRow } from '../db/photos';
 
 export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
@@ -63,7 +64,7 @@ export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
   const now = new Date().toISOString();
 
   try {
-    await c.env.DB.prepare(
+    const upsert = c.env.DB.prepare(
       `INSERT INTO photos (
          id, content_hash, source, path, drive_file_id, filename, date_time,
          width, height, format, file_size, subjects, colors, patterns, tags,
@@ -132,8 +133,10 @@ export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
         p.aestheticScore ?? null,
         p.shortCaption ?? null,
         JSON.stringify(species), speciesModel, p.place ?? null
-      )
-      .run();
+      );
+    // Colors sent replace the stored ones in the same transaction (at most 5 more statements); none sent keeps them.
+    if (p.palette) await c.env.DB.batch([upsert, ...replacePaletteStatements(c.env.DB, p.id, p.palette)]);
+    else await upsert.run();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (message.includes('UNIQUE constraint failed') && message.includes('content_hash')) {
@@ -149,7 +152,12 @@ export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
       // Lost a race: another owner stamped the album between the check and now. Undo a photo this call created.
       const a = await c.env.DB.prepare('SELECT owner_email FROM albums WHERE name = ?').bind(p.album).first<{ owner_email: string | null }>();
       if (a?.owner_email && a.owner_email !== p.ownerEmail) {
-        if (!edits) await c.env.DB.prepare('DELETE FROM photos WHERE id = ?').bind(p.id).run();
+        if (!edits) {
+          await c.env.DB.batch([
+            c.env.DB.prepare('DELETE FROM photo_colors WHERE photo_id = ?').bind(p.id),
+            c.env.DB.prepare('DELETE FROM photos WHERE id = ?').bind(p.id),
+          ]);
+        }
         return c.json({ error: 'album is owned by another user' }, 409);
       }
     }
