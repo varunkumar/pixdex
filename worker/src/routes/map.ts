@@ -2,7 +2,9 @@ import type { Context } from 'hono';
 import type { Env } from '../types';
 import { COMBINED_SCORE_SQL } from '../db/rating';
 import { userOf } from '../access';
-import { scopeFor } from '../db/visibility';
+import * as z from 'zod/mini';
+import { canEditFor, scopeFor } from '../db/visibility';
+import { serializePhoto, type PhotoRow } from '../db/photos';
 import { parseKnown } from '../db/known';
 import { albumPick } from '../db/favorites';
 import { parsePeople, scopeSql, WITH_GPS_SQL } from '../db/photoFilters';
@@ -43,4 +45,33 @@ export async function mapPointsRoute(c: Context<{ Bindings: Env }>) {
   const q = mapPointsSql(user, c.req.query('album') || undefined, people, known);
   const rows = await c.env.DB.prepare(q.sql).bind(...q.params).all<PointRow>();
   return c.json(toPointsResponse(rows.results, MAP_POINT_CAP));
+}
+
+/** The most photo ids one /map/photos request takes: one page of the map grid. */
+export const MAP_PAGE = 60;
+
+const IdsSchema = z.array(z.string().check(z.minLength(1), z.maxLength(200))).check(z.minLength(1), z.maxLength(MAP_PAGE));
+
+// GET /map/photos?ids=a,b,c : the photos of one grid page, in the order of ids. Ids the viewer cannot see, or that do
+// not exist, are left out. D1: one statement, at most MAP_PAGE primary-key probes plus the album scope.
+export async function mapPhotosRoute(c: Context<{ Bindings: Env }>) {
+  const ids = [
+    ...new Set(
+      (c.req.query('ids') ?? '')
+        .split(',')
+        .map((id) => id.trim())
+        .filter(Boolean)
+    ),
+  ];
+  const parsed = IdsSchema.safeParse(ids);
+  if (!parsed.success) return c.json({ error: `ids must hold 1 to ${MAP_PAGE} photo ids` }, 400);
+  const user = userOf(c);
+  const access = scopeFor(user, 'photos.album');
+  const [rows, canEdit] = await Promise.all([
+    c.env.DB.prepare(`SELECT photos.* FROM json_each(?) j JOIN photos ON photos.id = j.value WHERE 1=1${access.sql} ORDER BY j.key`)
+      .bind(JSON.stringify(parsed.data), ...access.params)
+      .all<PhotoRow>(),
+    canEditFor(c.env.DB, user),
+  ]);
+  return c.json({ photos: rows.results.map((row) => serializePhoto(row, canEdit(row.album))) });
 }

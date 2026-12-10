@@ -100,3 +100,47 @@ describe('GET /map/points', () => {
     expect(toPointsResponse(rows.slice(0, 2), 2).truncated).toBe(false);
   });
 });
+
+describe('GET /map/photos', () => {
+  beforeEach(async () => {
+    await env.DB.prepare('DELETE FROM photos').run();
+  });
+
+  it('returns photos in the order of the ids', async () => {
+    const a = await seed({ lat: 1, lon: 1 });
+    await seed({ lat: 1, lon: 1 });
+    const c = await seed({ lat: 1, lon: 1 });
+    const { status, body } = await get(`/map/photos?ids=${c},${a}`);
+    expect(status).toBe(200);
+    expect(body.photos.map((p: any) => p.id)).toEqual([c, a]);
+    expect(body.photos[0].thumbnailUrl).toBe(`/thumbnails/h-${c}`);
+  });
+
+  it('drops ids the viewer cannot see', async () => {
+    const a = await seed({ lat: 1, lon: 1, album: 'A' });
+    const b = await seed({ lat: 1, lon: 1, album: 'B' });
+    await env.DB.prepare("UPDATE albums SET owner_email = 'other@example.com' WHERE name = 'B'").run();
+    const { status, body } = await get(`/map/photos?ids=${a},${b}`);
+    expect(status).toBe(200);
+    expect(body.photos.map((p: any) => p.id)).toEqual([a]);
+  });
+
+  it('drops unknown ids', async () => {
+    const a = await seed({ lat: 1, lon: 1 });
+    const { body } = await get(`/map/photos?ids=nope,${a}`);
+    expect(body.photos.map((p: any) => p.id)).toEqual([a]);
+  });
+
+  it('rejects more than 60 ids or none', async () => {
+    const many = Array.from({ length: 61 }, (_, i) => `x${i}`).join(',');
+    expect((await get(`/map/photos?ids=${many}`)).status).toBe(400);
+    expect((await get('/map/photos?ids=')).status).toBe(400);
+    expect((await get('/map/photos')).status).toBe(400);
+  });
+
+  it('sets canEdit for the owner', async () => {
+    const a = await seed({ lat: 1, lon: 1 });
+    const { body } = await get(`/map/photos?ids=${a}`);
+    expect(body.photos[0].canEdit).toBe(true);
+  });
+});
