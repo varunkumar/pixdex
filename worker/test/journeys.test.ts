@@ -1,0 +1,177 @@
+import { env, SELF } from 'cloudflare:test';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { OWNER_TEST_EMAIL, readHeaders } from './helpers';
+
+const OWNER = OWNER_TEST_EMAIL;
+const VIEWER = 'viewer@example.com';
+const STRANGER = 'stranger@example.com';
+
+const run = (sql: string, ...params: unknown[]) => env.DB.prepare(sql).bind(...params).run();
+const send = (method: string, path: string, as: string, body?: unknown) =>
+  SELF.fetch(`https://example.com${path}`, {
+    method,
+    headers: { ...readHeaders(as), 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+  });
+
+async function insertPhoto(id: string, album: string) {
+  await run(
+    `INSERT INTO photos (id, content_hash, source, filename, album, date_time, model_provider, model_name, last_indexed)
+     VALUES (?, ?, 'local', 'a.jpg', ?, '2026-03-05T10:00:00', 'ollama', 'm', '2026-01-01T00:00:00.000Z')`,
+    id,
+    `hash-${id}-0123456789`,
+    album
+  );
+}
+
+const LOOK = { theme: 'light', car: 'sedan', colors: { car: '#d7262e', plane: '#1f5fd6', walk: '#1f9d55' } };
+const stop = (id: string, album: string | null, picks: { photoId: string; album: string }[] = []) => ({
+  id,
+  kind: album ? 'album' : 'manual',
+  name: id,
+  lat: 40.7,
+  lon: -74,
+  album,
+  picks,
+  seconds: null,
+});
+const leg = { mode: 'car', seconds: null, km: 4.2, approx: false, line: [[-74, 40.7], [-73.9, 40.8]] };
+const journey = (albums: string[], stops = albums.map((a, i) => stop(`s${i}`, a, [{ photoId: `${a}-1`, album: a }]))) => ({
+  title: 'Trip',
+  albums,
+  data: { version: 1, stops, legs: stops.slice(1).map(() => leg), look: LOOK, pace: 1 },
+});
+const create = async (as: string, body: unknown) => {
+  const res = await send('POST', '/journeys', as, body);
+  return { res, id: res.status === 200 ? (await res.json<{ id: string }>()).id : '' };
+};
+const read = async (as: string, id: string) => send('GET', `/journeys/${id}`, as);
+
+beforeEach(async () => {
+  await run('DELETE FROM photos');
+  await run('DELETE FROM journeys');
+  await insertPhoto('a1', 'A');
+  await insertPhoto('b1', 'B');
+  await insertPhoto('c1', 'C');
+  // The viewer sees A and B, not C.
+  await run(`UPDATE albums SET shared_with = '["viewer@example.com"]' WHERE name IN ('A', 'B')`);
+});
+
+describe('journeys', () => {
+  it('creates and lists own journeys only', async () => {
+    const mine = await create(OWNER, journey(['A', 'B']));
+    expect(mine.res.status).toBe(200);
+    const theirs = await create(VIEWER, journey(['A']));
+    expect(theirs.res.status).toBe(200);
+    const list = await (await send('GET', '/journeys', OWNER)).json<{ journeys: { id: string; title: string; albums: string[] }[] }>();
+    expect(list.journeys.map((j) => j.id)).toEqual([mine.id]);
+    expect(list.journeys[0]).toMatchObject({ title: 'Trip', albums: ['A', 'B'] });
+    expect(list.journeys[0]).not.toHaveProperty('data');
+  });
+
+  it('list has at most 50, newest first', async () => {
+    for (let i = 0; i < 52; i++) {
+      await run(
+        `INSERT INTO journeys (id, owner_email, title, albums, data, created_at, updated_at) VALUES (?, ?, 't', '["A"]', '{}', ?, ?)`,
+        `j${i}`,
+        OWNER,
+        i,
+        i
+      );
+    }
+    const list = await (await send('GET', '/journeys', OWNER)).json<{ journeys: { id: string }[] }>();
+    expect(list.journeys).toHaveLength(50);
+    expect(list.journeys[0].id).toBe('j51');
+  });
+
+  it('gets the full journey for its creator', async () => {
+    const body = journey(['A', 'B']);
+    const { id } = await create(OWNER, body);
+    const res = await read(OWNER, id);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id, title: 'Trip', albums: ['A', 'B'], data: body.data, hiddenAlbums: [] });
+  });
+
+  it('other user gets 404 on get, put and delete', async () => {
+    const { id } = await create(OWNER, journey(['A']));
+    expect((await read(VIEWER, id)).status).toBe(404);
+    expect((await send('PUT', `/journeys/${id}`, VIEWER, journey(['A']))).status).toBe(404);
+    expect((await send('DELETE', `/journeys/${id}`, VIEWER)).status).toBe(404);
+    expect((await read(OWNER, id)).status).toBe(200);
+  });
+
+  it('put saves and delete removes', async () => {
+    const { id } = await create(OWNER, journey(['A']));
+    const changed = { ...journey(['A', 'B']), title: 'New' };
+    expect((await send('PUT', `/journeys/${id}`, OWNER, changed)).status).toBe(204);
+    expect(await (await read(OWNER, id)).json()).toMatchObject({ title: 'New', albums: ['A', 'B'] });
+    expect((await send('DELETE', `/journeys/${id}`, OWNER)).status).toBe(204);
+    expect((await read(OWNER, id)).status).toBe(404);
+  });
+
+  it('post with an album the user cannot see gives 404', async () => {
+    expect((await create(VIEWER, journey(['A', 'C']))).res.status).toBe(404);
+    expect((await create(OWNER, journey(['Nope']))).res.status).toBe(404);
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM journeys').first<{ n: number }>())!.n).toBe(0);
+  });
+
+  it('rejects big data', async () => {
+    const big = journey(['A']);
+    const huge = { ...big, data: { ...big.data, stops: [{ ...big.data.stops[0], name: 'x'.repeat(100) }] }, pad: 'x'.repeat(262_200) };
+    expect((await create(OWNER, huge)).res.status).toBe(413);
+  });
+
+  it('rejects 11 albums and 11 stops', async () => {
+    const names = Array.from({ length: 11 }, (_, i) => `N${i}`);
+    for (const n of names) await insertPhoto(`${n}-p`, n);
+    expect((await create(OWNER, journey(names))).res.status).toBe(400);
+    const stops = Array.from({ length: 11 }, (_, i) => stop(`s${i}`, 'A'));
+    expect((await create(OWNER, journey(['A'], stops))).res.status).toBe(400);
+  });
+
+  it('rejects legs that are not stops - 1, and picks outside the albums', async () => {
+    const body = journey(['A', 'B']);
+    expect((await create(OWNER, { ...body, data: { ...body.data, legs: [] } })).res.status).toBe(400);
+    const outside = journey(['A'], [stop('s0', 'A', [{ photoId: 'c1', album: 'C' }])]);
+    expect((await create(OWNER, outside)).res.status).toBe(400);
+    const third = journey(['A'], [stop('s0', 'A', [1, 2, 3].map((n) => ({ photoId: `p${n}`, album: 'A' })))]);
+    expect((await create(OWNER, third)).res.status).toBe(400);
+  });
+
+  it('rejects the favourites album', async () => {
+    expect((await create(OWNER, journey(['@favourites']))).res.status).toBe(400);
+  });
+
+  describe('an album that the viewer can no longer see', () => {
+    const body = () =>
+      journey(['A', 'B'], [stop('s0', 'A', [{ photoId: 'a1', album: 'A' }]), stop('s1', null, [{ photoId: 'a1', album: 'A' }, { photoId: 'b1', album: 'B' }])]);
+
+    it('get strips its picks and lists it in hiddenAlbums', async () => {
+      const { id } = await create(VIEWER, body());
+      await run(`UPDATE albums SET shared_with = '[]' WHERE name = 'A'`);
+      const got = await (await read(VIEWER, id)).json<{ hiddenAlbums: string[]; data: { stops: { picks: unknown[]; name: string }[] } }>();
+      expect(got.hiddenAlbums).toEqual(['A']);
+      expect(got.data.stops[0]).toMatchObject({ name: 's0', picks: [] });
+      expect(got.data.stops[1].picks).toEqual([{ photoId: 'b1', album: 'B' }]);
+    });
+
+    it('keeps hidden picks on save', async () => {
+      const { id } = await create(VIEWER, body());
+      await run(`UPDATE albums SET shared_with = '[]' WHERE name = 'A'`);
+      const got = await (await read(VIEWER, id)).json<{ title: string; albums: string[]; data: unknown }>();
+      expect((await send('PUT', `/journeys/${id}`, VIEWER, { title: 'Again', albums: got.albums, data: got.data })).status).toBe(204);
+      await run(`UPDATE albums SET shared_with = '["viewer@example.com"]' WHERE name = 'A'`);
+      const back = await (await read(VIEWER, id)).json<{ title: string; data: { stops: { picks: unknown[] }[] } }>();
+      expect(back.title).toBe('Again');
+      expect(back.data.stops[0].picks).toEqual([{ photoId: 'a1', album: 'A' }]);
+      expect(back.data.stops[1].picks).toEqual([{ photoId: 'b1', album: 'B' }, { photoId: 'a1', album: 'A' }]);
+    });
+
+    it('put may keep a hidden album but not add one', async () => {
+      const { id } = await create(VIEWER, journey(['A']));
+      await run(`UPDATE albums SET shared_with = '[]' WHERE name = 'A'`);
+      expect((await send('PUT', `/journeys/${id}`, VIEWER, journey(['A', 'B']))).status).toBe(204);
+      expect((await send('PUT', `/journeys/${id}`, VIEWER, journey(['A', 'B', 'C']))).status).toBe(404);
+    });
+  });
+});
