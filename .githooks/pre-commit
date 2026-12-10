@@ -18,6 +18,10 @@ if git cat-file -e :AGENTS.md 2>/dev/null; then
   fi
 fi
 
+# One version for everything; each pull request raises it once (docs/development.md). Runs for every commit.
+echo "pre-commit: version check"
+node scripts/version.mjs check
+
 # Doc limits and links (docs/style.md). Runs for docs-only commits too, and for deleted docs.
 if git diff --cached --name-only | grep -q -E '\.md$|^scripts/check-docs\.mjs$'; then
   echo "pre-commit: docs check"

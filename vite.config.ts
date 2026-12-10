@@ -2,6 +2,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { mockApiPlugin } from './dev/mockApi.ts'
+import pkg from './package.json' with { type: 'json' }
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -16,6 +17,8 @@ export default defineConfig(({ mode }) => {
   const mock = (env.PIXDEX_MOCK ?? process.env.PIXDEX_MOCK) === '1';
   return {
     plugins: [react(), ...(mock ? [mockApiPlugin()] : [])],
+    // The PixdeX version (package.json), shown in the account menu.
+    define: { __APP_VERSION__: JSON.stringify(pkg.version) },
     // Dev-time stand-in for the Pages Function in functions/api: adds the read token
     // and the viewer identity (no Access JWT check, and no per-user originals check).
     server: {
