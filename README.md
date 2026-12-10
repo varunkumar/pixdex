@@ -42,11 +42,11 @@ files stay on your disk or in Google Drive.
 
 Select a preview to open the video with sound.
 
-| People Galaxy | Album slideshow (16 photos) | Face mosaic (3 people) |
-|---|---|---|
-| [![People Galaxy video](docs/screenshots/galaxy.webp)](docs/screenshots/galaxy.mp4) | [![Album slideshow video](docs/screenshots/slideshow.webp)](docs/screenshots/slideshow.mp4) | [![Face mosaic video](docs/screenshots/mosaic.webp)](docs/screenshots/mosaic.mp4) |
+| People Galaxy | Album slideshow (16 photos) | Face mosaic (3 people) | Journey (5 stops) |
+|---|---|---|---|
+| [![People Galaxy video](docs/screenshots/galaxy.webp)](docs/screenshots/galaxy.mp4) | [![Album slideshow video](docs/screenshots/slideshow.webp)](docs/screenshots/slideshow.mp4) | [![Face mosaic video](docs/screenshots/mosaic.webp)](docs/screenshots/mosaic.mp4) | <a href="docs/screenshots/journey.mp4"><img src="docs/screenshots/journey.webp" alt="Journey video" width="150"></a> |
 
-See [Shows](docs/shows.md).
+See [Shows](docs/shows.md) and [Journeys](docs/journeys.md).
 
 ## Architecture
 
