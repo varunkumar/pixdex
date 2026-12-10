@@ -1,0 +1,252 @@
+import { Alert, Anchor, Button, Checkbox, Grid, Group, Stack, Text, TextInput, Title } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { addManualStop, placeStop, retryApprox } from '../../journey/edit';
+import { routeAll, type StyleProvider } from '../../journey/services';
+import { addAlbum, buildStops, relink, removeAlbum } from '../../journey/stops';
+import { buildTimeline } from '../../journey/timeline';
+import { MAX_ALBUMS, type AlbumPlace, type JourneyAlbumPhotos, type JourneyData, type JourneyStop } from '../../journey/types';
+import { thumbUrl } from '../../journey/thumb';
+import { useJourney } from '../../journey/useJourney';
+import { workerApiClient } from '../../services/api/WorkerApiClient';
+import PageLoading from '../PageLoading';
+import { JourneyStage } from './JourneyStage';
+import { JourneyVideo } from './JourneyVideo';
+import { LookPanel } from './LookPanel';
+import { ServiceStatus } from './ServiceStatus';
+import { StopList } from './StopList';
+
+const SHOWN_UNCHECKED = 20;
+const hasPos = (s: JourneyStop) => s.lat !== null && s.lon !== null;
+/** Legs that need a route: no line yet and both ends placed. */
+const unrouted = (d: JourneyData) =>
+  d.legs.flatMap((l, i) => (!l.line.length && hasPos(d.stops[i]) && d.stops[i + 1] && hasPos(d.stops[i + 1]) ? [`${d.stops[i].id}>${d.stops[i + 1].id}:${l.mode}`] : []));
+
+/** The journey editor: albums, stops, legs, look, and the stage that plays it. Each change saves (debounced). */
+export default function JourneyEditor() {
+  const { id = '' } = useParams();
+  const { body, hiddenAlbums, setHiddenAlbums, error, save, update, saveNow } = useJourney(id);
+  const [photos, setPhotos] = useState<Map<string, JourneyAlbumPhotos>>(new Map());
+  const [extraUrls, setExtraUrls] = useState<Record<string, string>>({});
+  const [selected, setSelected] = useState<string | null>(null);
+  const [provider, setProvider] = useState<StyleProvider | null>(null);
+  const [searchDown, setSearchDown] = useState(false);
+  const [find, setFind] = useState('');
+  const toAdd = useRef(new Set<string>());
+  const asked = useRef(new Set<string>());
+
+  const editData = useCallback((fn: (d: JourneyData) => JourneyData) => update((b) => ({ ...b, data: fn(b.data) })), [update]);
+  const allNames = useQuery({ queryKey: ['albums', 'names'], queryFn: () => workerApiClient.getAlbums() });
+
+  // Photos of the visible albums: one call for all the albums that are not loaded yet.
+  const visible = useMemo(() => (body ? body.albums.filter((a) => !hiddenAlbums.includes(a)) : []), [body, hiddenAlbums]);
+  const missingKey = visible.filter((a) => !photos.has(a)).join('\n');
+  useEffect(() => {
+    const names = missingKey ? missingKey.split('\n').filter((n) => !asked.current.has(n)) : [];
+    if (!names.length) return;
+    names.forEach((n) => asked.current.add(n));
+    workerApiClient.getJourneyPhotos(names).then(
+      (list) => setPhotos((m) => new Map([...m, ...list.map((a) => [a.name, a] as const)])),
+      () => {
+        names.forEach((n) => asked.current.delete(n));
+        notifications.show({ color: 'red', message: 'Could not load the album photos.' });
+      }
+    );
+  }, [missingKey]);
+
+  // First open: build the stops once all album photos are here. Later adds merge the new album's stops.
+  const ready = visible.every((a) => photos.has(a));
+  useEffect(() => {
+    if (!body || !ready) return;
+    if (!body.data.stops.length && visible.length) {
+      const stops = buildStops(visible.map((a) => photos.get(a)!));
+      editData((d) => ({ ...d, stops, legs: relink(d, stops) }));
+      toAdd.current.clear();
+      return;
+    }
+    for (const name of [...toAdd.current]) {
+      const album = photos.get(name);
+      if (!album) continue;
+      toAdd.current.delete(name);
+      editData((d) => addAlbum(d, album));
+    }
+  }, [body, ready, visible, photos, editData]);
+
+  // Routes: legs with no line are fetched one at a time. A result is kept only if its leg did not change meanwhile.
+  const pending = body ? unrouted(body.data) : [];
+  const pendingKey = pending.join(',');
+  const routed = useRef('');
+  useEffect(() => {
+    if (!body || !pendingKey || routed.current === pendingKey) return;
+    routed.current = pendingKey;
+    const ids = body.data.stops.map((s) => s.id);
+    void routeAll(body.data, (i, leg) =>
+      editData((d) => {
+        const same = d.stops[i]?.id === ids[i] && d.stops[i + 1]?.id === ids[i + 1] && d.legs[i] && !d.legs[i].line.length && d.legs[i].mode === leg.mode;
+        return same ? { ...d, legs: d.legs.map((l, k) => (k === i ? leg : l)) } : d;
+      })
+    );
+    // Only a new set of legs to route starts a run.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingKey]);
+
+  const urls = useMemo(() => {
+    const out: Record<string, string> = { ...extraUrls };
+    photos.forEach((a) => [...a.gps, ...a.top].forEach((p) => (out[p.id] = thumbUrl(p.contentHash))));
+    return out;
+  }, [photos, extraUrls]);
+  const addUrls = useCallback((list: { id: string; url: string }[]) => {
+    setExtraUrls((u) => (list.every((c) => u[c.id] === c.url) ? u : { ...u, ...Object.fromEntries(list.map((c) => [c.id, c.url])) }));
+  }, []);
+
+  // A pick that is not among the loaded photos (a manual pick from deeper in an album): one photo read each, once.
+  const fetched = useRef(new Set<string>());
+  const lostKey = body && ready ? body.data.stops.flatMap((s) => s.picks.map((p) => p.photoId)).filter((pid) => !urls[pid]).join(',') : '';
+  useEffect(() => {
+    if (!lostKey) return;
+    for (const pid of lostKey.split(',').filter((id) => !fetched.current.has(id))) {
+      fetched.current.add(pid);
+      workerApiClient.getPhoto(pid).then(
+        (p) => {
+          const url = p.thumbnailUrl ? workerApiClient.thumbnailUrl(p) : p.contentHash ? thumbUrl(p.contentHash) : null;
+          if (url) addUrls([{ id: pid, url }]);
+        },
+        () => undefined
+      );
+    }
+  }, [lostKey, addUrls]);
+
+  const timeline = useMemo(() => (body ? buildTimeline(body.data) : null), [body]);
+  // One object for each change of the picks, so the stage and the video do not load their images again.
+  const stops = body?.data.stops;
+  const stagePhotos = useMemo(() => {
+    const m: Record<string, string> = {};
+    stops?.forEach((s) => s.picks.forEach((p) => urls[p.photoId] && (m[p.photoId] = urls[p.photoId])));
+    return m;
+  }, [stops, urls]);
+  if (error) return <Alert color="red">Could not load the journey.</Alert>;
+  if (!body || !timeline) return <PageLoading label="Loading the journey" />;
+
+  const full = body.albums.length >= MAX_ALBUMS;
+  const checked = [...body.albums].sort((a, b) => (photos.get(a)?.date ?? '￿').localeCompare(photos.get(b)?.date ?? '￿'));
+  const unchecked = (allNames.data ?? []).filter((n) => !body.albums.includes(n) && n.toLowerCase().includes(find.trim().toLowerCase()));
+  const approx = body.data.legs.filter((l) => l.approx && l.line.length).length;
+
+  const setAlbum = (name: string, on: boolean) => {
+    if (on) {
+      if (full) return;
+      toAdd.current.add(name);
+      update((b) => ({ ...b, albums: [...b.albums, name] }));
+    } else {
+      toAdd.current.delete(name);
+      update((b) => ({ ...b, albums: b.albums.filter((a) => a !== name), data: removeAlbum(b.data, name) }));
+      setHiddenAlbums((h) => h.filter((a) => a !== name));
+    }
+  };
+  const onPlace = (stop: JourneyStop, place: AlbumPlace, alsoOnAlbum: boolean) => {
+    editData((d) => placeStop(d, stop.id, place));
+    if (alsoOnAlbum && stop.album) {
+      workerApiClient.setAlbumPlace(stop.album, place).catch(() => notifications.show({ color: 'red', message: 'Could not save the place on the album.' }));
+    }
+  };
+
+  return (
+    <Stack gap="md">
+      <Group justify="space-between">
+        <Anchor component={Link} to="/journeys" size="sm">
+          ← Journeys
+        </Anchor>
+        <Text size="xs" c={save === 'failed' ? 'red' : 'dimmed'}>
+          {save === 'saved' ? 'Saved' : save === 'pending' ? 'Saving…' : 'Not saved. It tries again on the next change.'}
+        </Text>
+      </Group>
+      {hiddenAlbums.map((a) => (
+        <Alert key={a} color="yellow" p="xs">
+          <Group justify="space-between">
+            <Text size="sm">Album {a} is no longer visible. Its photos are not shown.</Text>
+            <Button size="compact-xs" variant="light" onClick={() => setAlbum(a, false)}>
+              Remove from journey
+            </Button>
+          </Group>
+        </Alert>
+      ))}
+      <Grid gap="lg">
+        <Grid.Col span={{ base: 12, md: 'content' }}>
+          <Stack gap="xs" maw={360} style={{ position: 'sticky', top: 16 }}>
+            <JourneyStage data={body.data} title={body.title} photos={stagePhotos} onPlay={() => void saveNow()} onProvider={setProvider} />
+            <ServiceStatus map={provider} approx={approx} searchDown={searchDown} onRetry={() => editData(retryApprox)} />
+            {body.data.stops.length <= 10 && <JourneyVideo data={body.data} title={body.title} photos={stagePhotos} onStart={() => void saveNow()} />}
+          </Stack>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, md: 'auto' }}>
+          <Stack gap="lg">
+            <TextInput label="Title" value={body.title} onChange={(e) => { const title = e.currentTarget.value; update((b) => ({ ...b, title })); }} />
+            <Stack gap={6}>
+              <Title order={2} size="h5">
+                Albums
+              </Title>
+              {checked.map((a) => (
+                <Checkbox key={a} label={a} checked onChange={() => setAlbum(a, false)} />
+              ))}
+              {full ? (
+                <Text size="xs" c="dimmed">
+                  10 albums at most
+                </Text>
+              ) : (
+                <>
+                  <TextInput size="xs" placeholder="Find an album" aria-label="Find an album" value={find} onChange={(e) => setFind(e.currentTarget.value)} />
+                  {unchecked.slice(0, SHOWN_UNCHECKED).map((a) => (
+                    <Checkbox key={a} label={a} checked={false} onChange={() => setAlbum(a, true)} />
+                  ))}
+                  {unchecked.length > SHOWN_UNCHECKED && (
+                    <Text size="xs" c="dimmed">
+                      {unchecked.length - SHOWN_UNCHECKED} more. Type to find one.
+                    </Text>
+                  )}
+                </>
+              )}
+            </Stack>
+            <Stack gap={6}>
+              <Group justify="space-between">
+                <Title order={2} size="h5">
+                  Stops
+                </Title>
+                {body.data.stops.length < 10 && (
+                  <Button size="compact-sm" variant="light" onClick={() => editData((d) => addManualStop(d, selected))}>
+                    Add stop
+                  </Button>
+                )}
+              </Group>
+              {body.data.stops.length > 10 && <Alert color="yellow" p="xs">More than 10 stops. Remove stops to make a video.</Alert>}
+              <StopList
+                data={body.data}
+                albums={visible.flatMap((a) => photos.get(a) ?? [])}
+                urls={urls}
+                selected={selected}
+                onSelect={setSelected}
+                onChange={editData}
+                onPlace={onPlace}
+                onSearchDown={setSearchDown}
+                onPhotos={addUrls}
+              />
+            </Stack>
+            <Stack gap={6}>
+              <Title order={2} size="h5">
+                Look and time
+              </Title>
+              <LookPanel
+                look={body.data.look}
+                pace={body.data.pace}
+                total={timeline.total}
+                onLook={(look) => editData((d) => ({ ...d, look }))}
+                onPace={(pace) => editData((d) => ({ ...d, pace }))}
+              />
+            </Stack>
+          </Stack>
+        </Grid.Col>
+      </Grid>
+    </Stack>
+  );
+}

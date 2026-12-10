@@ -47,6 +47,11 @@ The Worker keeps no original of an iPhone photo. The original stays in Photos on
 - The page asks for `pixdex-original://<photo id>`. The app answers from Photos, and only for photos that it indexed.
 - The link `pixdex://photo/<id>` opens that photo in the app.
 
+## What goes to public services
+
+A journey sends the places of its stops and the place names that you search to public map services. It sends no
+photo. See [journeys](journeys.md#public-map-services).
+
 ## Preview as a viewer
 
 For local tests, set `DEV_VIEWER_EMAIL` in `.env`.

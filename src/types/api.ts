@@ -320,3 +320,10 @@ export interface CarouselPage {
   next: string | null;
 }
 
+
+/** The place of an album or a journey stop. */
+export interface AlbumPlace {
+  name: string;
+  lat: number;
+  lon: number;
+}

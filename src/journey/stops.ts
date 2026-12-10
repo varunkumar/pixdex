@@ -1,0 +1,213 @@
+import { clamp, defaultMode, km } from './geo';
+import { MAX_PICKS, MAX_STOPS, type JourneyAlbumPhotos, type JourneyBody, type JourneyData, type JourneyLeg, type JourneyLook, type JourneyPhoto, type JourneyStop, type LngLat } from './types';
+
+const TOP = 10;
+
+export const newStopId = (): string => crypto.randomUUID();
+
+const byScore = (a: JourneyPhoto, b: JourneyPhoto) => (b.score ?? -1) - (a.score ?? -1) || a.id.localeCompare(b.id);
+const hasGps = (p: JourneyPhoto): p is JourneyPhoto & { lat: number; lon: number } => p.lat !== null && p.lon !== null;
+const at = (s: { lat: number | null; lon: number | null }): LngLat | null => (s.lat === null || s.lon === null ? null : [s.lon, s.lat]);
+
+/** The stop radius of an album in km: 4% of its spread, at least 25 m and at most 25 km. */
+export function albumRadius(album: JourneyAlbumPhotos): number {
+  const gps = album.gps.filter(hasGps);
+  if (gps.length < 2) return 0.025;
+  const lats = gps.map((p) => p.lat);
+  const lons = gps.map((p) => p.lon);
+  const spread = km([Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]);
+  return clamp(spread * 0.04, 0.025, 25);
+}
+
+/** "Town, CC" gives "Town". */
+const town = (place: string | null): string | null => {
+  if (!place) return null;
+  const cut = place.lastIndexOf(',');
+  const t = (cut < 0 ? place : place.slice(0, cut)).trim();
+  return t || null;
+};
+
+function mostFrequentTown(photos: JourneyPhoto[]): string | null {
+  const counts = new Map<string, number>();
+  for (const p of photos) {
+    const t = town(p.place);
+    if (t) counts.set(t, (counts.get(t) ?? 0) + 1);
+  }
+  let best: string | null = null;
+  let n = 0;
+  for (const [t, c] of counts) {
+    if (c > n) {
+      best = t;
+      n = c;
+    }
+  }
+  return best;
+}
+
+interface Cluster {
+  lat: number;
+  lon: number;
+  photos: JourneyPhoto[];
+}
+
+/** Groups the GPS photos in time order: a photo farther than the radius from the current group starts a new one. */
+function cluster(album: JourneyAlbumPhotos): Cluster[] {
+  const radius = albumRadius(album);
+  const out: Cluster[] = [];
+  for (const p of album.gps.filter(hasGps)) {
+    const cur = out[out.length - 1];
+    if (cur && km([cur.lon, cur.lat], [p.lon, p.lat]) <= radius) {
+      const n = cur.photos.length;
+      cur.lat = (cur.lat * n + p.lat) / (n + 1);
+      cur.lon = (cur.lon * n + p.lon) / (n + 1);
+      cur.photos.push(p);
+    } else {
+      out.push({ lat: p.lat, lon: p.lon, photos: [p] });
+    }
+  }
+  return out;
+}
+
+const round5 = (x: number) => Math.round(x * 1e5) / 1e5;
+
+/** The GPS stops of an album, in time order. Each stop picks its best photo. */
+export function gpsStops(album: JourneyAlbumPhotos): JourneyStop[] {
+  const groups = cluster(album);
+  return groups.map((g, i) => {
+    const best = [...g.photos].sort(byScore)[0];
+    return {
+      id: newStopId(),
+      kind: 'gps',
+      name: mostFrequentTown(g.photos) ?? (groups.length === 1 ? album.name : `${album.name} ${i + 1}`),
+      lat: round5(g.lat),
+      lon: round5(g.lon),
+      album: album.name,
+      picks: best ? [{ photoId: best.id, album: album.name }] : [],
+      seconds: null,
+    };
+  });
+}
+
+/** One stop for an album without GPS: at the album place, or with no position until the owner sets one. */
+export function albumStop(album: JourneyAlbumPhotos): JourneyStop {
+  const best = [...album.top].sort(byScore)[0];
+  return {
+    id: newStopId(),
+    kind: 'album',
+    name: album.place?.name ?? album.name,
+    lat: album.place?.lat ?? null,
+    lon: album.place?.lon ?? null,
+    album: album.name,
+    picks: best ? [{ photoId: best.id, album: album.name }] : [],
+    seconds: null,
+  };
+}
+
+const stopsOf = (album: JourneyAlbumPhotos): JourneyStop[] => {
+  const gps = gpsStops(album);
+  return gps.length ? gps : [albumStop(album)];
+};
+
+/**
+ * Joins the nearest adjacent pair of GPS stops of the same album until there are at most `max` stops. With `only`,
+ * joins stops of those albums only. Album and manual stops are never joined.
+ */
+export function capStops(stops: JourneyStop[], max = MAX_STOPS, only?: Set<string>): JourneyStop[] {
+  const out = [...stops];
+  while (out.length > max) {
+    let best = -1;
+    let bestKm = Infinity;
+    for (let i = 0; i < out.length - 1; i++) {
+      const a = out[i];
+      const b = out[i + 1];
+      if (a.kind !== 'gps' || b.kind !== 'gps' || a.album !== b.album || (only && !only.has(a.album ?? ''))) continue;
+      const pa = at(a);
+      const pb = at(b);
+      const d = pa && pb ? km(pa, pb) : Infinity;
+      if (d < bestKm || best < 0) {
+        bestKm = d;
+        best = i;
+      }
+    }
+    if (best < 0) break;
+    const [a, b] = [out[best], out[best + 1]];
+    const joined: JourneyStop = {
+      ...a,
+      lat: a.lat !== null && b.lat !== null ? round5((a.lat + b.lat) / 2) : a.lat,
+      lon: a.lon !== null && b.lon !== null ? round5((a.lon + b.lon) / 2) : a.lon,
+      picks: [...a.picks, ...b.picks.filter((p) => !a.picks.some((q) => q.photoId === p.photoId))].slice(0, MAX_PICKS),
+    };
+    out.splice(best, 2, joined);
+  }
+  return out;
+}
+
+/** The first stops of a journey: albums in date order (no date last), then capped at 10. */
+export function buildStops(albums: JourneyAlbumPhotos[]): JourneyStop[] {
+  const ordered = [...albums].sort((a, b) => (a.date ?? '￿').localeCompare(b.date ?? '￿'));
+  return capStops(ordered.flatMap(stopsOf));
+}
+
+/** A new leg between two stops: no line yet, so the builder fetches it. */
+export function newLeg(a: JourneyStop, b: JourneyStop): JourneyLeg {
+  const pa = at(a);
+  const pb = at(b);
+  const d = pa && pb ? km(pa, pb) : 0;
+  return { mode: pa && pb ? defaultMode(d) : 'car', seconds: null, km: Math.round(d * 10) / 10, approx: false, line: [] };
+}
+
+/** The legs for new stops: a leg between two stops that were already neighbours is kept, the others are new. */
+export function relink(old: JourneyData, stops: JourneyStop[]): JourneyLeg[] {
+  const kept = new Map(old.legs.map((leg, i) => [`${old.stops[i].id}>${old.stops[i + 1].id}`, leg]));
+  return stops.slice(1).map((b, i) => kept.get(`${stops[i].id}>${b.id}`) ?? newLeg(stops[i], b));
+}
+
+/** Adds the stops of an album at the end. Only its own GPS stops are joined to stay at 10. */
+export function addAlbum(data: JourneyData, album: JourneyAlbumPhotos): JourneyData {
+  const stops = capStops([...data.stops, ...stopsOf(album)], MAX_STOPS, new Set([album.name]));
+  return { ...data, stops, legs: relink(data, stops) };
+}
+
+/** Removes the stops of an album and its picks. A manual stop stays, without the album. */
+export function removeAlbum(data: JourneyData, name: string): JourneyData {
+  const stops = data.stops
+    .filter((s) => s.kind === 'manual' || s.album !== name)
+    .map((s) => ({ ...s, album: s.album === name ? null : s.album, picks: s.picks.filter((p) => p.album !== name) }));
+  return { ...data, stops, legs: relink(data, stops) };
+}
+
+/**
+ * The photos to pick from for a stop, best first, at most 10. A GPS stop offers the GPS photos of its album that are
+ * nearer to it than to the album's other GPS stops in `stops`. Other stops offer the best photos of their album (or of
+ * all albums for a manual stop without one).
+ */
+export function candidates(stop: JourneyStop, albums: JourneyAlbumPhotos[], stops: JourneyStop[] = [stop]): JourneyPhoto[] {
+  const own = albums.find((a) => a.name === stop.album);
+  const pos = at(stop);
+  if (stop.kind === 'gps' && own && pos) {
+    const peers = stops.filter((s) => s.kind === 'gps' && s.album === stop.album && at(s)).map((s) => ({ id: s.id, p: at(s)! }));
+    if (!peers.some((s) => s.id === stop.id)) peers.push({ id: stop.id, p: pos });
+    const mine = own.gps.filter(hasGps).filter((ph) => {
+      let nearest = '';
+      let d = Infinity;
+      for (const s of peers) {
+        const x = km(s.p, [ph.lon, ph.lat]);
+        if (x < d) {
+          d = x;
+          nearest = s.id;
+        }
+      }
+      return nearest === stop.id;
+    });
+    if (mine.length) return mine.sort(byScore).slice(0, TOP);
+  }
+  const pool = own ? own.top : albums.flatMap((a) => a.top);
+  return [...pool].sort(byScore).slice(0, TOP);
+}
+
+export const DEFAULT_LOOK: JourneyLook = { theme: 'light', car: 'sedan', colors: { car: '#d7262e', plane: '#1f5fd6', walk: '#1f9d55' } };
+
+/** The body of a new journey. The editor builds the stops when it loads the photos. */
+export function blankJourney(albums: string[]): JourneyBody {
+  return { title: albums[0], albums, data: { version: 1, stops: [], legs: [], look: DEFAULT_LOOK, pace: 1 } };
+}

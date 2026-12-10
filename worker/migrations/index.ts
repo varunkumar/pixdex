@@ -264,6 +264,10 @@ BEGIN SELECT RAISE(ABORT, 'emails on access_requests must be lowercase'); END;`,
   'CREATE TABLE IF NOT EXISTS photo_colors (photo_id TEXT NOT NULL, color TEXT NOT NULL, hex TEXT NOT NULL, share INTEGER NOT NULL, PRIMARY KEY (photo_id, color)) WITHOUT ROWID;',
   'CREATE INDEX IF NOT EXISTS idx_photo_colors_color_share ON photo_colors (color, share);',
   'ALTER TABLE photos ADD COLUMN palette_version INTEGER;',
+  // Mirrors 0030_journeys.sql.
+  'ALTER TABLE albums ADD COLUMN place TEXT;',
+  'CREATE TABLE IF NOT EXISTS journeys (id TEXT PRIMARY KEY, owner_email TEXT NOT NULL, title TEXT NOT NULL, albums TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);',
+  'CREATE INDEX IF NOT EXISTS idx_journeys_owner ON journeys (owner_email, updated_at DESC);',
 ];
 
 export const PHOTOS_MIGRATION_STATEMENTS = [...BASE_MIGRATION_STATEMENTS, ...EXIF_MIGRATION_STATEMENTS];

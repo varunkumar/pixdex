@@ -1,0 +1,180 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_LOOK } from '../../../journey/stops';
+import { plainStyle } from '../../../journey/style';
+import type { Journey, JourneyAlbumPhotos, JourneyData, JourneyPhoto, JourneyStop } from '../../../journey/types';
+import { workerApiClient } from '../../../services/api/WorkerApiClient';
+import { renderWithRouter } from '../../../test/renderWithProviders';
+import JourneyEditor from '../JourneyEditor';
+
+vi.mock('../JourneyStage', () => ({
+  JourneyStage: ({ onPlay }: { onPlay?: () => void }) => (
+    <button type="button" onClick={onPlay}>
+      Play
+    </button>
+  ),
+}));
+const routeAll = vi.hoisted(() => vi.fn(async (data: unknown) => data));
+const TILES = vi.hoisted(() => ({ version: 8, sources: { tiles: {} }, layers: [] }));
+vi.mock('../../../journey/services', async (orig) => ({
+  ...(await orig<object>()),
+  routeAll,
+  pickStyle: async () => ({ provider: 'openfreemap', style: TILES }),
+}));
+const support = vi.hoisted(() => ({ videoChoice: vi.fn(async (choices: unknown[]) => choices[0]) }));
+vi.mock('../../../mosaic/support', async (orig) => ({ ...(await orig<object>()), ...support }));
+const video = vi.hoisted(() => ({
+  makeVideo: vi.fn(async ({ source }: { source: { prepare: (t: number) => Promise<void> } }) => {
+    await source.prepare(0);
+    return { blob: new Blob(), silent: false };
+  }),
+}));
+vi.mock('../../../mosaic/video', () => video);
+const capture = vi.hoisted(() => ({ saveBlob: vi.fn() }));
+vi.mock('../../../mosaic/capture', async (orig) => ({ ...(await orig<object>()), ...capture }));
+vi.mock('../../../mosaic/cards', async (orig) => ({ ...(await orig<object>()), withCards: (source: unknown) => source }));
+const frames = vi.hoisted(() => ({ styles: [] as unknown[] }));
+vi.mock('../../../journey/frames', async (orig) => {
+  const real = await orig<typeof import('../../../journey/frames')>();
+  return {
+    ...real,
+    createJourneyFrames: (_data: unknown, _size: unknown, o: { style: unknown }) => {
+      const first = frames.styles.length === 0;
+      frames.styles.push(o.style);
+      return {
+        canvas: {},
+        prepare: async () => {
+          const style = await o.style;
+          if (first && style === TILES) throw new real.TilesFailed();
+        },
+        draw: () => undefined,
+        destroy: () => undefined,
+      };
+    },
+  };
+});
+
+const photo = (id: string, score: number): JourneyPhoto => ({ id, contentHash: `h-${id}`, dateTime: null, lat: null, lon: null, place: null, score });
+const album = (name: string): JourneyAlbumPhotos => ({ name, date: '2024-01-01', place: null, gps: [], top: [photo(`${name}-1`, 9), photo(`${name}-2`, 8), photo(`${name}-3`, 7)] });
+const stop = (id: string, over: Partial<JourneyStop> = {}): JourneyStop => ({
+  id, kind: 'album', name: id, lat: 40, lon: -74, album: 'Dam', picks: [], seconds: null, ...over,
+});
+const legOf = (over = {}) => ({ mode: 'car' as const, seconds: null, km: 4.2, approx: false, line: [[-74, 40], [-74.1, 40.1]] as [number, number][], ...over });
+
+function journey(data: Partial<JourneyData> = {}, more: Partial<Journey> = {}): Journey {
+  return {
+    id: 'j1',
+    title: 'Trip',
+    albums: ['Dam'],
+    hiddenAlbums: [],
+    data: { version: 1, stops: [stop('a'), stop('b')], legs: [legOf()], look: DEFAULT_LOOK, pace: 1, ...data },
+    ...more,
+  };
+}
+
+function show(j: Journey, role: 'owner' | 'viewer' = 'owner') {
+  vi.spyOn(workerApiClient, 'getJourney').mockResolvedValue(j);
+  vi.spyOn(workerApiClient, 'getJourneyPhotos').mockImplementation(async (names) => names.map(album));
+  vi.spyOn(workerApiClient, 'getAlbumsPage').mockImplementation(async ({ name } = {}) => ({
+    total: 1,
+    albums: [{ name: name ?? '', photoCount: 3, coverPhotoId: null, coverThumbnailUrl: null, latestDate: null, role }],
+  }));
+  return renderWithRouter([{ path: '/journeys/:id', element: <JourneyEditor /> }], ['/journeys/j1']);
+}
+
+describe('JourneyEditor', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    routeAll.mockClear();
+    vi.spyOn(workerApiClient, 'saveJourney').mockResolvedValue();
+    vi.spyOn(workerApiClient, 'setAlbumPlace').mockResolvedValue();
+    vi.spyOn(workerApiClient, 'getAlbums').mockResolvedValue(['Dam', 'Park', 'Bridge']);
+    vi.spyOn(workerApiClient, 'search').mockResolvedValue([]);
+  });
+
+  it('saves at once on play', async () => {
+    show(journey());
+    fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Big trip' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    await waitFor(() => expect(workerApiClient.saveJourney).toHaveBeenCalledTimes(1), { timeout: 500 });
+    expect(vi.mocked(workerApiClient.saveJourney).mock.calls[0][1].title).toBe('Big trip');
+  });
+
+  it('owner sees save on album, viewer does not', async () => {
+    const j = journey({ stops: [stop('a'), stop('b', { lat: null, lon: null })] });
+    const { unmount } = show(j, 'owner');
+    expect(await screen.findByText('needs a place')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Set place of b' }));
+    expect(await screen.findByLabelText('Also save on the album')).toBeChecked();
+    fireEvent.change(screen.getByLabelText('Place'), { target: { value: '40.5, -74.2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Use 40.5000, -74.2000' }));
+    await waitFor(() => expect(workerApiClient.setAlbumPlace).toHaveBeenCalledTimes(1));
+    expect(workerApiClient.setAlbumPlace).toHaveBeenCalledWith('Dam', { name: '40.5000, -74.2000', lat: 40.5, lon: -74.2 });
+    unmount();
+
+    show(j, 'viewer');
+    fireEvent.click(await screen.findByRole('button', { name: 'Set place of b' }));
+    expect(await screen.findByLabelText('Place')).toBeInTheDocument();
+    await waitFor(() => expect(workerApiClient.getAlbumsPage).toHaveBeenCalled());
+    expect(screen.queryByLabelText('Also save on the album')).toBeNull();
+  });
+
+  it('third pick is refused', async () => {
+    show(journey({ stops: [stop('a', { picks: [{ photoId: 'Dam-1', album: 'Dam' }, { photoId: 'Dam-2', album: 'Dam' }] }), stop('b')] }));
+    const third = (await screen.findAllByRole('button', { name: 'Photo Dam-3' }))[0];
+    fireEvent.click(third);
+    expect(await screen.findByText('2 photos at most')).toBeInTheDocument();
+    expect(third).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('at 10 albums the unchecked boxes hide and the note "10 albums at most" shows', async () => {
+    const ten = Array.from({ length: 10 }, (_, i) => `Album ${i}`);
+    vi.mocked(workerApiClient.getAlbums).mockResolvedValue([...ten, 'Extra 1', 'Extra 2']);
+    show(journey({}, { albums: ten }));
+    expect(await screen.findByText('10 albums at most')).toBeInTheDocument();
+    expect(screen.getByLabelText('Album 3')).toBeChecked();
+    expect(screen.queryByLabelText('Extra 1')).toBeNull();
+  });
+
+  it('shows unchecked albums below 10', async () => {
+    show(journey());
+    expect(await screen.findByLabelText('Park')).not.toBeChecked();
+    expect(screen.queryByText('10 albums at most')).toBeNull();
+  });
+
+  it('hidden album banner shows', async () => {
+    show(journey({}, { albums: ['Dam', 'Gone'], hiddenAlbums: ['Gone'] }));
+    expect(await screen.findByText('Album Gone is no longer visible. Its photos are not shown.')).toBeInTheDocument();
+  });
+
+  it('over 90 s shows the Reel warning', async () => {
+    const stops = Array.from({ length: 10 }, (_, i) => stop(`s${i}`, { seconds: 4 }));
+    const legs = Array.from({ length: 9 }, () => legOf({ seconds: 8 }));
+    show(journey({ stops, legs }));
+    expect(await screen.findByText(/does not fit a Reel/)).toBeInTheDocument();
+  });
+
+  it('approx leg shows ~ and Retry routes', async () => {
+    show(journey({ legs: [legOf({ approx: true })] }));
+    expect(await screen.findByText('~4.2 km')).toBeInTheDocument();
+    expect(screen.getByText('approximate line')).toBeInTheDocument();
+    routeAll.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry routes' }));
+    await waitFor(() => expect(routeAll).toHaveBeenCalled());
+    const sent = routeAll.mock.calls[0][0] as JourneyData;
+    expect(within(document.body).queryByText('approximate line')).toBeNull();
+    expect(sent.legs[0].line).toEqual([]);
+  });
+
+  it('TilesFailed restarts on plain', async () => {
+    frames.styles.length = 0;
+    show(journey());
+    fireEvent.click(await screen.findByRole('button', { name: 'Download video' }));
+    await waitFor(() => expect(capture.saveBlob).toHaveBeenCalledTimes(1));
+    expect(frames.styles).toHaveLength(2);
+    expect(await frames.styles[1]).toEqual(plainStyle('light'));
+    expect(capture.saveBlob.mock.calls[0][1]).toMatch(/^pixdex-journey-.*\.mp4$/);
+    expect(screen.getByText('The map tiles did not load, so the video uses the plain map.')).toBeInTheDocument();
+    expect(screen.queryByText('Could not make the video.')).not.toBeInTheDocument();
+  });
+});
