@@ -1,0 +1,46 @@
+import type { Context } from 'hono';
+import type { Env } from '../types';
+import { COMBINED_SCORE_SQL } from '../db/rating';
+import { userOf } from '../access';
+import { scopeFor } from '../db/visibility';
+import { parseKnown } from '../db/known';
+import { albumPick } from '../db/favorites';
+import { parsePeople, scopeSql, WITH_GPS_SQL } from '../db/photoFilters';
+
+/** The most points one /map/points answer sends. Above it, the answer keeps the best-scored points. */
+export const MAP_POINT_CAP = 50000;
+
+type PointRow = { id: string; latitude: number; longitude: number };
+
+// 5 decimals is about 1 m: enough for a map, and it keeps the JSON small.
+const round5 = (v: number) => Math.round(v * 1e5) / 1e5;
+
+/** Rows come in with at most cap + 1 entries: the extra one only tells that the cap cut the list. */
+export function toPointsResponse(rows: PointRow[], cap: number) {
+  const truncated = rows.length > cap;
+  const kept = truncated ? rows.slice(0, cap) : rows;
+  return { points: kept.map((r) => [r.id, round5(r.latitude), round5(r.longitude)] as [string, number, number]), truncated };
+}
+
+/** The points query and its parameters for one viewer and filter set. Exported for the query plan test. */
+export function mapPointsSql(user: { email: string }, album: string | undefined, people: string[], known: string[]) {
+  const access = scopeFor(user, 'photos.album');
+  const pick = album ? albumPick(user, album, 'photos.album', 'photos.id') : null;
+  const f = scopeSql(undefined, people, known, access);
+  const sql =
+    `SELECT id, latitude, longitude FROM photos WHERE ${WITH_GPS_SQL('photos')}` +
+    (pick ? ` AND ${pick.sql}` : '') +
+    `${f.sql} ORDER BY ${COMBINED_SCORE_SQL} DESC, id LIMIT ?`;
+  return { sql, params: [...(pick?.params ?? []), ...f.params, MAP_POINT_CAP + 1] };
+}
+
+// GET /map/points?album=&people=&known= : [id, lat, lon] of every GPS photo the viewer can see, best score first.
+// D1: one statement; rows read are the viewer's photos that match the filters (a full photos scan with no filter).
+export async function mapPointsRoute(c: Context<{ Bindings: Env }>) {
+  const user = userOf(c);
+  const people = parsePeople(c.req.query('people'));
+  const known = parseKnown(c.req.query('known'), people.length);
+  const q = mapPointsSql(user, c.req.query('album') || undefined, people, known);
+  const rows = await c.env.DB.prepare(q.sql).bind(...q.params).all<PointRow>();
+  return c.json(toPointsResponse(rows.results, MAP_POINT_CAP));
+}

@@ -40,6 +40,7 @@ import {
 } from './routes/people';
 import { searchRoute } from './routes/search';
 import { bucketsRoute, timelineRoute } from './routes/timeline';
+import { mapPointsRoute } from './routes/map';
 import { dailyPickRoute } from './routes/daily-pick';
 import { insightsRoute, onThisDayRoute, refreshInsightsRoute } from './routes/insights';
 import { accessPhotoRoute, meRoute, putAlbumSharesRoute } from './routes/shares';
@@ -110,6 +111,8 @@ app.use('/timeline', requireReadToken);
 app.use('/timeline/*', requireReadToken);
 app.get('/timeline', timelineRoute);
 app.get('/timeline/buckets', bucketsRoute);
+app.use('/map/*', requireReadToken);
+app.get('/map/points', mapPointsRoute);
 
 app.use('/photos/*', requireReadToken);
 app.get('/photos/:id', getPhotoRoute);
