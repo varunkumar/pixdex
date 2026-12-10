@@ -30,7 +30,7 @@ function quoteFts5Term(term: string): string {
 // "red pattern" and "red colors" both mean "red"; they must not be required to match.
 const STOP_WORDS = new Set([
   'a', 'an', 'the', 'of', 'in', 'on', 'with', 'and', 'or', 'for', 'to',
-  'at', 'by', 'from', 'near', 'is', 'are', 'some', 'my',
+  'at', 'by', 'from', 'near', 'is', 'are', 'some', 'my', 'but', 'nor', 'any',
   'photo', 'photos', 'picture', 'pictures', 'image', 'images',
   'color', 'colors', 'colour', 'colours', 'pattern', 'patterns',
   'shade', 'shades', 'tone', 'tones', 'prominent', 'dominant', 'mostly', 'background', 'backdrop',
@@ -38,6 +38,41 @@ const STOP_WORDS = new Set([
 
 function words(text: string): string[] {
   return text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+
+// Words that exclude what follows: "birds without cages", "tigers no people", "not zoo".
+const NEGATION_WORDS = new Set(['without', 'no', 'not', 'except', 'excluding', 'exclude', 'minus', 'sans']);
+// Joiners that carry an exclusion on to the next word: "without cages or fences".
+const NEGATION_JOINERS = new Set(['or', 'nor', 'and']);
+
+/** The words of the query, each with a flag for "excluded" (after a negation word, or typed as "-word"). */
+function tokenize(text: string): { word: string; negated: boolean }[] {
+  const out: { word: string; negated: boolean }[] = [];
+  let state: 'off' | 'on' | 'after' = 'off';
+  for (const m of text.matchAll(/[\p{L}\p{N}]+/gu)) {
+    const word = m[0];
+    const at = m.index ?? 0;
+    // A leading minus at the start of a word ("-cage"), not inside one ("chain-link").
+    const dashed = at > 0 && text[at - 1] === '-' && (at === 1 || /\s/u.test(text[at - 2]));
+    if (NEGATION_WORDS.has(word)) {
+      state = 'on';
+      out.push({ word, negated: false });
+      continue;
+    }
+    if (NEGATION_JOINERS.has(word)) {
+      if (state === 'after') state = 'on';
+      out.push({ word, negated: false });
+      continue;
+    }
+    if (STOP_WORDS.has(word)) {
+      state = 'off';
+      out.push({ word, negated: false });
+      continue;
+    }
+    out.push({ word, negated: dashed || state === 'on' });
+    state = state === 'on' ? 'after' : 'off';
+  }
+  return out;
 }
 
 /** Crude plural folding, used only to look words up in the dictionaries. */
@@ -54,12 +89,17 @@ interface Group {
   terms: string[];
   soft: boolean;
   at: number;
+  /** Photos that match this group are excluded ("without cages"). */
+  negated: boolean;
 }
 
 function parseGroups(rawQuery: string, sets: SynonymSets): Group[] {
-  const tokens = words(rawQuery.trim().toLowerCase());
+  const tokenized = tokenize(rawQuery.trim().toLowerCase());
+  const tokens = tokenized.map((t) => t.word);
+  const negated = tokenized.map((t) => t.negated);
   const norm = tokens.map(singular);
-  const used = tokens.map(() => false);
+  // Negation words are syntax, not search terms.
+  const used = tokens.map((t) => NEGATION_WORDS.has(t));
   const groups: Group[] = [];
 
   // Longest category keys first so "snow leopard" wins over "leopard".
@@ -72,7 +112,7 @@ function parseGroups(rawQuery: string, sets: SynonymSets): Group[] {
       const hit = parts.every((p, j) => norm[i + j] === p && !used[i + j]);
       if (!hit) continue;
       for (let j = 0; j < parts.length; j++) used[i + j] = true;
-      groups.push({ terms: [key, ...sets.terms[key]], soft: false, at: i });
+      groups.push({ terms: [key, ...sets.terms[key]], soft: false, at: i, negated: negated[i] });
     }
   }
 
@@ -86,8 +126,8 @@ function parseGroups(rawQuery: string, sets: SynonymSets): Group[] {
     used[i] = true;
     groups.push(
       family
-        ? { terms: [...new Set([token, ...family.terms])], soft: family.soft, at: i }
-        : { terms: [token], soft: false, at: i }
+        ? { terms: [...new Set([token, ...family.terms])], soft: family.soft, at: i, negated: negated[i] }
+        : { terms: [token], soft: false, at: i, negated: negated[i] }
     );
   });
 
@@ -116,29 +156,48 @@ export function expandQuery(
 ): string {
   const query = rawQuery.trim().toLowerCase();
   if (!query) return '';
-  const groups = parseGroups(query, { terms: synonyms, hard: [], soft: [] });
+  const groups = parseGroups(query, { terms: synonyms, hard: [], soft: [] }).filter((g) => !g.negated);
   // Nothing meaningful left (e.g. the query was only "colors"): match it as typed.
   if (groups.length === 0) return quoteFts5Term(query);
   return render(groups, mode === 'all' ? ' AND ' : ' OR ');
 }
 
+export interface SearchPlan {
+  /** MATCH expressions to try in order, stopping at the first that finds photos. Empty: no positive words. */
+  tiers: string[];
+  /** A MATCH expression for photos to leave out, or null. It reads only `search_primary`. */
+  exclude: string | null;
+}
+
 /**
- * MATCH expressions to try in order, stopping at the first that finds photos:
+ * Splits the query into what to find and what to leave out.
+ * Tiers, tried in order until one finds photos:
  * 1. every group (AND)
  * 2. every group except soft ones such as actions (AND)
  * 3. any group (OR), ranked by bm25 so more matches sort first
- * Identical tiers are collapsed.
+ * Identical tiers are collapsed. The exclusion applies to every tier.
  */
-export function expandQueryTiers(rawQuery: string, sets: SynonymSets = defaultSynonymSets): string[] {
+export function searchPlan(rawQuery: string, sets: SynonymSets = defaultSynonymSets): SearchPlan {
   const query = rawQuery.trim().toLowerCase();
-  if (!query) return [];
-  const groups = parseGroups(query, sets);
-  if (groups.length === 0) return [quoteFts5Term(query)];
+  if (!query) return { tiers: [], exclude: null };
+  const all = parseGroups(query, sets);
+  if (all.length === 0) return { tiers: [quoteFts5Term(query)], exclude: null };
+  const negative = all.filter((g) => g.negated);
+  const groups = all.filter((g) => !g.negated);
+  // Only the high-signal column: a stray word in a long description must not hide a photo.
+  const exclude = negative.length > 0 ? `search_primary : (${render(negative, ' OR ')})` : null;
+  if (groups.length === 0) return { tiers: [], exclude };
   const hardOnly = groups.filter((g) => !g.soft);
   const tiers = [
     render(groups, ' AND '),
     hardOnly.length > 0 ? render(hardOnly, ' AND ') : '',
     render(groups, ' OR '),
   ];
-  return tiers.filter((t, i) => t !== '' && tiers.indexOf(t) === i);
+  return { tiers: tiers.filter((t, i) => t !== '' && tiers.indexOf(t) === i), exclude };
+}
+
+/** The tiers of searchPlan, with the exclusion folded in as FTS5 NOT. */
+export function expandQueryTiers(rawQuery: string, sets: SynonymSets = defaultSynonymSets): string[] {
+  const { tiers, exclude } = searchPlan(rawQuery, sets);
+  return exclude ? tiers.map((t) => `(${t}) NOT ${exclude}`) : tiers;
 }

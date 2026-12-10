@@ -287,5 +287,43 @@
   "party": [
     "birthday",
     "celebration"
+  ],
+  "people": [
+    "person",
+    "man",
+    "woman",
+    "men",
+    "women",
+    "child",
+    "children",
+    "boy",
+    "girl",
+    "baby",
+    "kid",
+    "couple",
+    "family",
+    "crowd",
+    "human",
+    "visitor",
+    "tourist"
+  ],
+  "person": [
+    "people",
+    "man",
+    "woman",
+    "men",
+    "women",
+    "child",
+    "children",
+    "boy",
+    "girl",
+    "baby",
+    "kid",
+    "couple",
+    "family",
+    "crowd",
+    "human",
+    "visitor",
+    "tourist"
   ]
 }

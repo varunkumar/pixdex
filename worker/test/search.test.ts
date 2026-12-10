@@ -471,3 +471,33 @@ describe('GET /search date filters', () => {
     expect(idsOf(body)).toEqual(['d1']);
   });
 });
+
+describe('GET /search with excluded words', () => {
+  beforeEach(async () => {
+    await env.DB.prepare('DELETE FROM photos').run();
+    await seed('wild', 'hash-wild', ['bird'], 'bird lake', 'A', { primary: 'bird lake' });
+    await seed('caged', 'hash-caged', ['bird', 'cage'], 'bird cage', 'A', { primary: 'macaw bird cage' });
+    await seed('aviary', 'hash-aviary', ['bird'], 'bird aviary', 'A', { primary: 'bird aviary' });
+    await seed('crowd', 'hash-crowd', ['people'], 'people market', 'A', { primary: 'people market' });
+    // "cage" only in the long text: a stray word there must not hide the photo.
+    await seed('mention', 'hash-mention', ['bird'], 'bird near an empty cage', 'A', { primary: 'bird tree' });
+  });
+
+  it('leaves out caged birds, also through the word family', async () => {
+    expect((await ids('birds without cages')).sort()).toEqual(['mention', 'wild']);
+  });
+
+  it('keeps the exclusion when search falls back to any word', async () => {
+    // No photo has both "bird" and "parrot", so the OR tier runs.
+    expect((await ids('bird parrot -cage')).sort()).toEqual(['mention', 'wild']);
+  });
+
+  it('searches with only excluded words', async () => {
+    const response = await SELF.fetch(`https://example.com/search?q=${encodeURIComponent('no birds')}`, {
+      headers: readHeaders(),
+    });
+    const body = (await response.json()) as any;
+    expect(body.results.map((r: { id: string }) => r.id)).toEqual(['crowd']);
+    expect(body.total).toBe(1);
+  });
+});

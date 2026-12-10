@@ -16,6 +16,18 @@ The box accepts text, albums, people, known personalities and dates. Filters sho
 - If two typed names match, "Add both" shows the number of photos.
 - "Sort by" controls the order. The default is best rated. Choose "Best match" to order by how well the text matches.
 
+## Leave out words
+
+Put "without", "no", "not", "except" or "excluding" before a word, or type a minus before it. Photos with that word
+do not show.
+
+- Examples: `birds without cages`, `tigers no people`, `birds -cage`.
+- The exclusion continues over "or" and "and": `birds without cages or fences`. Other words end it.
+- Related words are also left out. For example, "cage" also leaves out "aviary", "enclosure" and "chain-link fence".
+- PixdeX checks only the subjects, tags, colors, short caption and species. A word only in the long description does
+  not hide a photo.
+- A search with only excluded words, for example `no people`, shows all other photos.
+
 ## Filter by people
 
 - You can select at most 5 people in total. A photo must contain all of them.
