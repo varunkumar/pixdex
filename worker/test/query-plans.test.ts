@@ -462,8 +462,21 @@ describe('search by color walks idx_photo_colors_color_share', () => {
     );
     expect(p).toMatch(/SEARCH pc0 USING (COVERING )?INDEX idx_photo_colors_color_share \(color=\?\)/);
     expect(p).toMatch(/SEARCH photos USING INDEX sqlite_autoindex_photos_\d \(id=\?\)/);
-    expect(p).toMatch(/SEARCH photo_colors USING (COVERING )?INDEX idx_photo_colors_color_share \(color=\?\)/);
+    expect(p).toMatch(/SEARCH hc USING PRIMARY KEY \(photo_id=\? AND color=\?\)/);
     expect(p).not.toMatch(/SCAN photos\b|SCAN pc0|TEMP B-TREE FOR ORDER BY/);
+  });
+
+  it('text and colors: each color is a primary-key probe for each text match, not a list of all its photos', async () => {
+    const s = scopeFor(U, 'photos.album');
+    const p = await plan(
+      `SELECT photos.id FROM photos JOIN photos_fts ON photos.rowid = photos_fts.rowid WHERE photos_fts MATCH ? AND ${HAS_COLOR_SQL} AND ${HAS_COLOR_SQL}${s.sql} LIMIT 20`,
+      '"leaf"',
+      'red',
+      'green',
+      ...s.params
+    );
+    expect(p).toMatch(/SEARCH hc USING PRIMARY KEY \(photo_id=\? AND color=\?\)/);
+    expect(p).not.toMatch(/idx_photo_colors_color_share|SCAN photo_colors/);
   });
 
   it('a photo palette reads the primary key', async () => {
