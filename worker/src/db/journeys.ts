@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import { isFavouritesAlbum } from './favorites';
+import { COMBINED_SCORE_SQL } from './rating';
 
 /** The largest journey request body (and stored data), in bytes. */
 export const MAX_JOURNEY_BYTES = 262_144;
@@ -95,3 +96,27 @@ export function mergeHidden(stored: JourneyData, incoming: JourneyData, hidden: 
 /** SQL: the names in a JSON array that the user can see (owner or shared). Params: names JSON, email, email. */
 export const VISIBLE_ALBUMS_SQL = `SELECT name FROM albums WHERE name IN (SELECT value FROM json_each(?))
   AND (owner_email = ? OR EXISTS (SELECT 1 FROM json_each(albums.shared_with) WHERE value = ?))`;
+
+/** The most GPS photos of one album in `GET /journeys/photos`. More are sampled down to this. */
+export const MAX_GPS_PHOTOS = 2000;
+export const TOP_PHOTOS = 10;
+
+const PHOTO_COLUMNS = 'id, content_hash AS contentHash, date_time AS dateTime, latitude AS lat, longitude AS lon, place';
+
+/**
+ * SQL: the GPS photos of one album in time order, every n-th when there are more than MAX_GPS_PHOTOS. Param: album.
+ * Reads each GPS row of the album once (idx_photos_album range), then sorts and numbers them in memory.
+ */
+export const JOURNEY_GPS_SQL = `WITH g AS (
+  SELECT ${PHOTO_COLUMNS}, ${COMBINED_SCORE_SQL} AS score,
+    ROW_NUMBER() OVER (ORDER BY date_time, id) AS rn, COUNT(*) OVER () AS n
+  FROM photos WHERE album = ? AND latitude IS NOT NULL AND longitude IS NOT NULL)
+SELECT id, contentHash, dateTime, lat, lon, place, score FROM g
+WHERE (rn - 1) % ((n + ${MAX_GPS_PHOTOS - 1}) / ${MAX_GPS_PHOTOS}) = 0 ORDER BY rn`;
+
+/** SQL: the TOP_PHOTOS best photos of one album by combined score, with or without GPS. Param: album. */
+export const JOURNEY_TOP_SQL = `SELECT ${PHOTO_COLUMNS}, ${COMBINED_SCORE_SQL} AS score FROM photos WHERE album = ?
+  ORDER BY score DESC NULLS LAST, id LIMIT ${TOP_PHOTOS}`;
+
+/** SQL: date and place of the albums in a JSON array that the user can see. Params: names JSON, email, email. */
+export const JOURNEY_ALBUMS_SQL = VISIBLE_ALBUMS_SQL.replace('SELECT name FROM', 'SELECT name, latest_date, place FROM');

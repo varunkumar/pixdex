@@ -3,6 +3,10 @@ import * as z from 'zod/mini';
 import { userOf } from '../access';
 import {
   journeyBody,
+  JOURNEY_ALBUMS_SQL,
+  JOURNEY_GPS_SQL,
+  JOURNEY_TOP_SQL,
+  MAX_JOURNEY_ALBUMS,
   journeyProblem,
   mergeHidden,
   stripHidden,
@@ -127,4 +131,48 @@ export async function deleteJourneyRoute(c: C) {
     .run();
   if (!res.meta.changes) return c.text('Not Found', 404);
   return c.body(null, 204);
+}
+
+interface JourneyPhoto {
+  id: string;
+  contentHash: string;
+  dateTime: string | null;
+  lat: number | null;
+  lon: number | null;
+  place: string | null;
+  score: number | null;
+}
+
+/**
+ * GET /journeys/photos?albums=A,B: for each album (1 to 10, all visible, else 400 or 404), its date and place, its GPS
+ * photos in time order (at most 2,000, sampled) and its 10 best photos.
+ * D1: 1 albums read, then one batch of 2 statements per album. Rows read: the album's rows twice (GPS range and the
+ * top sort), so at most 2 x the photos of 10 albums. CPU: one pass over at most 2,000 + 10 rows for each album.
+ */
+export async function journeyPhotosRoute(c: C) {
+  const { email } = userOf(c);
+  const names = (c.req.query('albums') ?? '').split(',').filter(Boolean);
+  if (names.length === 0 || names.length > MAX_JOURNEY_ALBUMS || new Set(names).size !== names.length) {
+    return c.json({ error: 'Give 1 to 10 albums' }, 400);
+  }
+  const rows = await c.env.DB.prepare(JOURNEY_ALBUMS_SQL)
+    .bind(JSON.stringify(names), email, email)
+    .all<{ name: string; latest_date: string | null; place: string | null }>();
+  const found = new Map(rows.results.map((r) => [r.name, r]));
+  if (names.some((n) => !found.has(n))) return c.text('Not Found', 404);
+  const results = await c.env.DB.batch<JourneyPhoto>(
+    names.flatMap((n) => [c.env.DB.prepare(JOURNEY_GPS_SQL).bind(n), c.env.DB.prepare(JOURNEY_TOP_SQL).bind(n)])
+  );
+  return c.json({
+    albums: names.map((name, i) => {
+      const album = found.get(name)!;
+      return {
+        name,
+        date: album.latest_date,
+        place: album.place ? JSON.parse(album.place) : null,
+        gps: results[i * 2].results,
+        top: results[i * 2 + 1].results,
+      };
+    }),
+  });
 }

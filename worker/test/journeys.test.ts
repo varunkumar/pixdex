@@ -175,3 +175,57 @@ describe('journeys', () => {
     });
   });
 });
+
+describe('GET /journeys/photos', () => {
+  type Photo = { id: string; contentHash: string; dateTime: string | null; lat: number; lon: number; place: string | null; score: number | null };
+  type Albums = { albums: { name: string; date: string | null; place: unknown; gps: Photo[]; top: Photo[] }[] };
+  const photos = (as: string, albums: string) => send('GET', `/journeys/photos?albums=${encodeURIComponent(albums)}`, as);
+  const setPhoto = (id: string, cols: Record<string, unknown>) =>
+    run(`UPDATE photos SET ${Object.keys(cols).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...Object.values(cols), id);
+
+  it('returns gps photos in time order', async () => {
+    await insertPhoto('a2', 'A');
+    await insertPhoto('a3', 'A');
+    await setPhoto('a1', { latitude: 40.7, longitude: -74, date_time: '2026-03-05T12:00:00', place: 'NYC' });
+    await setPhoto('a2', { latitude: 40.8, longitude: -73.9, date_time: '2026-03-05T09:00:00' });
+    await run(`UPDATE albums SET place = ? WHERE name = 'A'`, JSON.stringify({ name: 'New York', lat: 40.7, lon: -74 }));
+    const res = await photos(OWNER, 'A,B');
+    expect(res.status).toBe(200);
+    const body = await res.json<Albums>();
+    expect(body.albums.map((a) => a.name)).toEqual(['A', 'B']);
+    expect(body.albums[0].gps.map((p) => p.id)).toEqual(['a2', 'a1']);
+    expect(body.albums[0].gps[1]).toMatchObject({ lat: 40.7, lon: -74, place: 'NYC', contentHash: 'hash-a1-0123456789' });
+    expect(body.albums[0].place).toEqual({ name: 'New York', lat: 40.7, lon: -74 });
+    expect(body.albums[1]).toMatchObject({ gps: [], place: null });
+  });
+
+  it('top is by combined score', async () => {
+    await insertPhoto('a2', 'A');
+    await setPhoto('a1', { aesthetic_score: 7 }); // a2: 0.7 x 10 + 0.3 x 2 = 7.6
+    await setPhoto('a2', { aesthetic_score: 2, user_rating: 5 });
+    const body = await (await photos(OWNER, 'A')).json<Albums>();
+    expect(body.albums[0].top.map((p) => p.id)).toEqual(['a2', 'a1']);
+  });
+
+  it('hidden album gives 404', async () => {
+    expect((await photos(VIEWER, 'A,C')).status).toBe(404);
+    expect((await photos(VIEWER, 'A')).status).toBe(200);
+  });
+
+  it('11 albums gives 400', async () => {
+    expect((await photos(OWNER, Array.from({ length: 11 }, (_, i) => `N${i}`).join(','))).status).toBe(400);
+    expect((await photos(OWNER, '')).status).toBe(400);
+  });
+
+  it('caps gps at 2000', async () => {
+    await env.DB.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500)
+       INSERT INTO photos (id, content_hash, source, filename, album, date_time, model_provider, model_name, last_indexed, latitude, longitude)
+       SELECT 'g' || printf('%05d', i), 'hash-g-' || i || '-0123456789', 'local', 'g.jpg', 'G', '2026-04-01T00:00:00', 'ollama', 'm', '2026-01-01T00:00:00.000Z', 10, 20 FROM n`
+    ).run();
+    const body = await (await photos(OWNER, 'G')).json<Albums>();
+    expect(body.albums[0].gps.length).toBeLessThanOrEqual(2000);
+    expect(body.albums[0].gps.length).toBeGreaterThanOrEqual(1250);
+    expect(body.albums[0].top).toHaveLength(10);
+  });
+});
