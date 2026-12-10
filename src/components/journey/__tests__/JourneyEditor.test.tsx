@@ -147,13 +147,6 @@ describe('JourneyEditor', () => {
     expect(await screen.findByText('Album Gone is no longer visible. Its photos are not shown.')).toBeInTheDocument();
   });
 
-  it('over 90 s shows the Reel warning', async () => {
-    const stops = Array.from({ length: 10 }, (_, i) => stop(`s${i}`, { seconds: 4 }));
-    const legs = Array.from({ length: 9 }, () => legOf({ seconds: 8 }));
-    show(journey({ stops, legs }));
-    expect(await screen.findByText(/does not fit a Reel/)).toBeInTheDocument();
-  });
-
   it('approx leg shows ~ and Retry routes', async () => {
     show(journey({ legs: [legOf({ approx: true })] }));
     expect(await screen.findByText('~4.2 km')).toBeInTheDocument();

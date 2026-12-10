@@ -34,7 +34,7 @@ export interface JourneyFrame extends Camera {
   reached: number;
   /** The stop whose photo card shows, or -1. */
   card: number;
-  /** Progress in the stop segment, 0 to 1, for the card animation. */
+  /** Progress in the stop segment or in a card (opening, closing), 0 to 1, for the animation. */
   cardAt: number;
   /** The opacity of the intro or outro title. */
   title: number;
@@ -73,7 +73,8 @@ export function bearingOf(a: LngLat, b: LngLat): number {
   return (deg(Math.atan2(y, x)) + 360) % 360;
 }
 
-const mercY = (lat: number) => {
+/** The Mercator y of a latitude, 0 (north) to 1 (south). */
+export const mercY = (lat: number) => {
   const s = Math.sin(rad(clamp(lat, -85, 85)));
   return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
 };
@@ -206,6 +207,13 @@ export function cameraAt(data: JourneyData, timeline: Timeline, t: number): Jour
     return { mode: data.legs[leg].mode, at: p.pos[i], heading: headingAt(r, leg === i ? 0 : r.total), moving: false, alt: 0 };
   };
 
+  // The opening card is over the first frame of the intro; the closing card is over the last frame of the outro.
+  if (segment.kind === 'open') {
+    return { ...base, zoom: zOut(0) - 2.2, bearing: bOut(0), pitch: 20, vehicle: parked(0), cardAt: f };
+  }
+  if (segment.kind === 'close') {
+    return { ...base, center: p.allCenter, zoom: p.allZoom, bearing: 0, pitch: 0, drawn: { full: legs, partKm: 0 }, reached: last, cardAt: f };
+  }
   if (segment.kind === 'intro') {
     const e = ease(f);
     return {

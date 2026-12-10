@@ -1012,6 +1012,68 @@ button.pdx-tile-pick {
   }
 }
 
+/* The journey stage: the bar sits under the map, and over it in full screen. The timeline has its own row. */
+.pdx-journey-show {
+  position: relative;
+  width: 360px;
+  margin: 0 auto;
+}
+.pdx-journey-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.pdx-journey-show:not([data-full]) .pdx-journey-bar {
+  position: static;
+  width: 100%;
+  margin-top: 8px;
+  transform: none;
+}
+.pdx-journey-show[data-full] {
+  position: fixed;
+  z-index: 300;
+  display: grid;
+  width: auto;
+  inset: 0;
+  place-items: center;
+  background: #05060a;
+}
+.pdx-journey-show[data-full] .pdx-journey-frame {
+  border-radius: 0;
+}
+.pdx-mosaic-bar.pdx-journey-bar {
+  flex-wrap: wrap;
+  gap: 0 2px;
+  padding: 4px 8px;
+}
+.pdx-journey-bar .pdx-mosaic-timeline {
+  order: -1;
+  flex-basis: 100%;
+}
+.pdx-journey-bar .pdx-mosaic-time {
+  margin-right: auto;
+}
+.pdx-journey-bar .pdx-mosaic-actions {
+  margin-left: 0;
+}
+/* The opening and closing cards are yellow in the timeline. */
+.pdx-mosaic-blocks > span[data-card] {
+  background: rgb(250 176 5 / 0.7);
+}
+.pdx-journey-swatch {
+  border: 1px solid rgb(255 255 255 / 0.35);
+  cursor: pointer;
+}
+.pdx-journey-swatch[aria-pressed='true'] {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.pdx-mosaic-row.pdx-journey-choice {
+  min-width: 0;
+  flex: 0 0 auto;
+  padding: 3px 10px;
+}
+
 /* Photo detail: the photo stays in view beside the panel on wide screens. */
 .pdx-detail {
   display: grid;

@@ -4,17 +4,19 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { addManualStop, placeStop, retryApprox } from '../../journey/edit';
+import { dateSpan } from '../../journey/overlay';
 import { routeAll, type StyleProvider } from '../../journey/services';
+import { creditOf } from '../../journey/style';
 import { addAlbum, buildStops, relink, removeAlbum } from '../../journey/stops';
 import { buildTimeline } from '../../journey/timeline';
-import { MAX_ALBUMS, type AlbumPlace, type JourneyAlbumPhotos, type JourneyData, type JourneyStop } from '../../journey/types';
+import { MAX_ALBUMS, type AlbumPlace, type JourneyAlbumPhotos, type JourneyData, type JourneyPhoto, type JourneyStop } from '../../journey/types';
+import { TRACKS, type TrackId } from '../../mosaic/music/tracks';
 import { thumbUrl } from '../../journey/thumb';
 import { useJourney } from '../../journey/useJourney';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import PageLoading from '../PageLoading';
 import { JourneyStage } from './JourneyStage';
 import { JourneyVideo } from './JourneyVideo';
-import { LookPanel } from './LookPanel';
 import { ServiceStatus } from './ServiceStatus';
 import { StopList } from './StopList';
 
@@ -34,6 +36,7 @@ export default function JourneyEditor() {
   const [provider, setProvider] = useState<StyleProvider | null>(null);
   const [searchDown, setSearchDown] = useState(false);
   const [find, setFind] = useState('');
+  const [track, setTrack] = useState<TrackId | null>(TRACKS[0].id);
   const toAdd = useRef(new Set<string>());
   const asked = useRef(new Set<string>());
 
@@ -126,6 +129,13 @@ export default function JourneyEditor() {
     stops?.forEach((s) => s.picks.forEach((p) => urls[p.photoId] && (m[p.photoId] = urls[p.photoId])));
     return m;
   }, [stops, urls]);
+  // The dates of the picked photos: the line under the title, and the days on the closing card.
+  const span = useMemo(() => {
+    const byId = new Map<string, JourneyPhoto>();
+    photos.forEach((a) => [...a.gps, ...a.top].forEach((p) => byId.set(p.id, p)));
+    const times = (stops ?? []).flatMap((s) => s.picks.map((p) => byId.get(p.photoId)?.dateTime ?? null)).filter((t): t is string => t !== null);
+    return dateSpan(times);
+  }, [stops, photos]);
   if (error) return <Alert color="red">Could not load the journey.</Alert>;
   if (!body || !timeline) return <PageLoading label="Loading the journey" />;
 
@@ -175,9 +185,32 @@ export default function JourneyEditor() {
       <Grid gap="lg">
         <Grid.Col span={{ base: 12, md: 'content' }}>
           <Stack gap="xs" maw={360} style={{ position: 'sticky', top: 16 }}>
-            <JourneyStage data={body.data} title={body.title} photos={stagePhotos} onPlay={() => void saveNow()} onProvider={setProvider} />
+            <JourneyStage
+              data={body.data}
+              title={body.title}
+              sub={span.sub}
+              days={span.days}
+              photos={stagePhotos}
+              track={track}
+              onTrack={setTrack}
+              onLook={(look) => editData((d) => ({ ...d, look }))}
+              onPace={(pace) => editData((d) => ({ ...d, pace }))}
+              onPlay={() => void saveNow()}
+              onProvider={setProvider}
+            />
             <ServiceStatus map={provider} approx={approx} searchDown={searchDown} onRetry={() => editData(retryApprox)} />
-            {body.data.stops.length <= 10 && <JourneyVideo data={body.data} title={body.title} photos={stagePhotos} onStart={() => void saveNow()} />}
+            {body.data.stops.length <= 10 && (
+              <JourneyVideo
+                data={body.data}
+                title={body.title}
+                sub={span.sub}
+                days={span.days}
+                credit={creditOf(provider ?? 'plain')}
+                track={track}
+                photos={stagePhotos}
+                onStart={() => void saveNow()}
+              />
+            )}
           </Stack>
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 'auto' }}>
@@ -230,18 +263,6 @@ export default function JourneyEditor() {
                 onPlace={onPlace}
                 onSearchDown={setSearchDown}
                 onPhotos={addUrls}
-              />
-            </Stack>
-            <Stack gap={6}>
-              <Title order={2} size="h5">
-                Look and time
-              </Title>
-              <LookPanel
-                look={body.data.look}
-                pace={body.data.pace}
-                total={timeline.total}
-                onLook={(look) => editData((d) => ({ ...d, look }))}
-                onPace={(pace) => editData((d) => ({ ...d, pace }))}
               />
             </Stack>
           </Stack>
