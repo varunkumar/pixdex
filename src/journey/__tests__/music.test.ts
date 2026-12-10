@@ -47,4 +47,14 @@ describe('createSoundCache', () => {
     cache.prepare('serenity', spans, 1000);
     expect(own.spans).toHaveBeenCalledTimes(1);
   });
+
+  it('a browser that cannot start the worker composes at download time', async () => {
+    const cache = createSoundCache(() => {
+      throw new ReferenceError('Worker is not defined');
+    });
+    expect(() => cache.prepare('serenity', spans, 1000)).not.toThrow();
+    const later = fake();
+    await expect(cache.get('serenity', spans, 1000, later)).resolves.toEqual(sound(4));
+    expect(later.spans).toHaveBeenCalledTimes(1);
+  });
 });

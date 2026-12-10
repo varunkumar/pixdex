@@ -14,6 +14,16 @@ export function moveStop(data: JourneyData, index: number, by: -1 | 1): JourneyD
   return withStops(data, stops);
 }
 
+/** Moves the stop at `from` to the index `to` (a drag of its grip). Out of range or no move gives the same data. */
+export function moveStopTo(data: JourneyData, from: number, to: number): JourneyData {
+  const n = data.stops.length;
+  if (from === to || from < 0 || to < 0 || from >= n || to >= n) return data;
+  const stops = [...data.stops];
+  const [moved] = stops.splice(from, 1);
+  stops.splice(to, 0, moved);
+  return withStops(data, stops);
+}
+
 export const removeStop = (data: JourneyData, id: string): JourneyData => withStops(data, data.stops.filter((s) => s.id !== id));
 
 export function renameStop(data: JourneyData, id: string, name: string): JourneyData {
@@ -50,12 +60,11 @@ export function addManualStop(data: JourneyData, afterId: string | null): Journe
   return withStops(data, stops);
 }
 
-/** Adds or removes a pick. A third pick gives null: a stop has at most 2 photos. */
-export function togglePick(data: JourneyData, id: string, pick: JourneyPick): JourneyData | null {
+/** Adds or removes a pick. A stop has at most 2 photos: a third pick replaces the second. */
+export function togglePick(data: JourneyData, id: string, pick: JourneyPick): JourneyData {
   const stop = data.stops.find((s) => s.id === id);
   if (!stop) return data;
   const has = stop.picks.some((p) => p.photoId === pick.photoId);
-  if (!has && stop.picks.length >= MAX_PICKS) return null;
-  const picks = has ? stop.picks.filter((p) => p.photoId !== pick.photoId) : [...stop.picks, pick];
+  const picks = has ? stop.picks.filter((p) => p.photoId !== pick.photoId) : [...stop.picks.slice(0, MAX_PICKS - 1), pick];
   return { ...data, stops: data.stops.map((s) => (s.id === id ? { ...s, picks } : s)) };
 }
