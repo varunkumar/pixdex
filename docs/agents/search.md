@@ -31,7 +31,8 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the 
 
 ### Search
 
-- Filters: text, album, `people=<id>,<id>`, `known=<Q-id>,...`, `species=<scientific name>` and dates.
+- Filters: text, album, `people=<id>,<id>`, `known=<Q-id>,...`, `species=<scientific name>`, `colors=` and dates.
+  [Colors](colors.md) has the color filter, its order and its UI.
 - Synonyms apply at query time, so a change needs no re-index.
 - Category words (for example "big cat" to leopard and tiger) and word families match on word boundaries with plurals
   folded.
@@ -41,7 +42,8 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the 
   2. All groups without the soft action groups.
   3. Any group (OR, ranked by bm25).
 - Colour words have families (red, crimson, scarlet). Filler such as "shade" or "background" is ignored.
-- Colours are a list for the whole photo, not for a region.
+- Colours are a list for the whole photo, not for a region. These are the vision model's words, not the
+  dominant colors of [colors](colors.md).
 - To extend the dictionaries, count the values in use:
   `SELECT lower(value), COUNT(*) FROM photos, json_each(photos.subjects) GROUP BY 1 ORDER BY 2 DESC` (also `tags`).
 - `photos_fts` has `search_text` (everything) and `search_primary` (subjects, tags, colours, caption, owner overrides).

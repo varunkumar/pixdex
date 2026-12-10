@@ -110,7 +110,8 @@ Editors also see "Photos" on a photo that came from Google Photos. It opens the 
 
 A long description fills the free height of the panel, and shows at least two lines. Select "More" to read all of
 it. The page shows the season, the species name, one row of tags and the colors as small icon rows. A row of tags
-shows four tags. Select "+N more" for the rest. The colors come from the photo itself. Select "Details" for the
+shows four tags. Select "+N more" for the rest. The colors are the photo's dominant colors. Select a color to search
+for it. Select "Details" for the
 scene text, patterns, camera, lens, exposure, size and format.
 
 ## Rate and correct
