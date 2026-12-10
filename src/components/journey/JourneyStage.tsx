@@ -5,7 +5,7 @@ import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { cameraAt, STAGE } from '../../journey/camera';
 import { buildOverlay, drawOverlay, type OverlayText } from '../../journey/overlay';
-import { pickStyle } from '../../journey/services';
+import { pickStyle, type StyleProvider } from '../../journey/services';
 import { ATTRIBUTION, plainStyle } from '../../journey/style';
 import { buildTimeline } from '../../journey/timeline';
 import { vehicleSvg, walkerSvg, WALK_SWINGS } from '../../journey/vehicles';
@@ -26,13 +26,21 @@ interface Props {
   sub?: string;
   /** Thumbnail URL for each picked photo id. */
   photos: Record<string, string>;
+  /** Called when Play starts, so the editor can save first. */
+  onPlay?: () => void;
+  /** The map provider that answered (for the service status line). */
+  onProvider?: (provider: StyleProvider) => void;
 }
 
 /** The journey on a tilted map, 360 x 640 like the video, with play, pause and a time slider. */
-export function JourneyStage({ data, title, sub = '', photos }: Props) {
+export function JourneyStage({ data, title, sub = '', photos, onPlay, onProvider }: Props) {
   const mapEl = useRef<HTMLDivElement>(null);
   const canvasEl = useRef<HTMLCanvasElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const providerRef = useRef(onProvider);
+  useEffect(() => {
+    providerRef.current = onProvider;
+  }, [onProvider]);
   const [t, setT] = useState(0);
   const tRef = useRef(0);
   const [playing, setPlaying] = useState(false);
@@ -81,8 +89,10 @@ export function JourneyStage({ data, title, sub = '', photos }: Props) {
 
   useEffect(() => {
     let live = true;
-    void pickStyle(theme).then(({ style }) => {
-      if (live) mapRef.current?.setStyle(style);
+    void pickStyle(theme).then(({ provider, style }) => {
+      if (!live) return;
+      mapRef.current?.setStyle(style);
+      providerRef.current?.(provider);
     });
     return () => {
       live = false;
@@ -141,6 +151,7 @@ export function JourneyStage({ data, title, sub = '', photos }: Props) {
       tRef.current = 0;
       setT(0);
     }
+    if (!playing) onPlay?.();
     setPlaying((p) => !p);
   };
 
