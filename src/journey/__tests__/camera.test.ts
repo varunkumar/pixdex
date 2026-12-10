@@ -77,3 +77,34 @@ describe('fitZoom', () => {
     expect(fitZoom([A, B])).toBeGreaterThan(fitZoom([A, C]));
   });
 });
+
+describe('a journey across 180', () => {
+  const NADI: LngLat = [177.4, -17.8];
+  const APIA: LngLat = [-171.8, -13.8];
+  const across = (line: LngLat[]): JourneyData => ({
+    version: 1,
+    stops: [stop('nadi', NADI), stop('apia', APIA)],
+    legs: [{ mode: 'flight', seconds: null, km: km(NADI, APIA), approx: false, line }],
+    look: DEFAULT_LOOK,
+    pace: 1,
+  });
+  const lonOf = (d: JourneyData, kind: 'stop' | 'outro', index: number, f: number) => {
+    const tl = buildTimeline(d);
+    const s = tl.segments.find((x) => x.kind === kind && (kind === 'outro' || x.index === index))!;
+    return cameraAt(d, tl, s.start + (s.end - s.start) * f).center[0];
+  };
+
+  it('keeps the camera at the end of the flight line at the second stop', () => {
+    const d = across(flightLine(NADI, APIA));
+    const end = d.legs[0].line[d.legs[0].line.length - 1][0];
+    expect(Math.abs(lonOf(d, 'stop', 1, 0.5) - end)).toBeLessThan(0.01);
+  });
+
+  it('keeps the outro between the two stops, not on the far side of the world', () => {
+    for (const line of [flightLine(NADI, APIA), []]) {
+      const lon = lonOf(across(line), 'outro', 0, 0.5);
+      expect(lon).toBeGreaterThan(177);
+      expect(lon).toBeLessThan(189);
+    }
+  });
+});

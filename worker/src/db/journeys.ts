@@ -5,7 +5,11 @@ import { COMBINED_SCORE_SQL } from './rating';
 /** The largest journey request body (and stored data), in bytes. */
 export const MAX_JOURNEY_BYTES = 262_144;
 export const MAX_JOURNEY_ALBUMS = 10;
-export const MAX_JOURNEY_STOPS = 10;
+/**
+ * Stops that a saved journey can hold. The video takes 10 at most, but adding an album at 10 stops makes more (at most
+ * 10 + 9 albums), and autosave must keep them until the owner removes stops.
+ */
+export const MAX_JOURNEY_STOPS = 20;
 export const MAX_STOP_PICKS = 2;
 export const MAX_JOURNEYS_LISTED = 50;
 /** Points of one leg line. A smoothed road leg has about 100 to 200. */

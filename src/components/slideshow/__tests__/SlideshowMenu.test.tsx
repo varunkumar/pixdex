@@ -7,10 +7,10 @@ import SlideshowMenu from '../SlideshowMenu';
 
 vi.mock('../../../mosaic/support', () => ({ hasWebGpu: () => false }));
 
-const show = (photoCount: number) =>
+const show = (photoCount: number, album = 'Example Park') =>
   renderWithRouter(
     [
-      { path: '/albums/:name', element: <SlideshowMenu album="Example Park" photoCount={photoCount} onCreate={() => {}} /> },
+      { path: '/albums/:name', element: <SlideshowMenu album={album} photoCount={photoCount} onCreate={() => {}} /> },
       { path: '/journeys/:id', element: <p>editor</p> },
     ],
     ['/albums/Central%20Park']
@@ -26,6 +26,13 @@ describe('SlideshowMenu', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Journey video' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/journeys/j5'));
     expect(create).toHaveBeenCalledWith(blankJourney(['Example Park']));
+  });
+
+  it('hides "Journey video" on Favourites (the Worker refuses it)', async () => {
+    show(4, '@favourites');
+    fireEvent.click(screen.getByRole('button', { name: 'Slideshow' }));
+    await screen.findByRole('menuitem', { name: 'Play all photos' });
+    expect(screen.queryByRole('menuitem', { name: 'Journey video' })).toBeNull();
   });
 
   it('is hidden for an empty album', () => {

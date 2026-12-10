@@ -121,12 +121,17 @@ describe('journeys', () => {
     expect((await create(OWNER, huge)).res.status).toBe(413);
   });
 
-  it('rejects 11 albums and 11 stops', async () => {
+  it('rejects 11 albums and 21 stops', async () => {
     const names = Array.from({ length: 11 }, (_, i) => `N${i}`);
     for (const n of names) await insertPhoto(`${n}-p`, n);
     expect((await create(OWNER, journey(names))).res.status).toBe(400);
-    const stops = Array.from({ length: 11 }, (_, i) => stop(`s${i}`, 'A'));
+    const stops = Array.from({ length: 21 }, (_, i) => stop(`s${i}`, 'A'));
     expect((await create(OWNER, journey(['A'], stops))).res.status).toBe(400);
+  });
+
+  it('stores 20 stops (an album added at 10 stops); the video limit of 10 is in the editor', async () => {
+    const stops = Array.from({ length: 20 }, (_, i) => stop(`s${i}`, 'A'));
+    expect((await create(OWNER, journey(['A'], stops))).res.status).toBe(200);
   });
 
   it('rejects legs that are not stops - 1, and picks outside the albums', async () => {

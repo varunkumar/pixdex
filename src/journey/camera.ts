@@ -1,4 +1,4 @@
-import { clamp, km } from './geo';
+import { clamp, km, nearLon } from './geo';
 import { at, type Segment, type Timeline } from './timeline';
 import type { JourneyData, LegMode, LngLat } from './types';
 
@@ -148,7 +148,16 @@ export function prepare(data: JourneyData): Prepared {
     return [0, 0] as LngLat;
   });
   const legs = data.legs.slice(0, Math.max(0, data.stops.length - 1));
-  const routes = legs.map((l, i) => routeOf(l.line.length >= 2 ? l.line : [pos[i], pos[i + 1]]));
+  // One continuous longitude space for the whole journey: each line starts at its stop, and the next stop moves to the
+  // end of the line. A leg across 180 then does not send the camera around the world.
+  const routes = legs.map((l, i) => {
+    const raw: LngLat[] = l.line.length >= 2 ? l.line : [pos[i], [nearLon(pos[i + 1][0], pos[i][0]), pos[i + 1][1]]];
+    const shift = nearLon(raw[0][0], pos[i][0]) - raw[0][0];
+    const line = shift ? raw.map(([x, y]): LngLat => [x + shift, y]) : raw;
+    const end = line[line.length - 1];
+    pos[i + 1] = [nearLon(pos[i + 1][0], end[0]), pos[i + 1][1]];
+    return routeOf(line);
+  });
   const flight = legs.map((l) => l.mode === 'flight');
   const legZoom = routes.map((r) => clamp(fitZoom(r.line) + 0.6, 3, 17));
   const endZoom = legZoom.map((z, i) => (flight[i] ? 10.5 : z));
