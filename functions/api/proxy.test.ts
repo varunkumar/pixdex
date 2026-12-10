@@ -141,6 +141,26 @@ describe('Pages Function identity', () => {
     expect(h.get('authorization')).toBe('Bearer secret-token');
   });
 
+  it('forwards PUT albums/place with the verified email', async () => {
+    const body = '{"album":"A","place":{"name":"P","lat":1,"lon":2}}';
+    const res = await onRequestPut({
+      request: new Request('https://pixdex.example.dev/api/albums/place', {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          'Cf-Access-Jwt-Assertion': await signJwt(key, validClaims({ email: 'friend@example.com' })),
+        },
+        body,
+      }),
+      env,
+    });
+    expect(res.status).toBe(200);
+    const [[url, init]] = upstreamCalls();
+    expect(String(url)).toBe('https://worker.example.dev/albums/place');
+    expect(init.body).toBe(body);
+    expect(new Headers(init.headers).get('x-viewer-email')).toBe('friend@example.com');
+  });
+
   it('forwards PUT and DELETE favorites/:id with the verified email, and refuses a deeper path', async () => {
     const send = async (fn: typeof onRequestPut, method: string, path: string) =>
       fn({
