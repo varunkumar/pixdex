@@ -64,3 +64,14 @@ export function at(timeline: Timeline, t: number): { segment: Segment; progress:
   const linear = span > 0 ? clamp((time - segment.start) / span, 0, 1) : 1;
   return { segment, progress: segment.kind === 'leg' ? ease(linear) : linear };
 }
+
+/**
+ * The parts of the music, in ms of the video, after a card of `leadMs` at each end: the intro with the first card, each
+ * stop with the leg after it, and the outro with the end card.
+ */
+export function musicSpans(timeline: Timeline, leadMs: number): { start: number; ms: number }[] {
+  const ms = (s: number) => Math.round(s * 1000);
+  const starts = timeline.segments.filter((s) => s.kind !== 'leg').map((s) => (s.kind === 'intro' ? 0 : leadMs + ms(s.start)));
+  const end = 2 * leadMs + ms(timeline.total);
+  return starts.map((start, i) => ({ start, ms: (i + 1 < starts.length ? starts[i + 1] : end) - start }));
+}

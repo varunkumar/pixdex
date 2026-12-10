@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LOOK } from '../../../journey/stops';
+import { plainStyle } from '../../../journey/style';
 import type { Journey, JourneyAlbumPhotos, JourneyData, JourneyPhoto, JourneyStop } from '../../../journey/types';
 import { workerApiClient } from '../../../services/api/WorkerApiClient';
 import { renderWithRouter } from '../../../test/renderWithProviders';
@@ -14,7 +15,44 @@ vi.mock('../JourneyStage', () => ({
   ),
 }));
 const routeAll = vi.hoisted(() => vi.fn(async (data: unknown) => data));
-vi.mock('../../../journey/services', async (orig) => ({ ...(await orig<object>()), routeAll }));
+const TILES = vi.hoisted(() => ({ version: 8, sources: { tiles: {} }, layers: [] }));
+vi.mock('../../../journey/services', async (orig) => ({
+  ...(await orig<object>()),
+  routeAll,
+  pickStyle: async () => ({ provider: 'openfreemap', style: TILES }),
+}));
+const support = vi.hoisted(() => ({ videoChoice: vi.fn(async (choices: unknown[]) => choices[0]) }));
+vi.mock('../../../mosaic/support', async (orig) => ({ ...(await orig<object>()), ...support }));
+const video = vi.hoisted(() => ({
+  makeVideo: vi.fn(async ({ source }: { source: { prepare: (t: number) => Promise<void> } }) => {
+    await source.prepare(0);
+    return { blob: new Blob(), silent: false };
+  }),
+}));
+vi.mock('../../../mosaic/video', () => video);
+const capture = vi.hoisted(() => ({ saveBlob: vi.fn() }));
+vi.mock('../../../mosaic/capture', async (orig) => ({ ...(await orig<object>()), ...capture }));
+vi.mock('../../../mosaic/cards', async (orig) => ({ ...(await orig<object>()), withCards: (source: unknown) => source }));
+const frames = vi.hoisted(() => ({ styles: [] as unknown[] }));
+vi.mock('../../../journey/frames', async (orig) => {
+  const real = await orig<typeof import('../../../journey/frames')>();
+  return {
+    ...real,
+    createJourneyFrames: (_data: unknown, _size: unknown, o: { style: unknown }) => {
+      const first = frames.styles.length === 0;
+      frames.styles.push(o.style);
+      return {
+        canvas: {},
+        prepare: async () => {
+          const style = await o.style;
+          if (first && style === TILES) throw new real.TilesFailed();
+        },
+        draw: () => undefined,
+        destroy: () => undefined,
+      };
+    },
+  };
+});
 
 const photo = (id: string, score: number): JourneyPhoto => ({ id, contentHash: `h-${id}`, dateTime: null, lat: null, lon: null, place: null, score });
 const album = (name: string): JourneyAlbumPhotos => ({ name, date: '2024-01-01', place: null, gps: [], top: [photo(`${name}-1`, 9), photo(`${name}-2`, 8), photo(`${name}-3`, 7)] });
@@ -126,5 +164,17 @@ describe('JourneyEditor', () => {
     const sent = routeAll.mock.calls[0][0] as JourneyData;
     expect(within(document.body).queryByText('approximate line')).toBeNull();
     expect(sent.legs[0].line).toEqual([]);
+  });
+
+  it('TilesFailed restarts on plain', async () => {
+    frames.styles.length = 0;
+    show(journey());
+    fireEvent.click(await screen.findByRole('button', { name: 'Download video' }));
+    await waitFor(() => expect(capture.saveBlob).toHaveBeenCalledTimes(1));
+    expect(frames.styles).toHaveLength(2);
+    expect(await frames.styles[1]).toEqual(plainStyle('light'));
+    expect(capture.saveBlob.mock.calls[0][1]).toMatch(/^pixdex-journey-.*\.mp4$/);
+    expect(screen.getByText('The map tiles did not load, so the video uses the plain map.')).toBeInTheDocument();
+    expect(screen.queryByText('Could not make the video.')).not.toBeInTheDocument();
   });
 });

@@ -13,6 +13,7 @@ import { useJourney } from '../../journey/useJourney';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import PageLoading from '../PageLoading';
 import { JourneyStage } from './JourneyStage';
+import { JourneyVideo } from './JourneyVideo';
 import { LookPanel } from './LookPanel';
 import { ServiceStatus } from './ServiceStatus';
 import { StopList } from './StopList';
@@ -118,11 +119,16 @@ export default function JourneyEditor() {
   }, [lostKey, addUrls]);
 
   const timeline = useMemo(() => (body ? buildTimeline(body.data) : null), [body]);
+  // One object for each change of the picks, so the stage and the video do not load their images again.
+  const stops = body?.data.stops;
+  const stagePhotos = useMemo(() => {
+    const m: Record<string, string> = {};
+    stops?.forEach((s) => s.picks.forEach((p) => urls[p.photoId] && (m[p.photoId] = urls[p.photoId])));
+    return m;
+  }, [stops, urls]);
   if (error) return <Alert color="red">Could not load the journey.</Alert>;
   if (!body || !timeline) return <PageLoading label="Loading the journey" />;
 
-  const stagePhotos: Record<string, string> = {};
-  body.data.stops.forEach((s) => s.picks.forEach((p) => urls[p.photoId] && (stagePhotos[p.photoId] = urls[p.photoId])));
   const full = body.albums.length >= MAX_ALBUMS;
   const checked = [...body.albums].sort((a, b) => (photos.get(a)?.date ?? '￿').localeCompare(photos.get(b)?.date ?? '￿'));
   const unchecked = (allNames.data ?? []).filter((n) => !body.albums.includes(n) && n.toLowerCase().includes(find.trim().toLowerCase()));
@@ -171,6 +177,7 @@ export default function JourneyEditor() {
           <Stack gap="xs" maw={360} style={{ position: 'sticky', top: 16 }}>
             <JourneyStage data={body.data} title={body.title} photos={stagePhotos} onPlay={() => void saveNow()} onProvider={setProvider} />
             <ServiceStatus map={provider} approx={approx} searchDown={searchDown} onRetry={() => editData(retryApprox)} />
+            {body.data.stops.length <= 10 && <JourneyVideo data={body.data} title={body.title} photos={stagePhotos} onStart={() => void saveNow()} />}
           </Stack>
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 'auto' }}>
