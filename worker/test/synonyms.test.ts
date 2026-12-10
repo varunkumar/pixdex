@@ -118,13 +118,14 @@ describe('searchPlan negation', () => {
     expect(searchPlan('birds without cages', negSets)).toEqual({
       tiers: ['"birds"'],
       exclude: 'search_primary : (("cages" OR "cage" OR "caged" OR "aviary" OR "chain-link fence"))',
+      anyTier: null,
     });
   });
 
   it('knows other negation words and a leading minus', () => {
     for (const q of ['birds no cage', 'birds not cage', 'birds except cage', 'birds excluding cage', 'birds -cage']) {
       const plan = searchPlan(q, { terms: {}, hard: [], soft: [] });
-      expect(plan, q).toEqual({ tiers: ['"birds"'], exclude: 'search_primary : ("cage")' });
+      expect(plan, q).toEqual({ tiers: ['"birds"'], exclude: 'search_primary : ("cage")', anyTier: null });
     }
   });
 
@@ -135,7 +136,7 @@ describe('searchPlan negation', () => {
   it('carries the exclusion over "or" and "and", but stops after the next word', () => {
     const empty: SynonymSets = { terms: {}, hard: [], soft: [] };
     expect(searchPlan('birds without cages or fences', empty).exclude).toBe('search_primary : ("cages" OR "fences")');
-    expect(searchPlan('without cages birds', empty)).toEqual({ tiers: ['"birds"'], exclude: 'search_primary : ("cages")' });
+    expect(searchPlan('without cages birds', empty)).toEqual({ tiers: ['"birds"'], exclude: 'search_primary : ("cages")', anyTier: null });
     expect(searchPlan('birds without cages in water', empty).tiers[0]).toBe('"birds" AND "water"');
   });
 
@@ -147,6 +148,7 @@ describe('searchPlan negation', () => {
     expect(searchPlan('no people', negSets)).toEqual({
       tiers: [],
       exclude: 'search_primary : (("people" OR "man" OR "woman"))',
+      anyTier: null,
     });
   });
 
@@ -156,5 +158,39 @@ describe('searchPlan negation', () => {
       '("red" AND "leopard") NOT search_primary : ("cage")',
       '("red" OR "leopard") NOT search_primary : ("cage")',
     ]);
+  });
+});
+
+describe('searchPlan "wild" and partial matches', () => {
+  const sets: SynonymSets = { terms: {}, hard: [['captive', 'cage', 'zoo enclosure']], soft: [] };
+
+  it('reads "wild" as "not captive"', () => {
+    expect(searchPlan('wild birds', sets)).toEqual({
+      tiers: ['"birds"'],
+      exclude: 'search_primary : (("captive" OR "cage" OR "zoo enclosure"))',
+      anyTier: null,
+    });
+  });
+
+  it('keeps "wild" as a word when nothing else is searched', () => {
+    expect(searchPlan('wild', sets)).toEqual({ tiers: ['"wild"'], exclude: null, anyTier: null });
+  });
+
+  it('names the any-word tier so the route can flag partial matches', () => {
+    expect(searchPlan('red leopard', sets).anyTier).toBe('"red" OR "leopard"');
+  });
+});
+
+describe('library word families', () => {
+  it('folds spellings and irregular plurals that the stemmer misses', () => {
+    expect(expandQueryTiers('saree')[0]).toContain('"sari"');
+    expect(expandQueryTiers('deepavali')[0]).toContain('"diwali"');
+    expect(expandQueryTiers('women')[0]).toContain('"woman"');
+    expect(expandQueryTiers('jewellery')[0]).toContain('"jewelry"');
+  });
+
+  it('expands a general word to its kinds, one way only', () => {
+    expect(expandQueryTiers('boat')[0]).toContain('"sailboat"');
+    expect(expandQueryTiers('sailboat')[0]).toBe('"sailboat"');
   });
 });

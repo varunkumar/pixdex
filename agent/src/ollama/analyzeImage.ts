@@ -19,7 +19,7 @@ const ANALYSIS_PROMPT = `Analyze this photo (mostly wildlife, but it may also sh
 - patterns: notable patterns or textures
 - season: if apparent from the environment or context (Indian seasons), otherwise an empty string
 - environment: detailed description of the habitat or setting
-- tags: relevant search keywords (max 15), including both specific and broader-category terms
+- tags: relevant search keywords (max 15), including both specific and broader-category terms. If an animal is in a zoo, cage, aviary, enclosure or tank, or is a pet held by people, include the tag "captive"
 - description: a detailed, professional description of the photo
 - watermark: true if a photographer's watermark, signature or logo is overlaid on the photo, otherwise false
 

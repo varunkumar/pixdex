@@ -492,6 +492,18 @@ describe('GET /search with excluded words', () => {
     expect((await ids('bird parrot -cage')).sort()).toEqual(['mention', 'wild']);
   });
 
+  it('flags results from the any-word tier as partial', async () => {
+    const strict = (await (await SELF.fetch('https://example.com/search?q=bird%20lake', { headers: readHeaders() })).json()) as any;
+    expect(strict.partial).toBeUndefined();
+    const loose = (await (await SELF.fetch('https://example.com/search?q=bird%20parrot', { headers: readHeaders() })).json()) as any;
+    expect(loose.partial).toBe(true);
+    expect(loose.total).toBeGreaterThan(0);
+  });
+
+  it('reads "wild" as "not captive"', async () => {
+    expect((await ids('wild birds')).sort()).toEqual(['mention', 'wild']);
+  });
+
   it('searches with only excluded words', async () => {
     const response = await SELF.fetch(`https://example.com/search?q=${encodeURIComponent('no birds')}`, {
       headers: readHeaders(),

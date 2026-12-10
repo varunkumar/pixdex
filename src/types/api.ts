@@ -70,6 +70,8 @@ export interface SearchResponse {
   results: SerializedPhoto[];
   /** Total rows matching the query and album filter, ignoring limit/offset. */
   total: number;
+  /** True when no photo has every search word, so the results match only some of them. */
+  partial?: boolean;
 }
 
 export type TimelineZoom = 'year' | 'month' | 'day';

@@ -406,6 +406,12 @@ const Search = () => {
 
       {!ai && hasCriteria && data && data.results.length === 0 && <Text c="dimmed">No photos match your search.</Text>}
 
+      {!ai && hasCriteria && data?.partial && data.results.length > 0 && (
+        <Text c="dimmed" size="sm" data-testid="partial-match">
+          No photo matches every word. These photos match some of them.
+        </Text>
+      )}
+
       {!ai && hasCriteria && data && data.results.length > 0 && <PhotoGrid photos={data.results} showAlbum />}
 
       {!ai && hasCriteria && data && (

@@ -46,8 +46,16 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the 
 - Excluded groups keep their family and category expansion. They become one FTS5 `NOT search_primary : (...)` on
   every tier, so the OR tier cannot bring an excluded photo back.
 - With only excluded groups, the route subtracts them with `photos.rowid NOT IN (SELECT rowid FROM photos_fts ...)`.
-- The captivity family (cage, aviary, enclosure, captive, chain-link fence) and the one-way `people` and `person`
-  categories come from the most used subjects of the library (2026-12-10).
+- "wild" with other words becomes an excluded group: the hard family that holds "captive". Alone, it is a word.
+- The vision prompt (`analyzeImage.ts`, `AppleDescribe.swift`) asks for the tag "captive" for an animal in a zoo,
+  cage, aviary, enclosure or tank. Photos indexed before 2026-12-10 have no such tag; their zoo, enclosure and cage
+  words do the same job.
+- The captivity family, the one-way `people`, `person`, `vehicle`, `car`, `boat` and `dog` categories, and the
+  spelling and plural families (sari, diwali, men, women) come from the most used subjects of the library
+  (2026-12-10). `npm run vocab-report` in `worker/` lists the top words that no group covers (one read of
+  `photos`, by hand only).
+- If the result comes from the OR tier (`anyTier`), the response has `partial: true`. The Search page then shows a
+  note above the grid.
 - Colour words have families (red, crimson, scarlet). Filler such as "shade" or "background" is ignored.
 - Colours are a list for the whole photo, not for a region. These are the vision model's words, not the
   dominant colors of [colors](colors.md).
