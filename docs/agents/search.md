@@ -41,6 +41,13 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the 
   1. All groups (AND).
   2. All groups without the soft action groups.
   3. Any group (OR, ranked by bm25).
+- Negation (`searchPlan`): "without", "no", "not", "except", "excluding", "exclude", "minus", "sans" or a
+  leading "-" marks the next group as excluded. "or", "nor" and "and" carry it to the group after. Other words end it.
+- Excluded groups keep their family and category expansion. They become one FTS5 `NOT search_primary : (...)` on
+  every tier, so the OR tier cannot bring an excluded photo back.
+- With only excluded groups, the route subtracts them with `photos.rowid NOT IN (SELECT rowid FROM photos_fts ...)`.
+- The captivity family (cage, aviary, enclosure, captive, chain-link fence) and the one-way `people` and `person`
+  categories come from the most used subjects of the library (2026-12-10).
 - Colour words have families (red, crimson, scarlet). Filler such as "shade" or "background" is ignored.
 - Colours are a list for the whole photo, not for a region. These are the vision model's words, not the
   dominant colors of [colors](colors.md).
@@ -121,6 +128,19 @@ Pipeline (`pipeline.ts`):
 - People use `idx_faces_person_status_created`. Known uses `idx_faces_known_shown`.
 - `onThisDay` cannot use an index, so its cost follows the size of the filtered set.
 - The test D1 has no `ANALYZE` data. Real D1 rows and CPU are not measured.
+
+### Excluded words (measured on the production D1, 2026-12-10, about 30K photos)
+
+| Query | Rows read | D1 time |
+|---|---|---|
+| `birds without cages` (count before and after the NOT) | 6,272 | 10 ms |
+| `no people` (only excluded words, `NOT IN` count) | 63,376 | 53 ms |
+
+- With words to find, the NOT is part of the one MATCH. It adds no query and reads only FTS index pages.
+- With only excluded words, the request reads every visible photo twice (page and `COUNT(*)`), as other filtered
+  searches do. It is rare. If it becomes common, cache the total.
+- 58 bird photos keep a captivity word only in `search_text` (often "zoo" from the album). They stay in the results
+  by design.
 
 ### Timeline
 
