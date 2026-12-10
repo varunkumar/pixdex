@@ -13,7 +13,7 @@ export interface OverlayFrame {
   lines: { mode: LegMode; pts: Pt[] }[];
   /** A numbered pin for each stop in front of the camera. `hop` is the lift of the current pin, in pixels (negative). */
   pins: { x: number; y: number; n: number; future: boolean; current: boolean; hop: number }[];
-  /** `image` is a key of the images map: sedan, suv, plane or walk0 to walk7. */
+  /** `image` is a key of the images map: sedan, suv, plane, train or walk0 to walk7. */
   vehicle: { x: number; y: number; image: string; rotate: number; flip: boolean; alt: number } | null;
   /** `photos` are photo ids: keys of the images map. `at` is the progress in the stop, for the pop. */
   card: { x: number; y: number; n: number; photos: string[]; caption: string; at: number } | null;
@@ -185,7 +185,7 @@ export function buildOverlay(
       const step = v.moving ? Math.floor(t * 16) % WALK_SWINGS.length : 2;
       vehicle = { x, y, image: `walk${step}`, rotate: 0, flip: angle > 180, alt: 0 };
     } else {
-      vehicle = { x, y, image: v.mode === 'flight' ? 'plane' : data.look.car, rotate: angle, flip: false, alt: v.alt };
+      vehicle = { x, y, image: v.mode === 'flight' ? 'plane' : v.mode === 'train' ? 'train' : data.look.car, rotate: angle, flip: false, alt: v.alt };
     }
   }
   let card: OverlayFrame['card'] = null;
@@ -266,6 +266,16 @@ export function drawOverlay(ctx: Ctx, o: OverlayFrame, images: Map<string, Canva
       ctx.strokeStyle = RED;
       ctx.lineWidth = 4.5;
       ctx.stroke();
+      if (l.mode === 'train') {
+        // Rail ties: short light dashes across the red line.
+        ctx.setLineDash([2, 6]);
+        ctx.strokeStyle = dark ? 'rgba(11,13,17,.85)' : 'rgba(255,255,255,.9)';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'butt';
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineCap = 'round';
+      }
     }
   }
   for (const pin of o.pins) drawPin(ctx, pin);
@@ -274,7 +284,7 @@ export function drawOverlay(ctx: Ctx, o: OverlayFrame, images: Map<string, Canva
   const img = v && images.get(v.image);
   if (v && img) {
     const walker = v.image.startsWith('walk');
-    const [w, h] = walker ? VEHICLE_SIZE.walker : VEHICLE_SIZE[v.image as 'sedan' | 'suv' | 'plane'];
+    const [w, h] = walker ? VEHICLE_SIZE.walker : VEHICLE_SIZE[v.image as 'sedan' | 'suv' | 'plane' | 'train'];
     const k = 1 + 0.7 * v.alt;
     ctx.save();
     ctx.translate(v.x, v.y);

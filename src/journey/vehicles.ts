@@ -1,10 +1,10 @@
 import { clamp } from './geo';
 
 /** The vehicle images, drawn pointing north. The video draws them on a canvas, so they have no CSS animation. */
-export type VehicleKind = 'sedan' | 'suv' | 'plane';
+export type VehicleKind = 'sedan' | 'suv' | 'plane' | 'train';
 
 /** The size of each image in CSS pixels at scale 1. */
-export const VEHICLE_SIZE = { sedan: [22, 44], suv: [22, 44], plane: [54, 54], walker: [31, 54] } as const;
+export const VEHICLE_SIZE = { sedan: [22, 44], suv: [22, 44], plane: [54, 54], train: [18, 76], walker: [31, 54] } as const;
 
 function shade(hex: string, f: number): string {
   const n = parseInt(hex.slice(1), 16);
@@ -54,8 +54,29 @@ function plane(c: string): string {
 <path d="M37 9 Q40 5.5 43 9 L43 12 L37 12Z" fill="${GLASS}"/>`);
 }
 
+/** A short train from above: a locomotive with a windscreen at the front, and two coaches with roof vents. */
+function train(c: string): string {
+  const dark = shade(c, 0.7);
+  const lite = shade(c, 1.2);
+  const [w, h] = VEHICLE_SIZE.train;
+  const coach = (y: number) =>
+    `<rect x="3" y="${y}" width="18" height="30" rx="2.5" fill="${c}" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>
+<rect x="7" y="${y + 4}" width="10" height="22" rx="1.5" fill="${lite}" opacity=".85"/>
+<rect x="10" y="${y + 8}" width="4" height="3" rx=".8" fill="${dark}"/><rect x="10" y="${y + 19}" width="4" height="3" rx=".8" fill="${dark}"/>`;
+  return svg(w, h, '0 0 24 100', `
+<path d="M3 34 L3 12 Q3 2 12 2 Q21 2 21 12 L21 34Z" fill="${c}" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>
+<path d="M6 11 Q12 5 18 11 L17 15 Q12 13 7 15Z" fill="${GLASS}"/>
+<rect x="8" y="18" width="8" height="12" rx="1.5" fill="${dark}"/>
+<rect x="10" y="34" width="4" height="2" fill="#4a4f57"/>
+${coach(36)}
+<rect x="10" y="66" width="4" height="2" fill="#4a4f57"/>
+${coach(68)}`);
+}
+
 export function vehicleSvg(kind: VehicleKind, color: string): string {
-  return kind === 'plane' ? plane(color) : car(kind, color);
+  if (kind === 'plane') return plane(color);
+  if (kind === 'train') return train(color);
+  return car(kind, color);
 }
 
 /**

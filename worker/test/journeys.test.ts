@@ -121,6 +121,15 @@ describe('journeys', () => {
     expect((await create(OWNER, { ...body, data: { ...body.data, cards: bad } })).res.status).toBe(400);
   });
 
+  it('keeps a train leg and a train colour, and rejects an unknown mode', async () => {
+    const body = journey(['A', 'B']);
+    const look = { ...LOOK, colors: { ...LOOK.colors, train: '#f26b1d' } };
+    const legs = [{ ...leg, mode: 'train' }];
+    const { id } = await create(OWNER, { ...body, data: { ...body.data, legs, look } });
+    expect(await (await read(OWNER, id)).json()).toMatchObject({ data: { legs: [{ mode: 'train' }], look } });
+    expect((await create(OWNER, { ...body, data: { ...body.data, legs: [{ ...leg, mode: 'boat' }] } })).res.status).toBe(400);
+  });
+
   it('post with an album the user cannot see gives 404', async () => {
     expect((await create(VIEWER, journey(['A', 'C']))).res.status).toBe(404);
     expect((await create(OWNER, journey(['Nope']))).res.status).toBe(404);
