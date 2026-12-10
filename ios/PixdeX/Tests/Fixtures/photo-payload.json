@@ -38,5 +38,12 @@
   "exposureTime": 0.008,
   "iso": 50,
   "latitude": 11.67,
-  "longitude": 76.63
+  "longitude": 76.63,
+  "palette": {
+    "version": 1,
+    "colors": [
+      { "name": "orange", "hex": "#D9822B", "share": 52 },
+      { "name": "green", "hex": "#4F7A3A", "share": 31 }
+    ]
+  }
 }
