@@ -1,0 +1,97 @@
+# Agent: album journey
+
+Read this file before you change journeys, the album place or the public map services. Read [shows](shows.md) for the
+music and the video exporter. The core rules are in [`AGENTS.md`](../../AGENTS.md). Design:
+[album journey](../superpowers/specs/2026-12-10-album-journey-design.md).
+
+## Parts
+
+| File or route | Task |
+|---|---|
+| `src/journey/stops.ts` | GPS stops, album stops, cap of 10, candidates, new legs. Pure |
+| `src/journey/geo.ts` | Distance, default mode, flight arc, approximate line, smoothing. Pure |
+| `src/journey/timeline.ts` | Times of intro, stops, legs and outro; pace, overrides, music spans. Pure |
+| `src/journey/camera.ts`, `overlay.ts`, `images.ts` | Camera of a time, the overlay drawing, vehicle and photo images |
+| `src/journey/services.ts`, `style.ts` | Tile provider chain, OSRM, Photon, timeouts, plain and night styles |
+| `src/journey/frames.ts` | `createJourneyFrames`: the video frame source with an offscreen map |
+| `src/journey/useJourney.ts`, `edit.ts` | Load and autosave; pure stop and leg edits |
+| `src/components/journey/` | `JourneysPage`, `JourneyEditor`, `JourneyStage`, `JourneyVideo`, `StopList`, `LookPanel` |
+| `GET /journeys`, `POST /journeys` | `worker/src/routes/journeys.ts`, `worker/src/db/journeys.ts` |
+| `GET`, `PUT`, `DELETE /journeys/:id` | Same files |
+| `GET /journeys/photos?albums=` | Same files. One `albums=` parameter for each album |
+| `PUT /albums/place` | `worker/src/routes/album-place.ts` |
+| Tables | `journeys`, `albums.place` (migration `0030_journeys.sql`) |
+
+## Rules
+
+- A journey belongs to its creator. Another user gets 404 for it. Every album of a journey must be visible on write.
+- Writes use `guardedWrite`. Only `PUT /albums/place` writes `albums.place`, for the album owner (403 for a viewer).
+- The Worker does not call a map, route or search service. Only the browser does. No secret goes to them.
+- Each public service has a fallback. A failed service never blocks an edit, a save or a video.
+- The screen and the video draw through one overlay (`buildOverlay`, `drawOverlay`). Do not add map layers for these.
+- Limits: 10 albums, 10 stops, 2 photos for each stop, 256 kB of `data`. The Worker checks the size before it parses.
+- `GET /journeys/photos` is the one approved server pick of photos (top 10 by combined score). See
+  [slideshow](slideshow.md). It runs on create and on "add album" only, not on each open.
+- `?albums=` repeats, one name each. Do not use a comma list: album names can hold commas.
+- Load `maplibre-gl` only in the lazy journey routes.
+
+## Behaviour
+
+### Stops and legs
+
+- A GPS album gives one stop for each cluster. The radius is 4% of the album spread, from 25 m to 25 km.
+- An album with no GPS gives one album stop at `albums.place`. A stop with no place shows "needs a place".
+- A manual stop has a name, a place and picks from any journey album.
+- Default mode: walk below 2 km, car up to 300 km, else flight. The user can change it for each leg.
+- Walk and car legs ask OSRM for a route, then smooth it. A flight is a great-circle arc. No route call.
+- A route failure gives a soft curve and a "~" distance, with "Retry routes".
+
+### Public services
+
+| Service | Use | Fallback |
+|---|---|---|
+| OpenFreeMap | Style, tiles, fonts | VersaTiles |
+| VersaTiles | Second tile provider | Plain style (no network) |
+| OSRM (`routing.openstreetmap.de`) | Walk and car routes, 10 s timeout, 2 retries | Approximate line |
+| Photon (`photon.komoot.io`) | Place search, on confirm only | `lat, lon` text or "Drop a pin" |
+
+- `pickStyle` probes each style URL with a 4 s timeout. A status line shows the provider and the route state.
+- Places and routes of a journey go to these hosts. The photos do not.
+
+### Saving
+
+- The editor saves 1.5 s after the last change, and at once before Play and Video. The last write wins.
+- An album that the user can no longer see stays in the journey. `GET /journeys/:id` drops its picks and names it in
+  `hiddenAlbums`. `PUT` merges the stored picks back, so an autosave never loses them.
+
+### Video
+
+- `JourneyVideo` uses `useShowExport` with `TALL_CHOICES` (1080 x 1920, H.264). It hides without an encoder and
+  above 10 stops.
+- The offscreen map is 360 x 640 CSS px with `pixelRatio` 3, so labels match the stage.
+- `prepare(t)` moves the camera, calls `map.redraw()`, and waits for the tiles (events and a 500 ms poll), 15 s at most.
+- A tile timeout throws `TilesFailed`. The page then makes the video again from frame 0 on the plain style, and stays
+  on it for the visit. `useShowExport` hides the error, so a `prepare` wrapper sets the retry flag.
+- Originals of the picks load 2 at a time, at most 20, as 720 px copies. A failed original keeps the thumbnail.
+- The end card shows the map attribution. The music choice is not saved.
+- Hidden tab: not tested. The video loop uses map events and a 500 ms timer, and a browser slows timers in a
+  hidden tab. Keep the tab visible until the video is done.
+
+## Costs
+
+| Request | D1 rows | Worker CPU |
+|---|---|---|
+| `GET /journeys` | At most 50 rows (`idx_journeys_owner`) | Small, no `data` column |
+| `GET /journeys/:id` | 1 primary-key row, 1 albums read | Parse of at most 256 kB of JSON |
+| `POST`, `PUT /journeys/:id` | 1 albums read (+1 primary-key read for `PUT`), 1 row written | zod check of at most 256 kB |
+| `DELETE /journeys/:id` | 1 row written | Small |
+| `GET /journeys/photos` | The GPS photos of the albums (at most 2,000 each) + 10 per album | One pass over the rows |
+| `PUT /albums/place` | 1 read, 1 write | Small |
+
+- `EXPLAIN QUERY PLAN` (local D1, 2026-12-10): the photo queries search `idx_photos_album`, the list searches
+  `idx_journeys_owner`, the albums read uses the primary key.
+- Not measured: Worker CPU of `GET /journeys/photos` on a large album. Use `wrangler tail` on the live Worker.
+- No hot path changes. Search, albums, timeline and the shows have no new reads.
+- Browser: the journey chunk is 1,082 kB (293 kB gzip) with MapLibre (build of 2026-12-10). A video loads map tiles
+  and at most 20 originals.
+- Mock video (2026-12-10, Chrome on a Mac, 2 stops, 409 km flight): 17.8 s of 1080 x 1920 MP4, 22 MB, made in 14 s.

@@ -23,12 +23,10 @@ A favourite never gives access to a photo. See [favourites](favourites.md).
 - Store emails in lowercase and compare them exactly. Do not wrap them in `lower()`.
 - Migration 0016 triggers stop any other write. `shared_with` is valid JSON or NULL.
 - Scope every read to the viewer (`scopeFor`, `photoAccess`, `canEditFor`). There is no unscoped fast path.
-- An invisible resource is 404. A write by a viewer is 403.
+- An invisible resource is 404. A write by a viewer is 403. A journey is visible to its creator only.
 - Each non-ingest write authorizes itself in its handler (`albumRole`, `faceRoles`, `personRole`).
 - Register each such write with `guardedWrite` (`guardedWrites` in `worker/src/index.ts`). A test fails if not.
 - `POST /enroll` is the only exception. It authorizes by token.
-- Hide controls that a user cannot use. Do not disable them.
-- Draw avatars in the browser. Do not call an external avatar service.
 - The Worker never reads `OWNER_EMAIL`. `ADMIN_EMAIL` is a separate setting.
 - `CF_API_TOKEN` is a Worker secret only. It can add anyone to the group.
 
@@ -83,11 +81,11 @@ Only these routes go through. `/ingest/*` is never reachable. `GET access/photo/
 | GET | `photos/:id`, `photos/:id/faces`, `thumbnails/:hash`, `faces/:id/crop`, `originals/:id` (through the tunnel) |
 | GET | `people`, `people/groups`, `people/ignored`, `people/review-queue`, `people/known`, `people/mosaic` |
 | GET | `people/galaxy`, `people/together`, `people/:id/faces`, `people/:id/auto-faces`, `albums/carousel` |
-| GET | `admin/requests` |
-| PUT | `albums/cover`, `albums/shares`, `albums/framing`, `people/:id/label` |
+| GET | `admin/requests`, `journeys`, `journeys/:id` (also `journeys/photos`) |
+| PUT | `albums/cover`, `albums/shares`, `albums/framing`, `albums/place`, `people/:id/label`, `journeys/:id` |
 | PATCH | `photos/:id`, `people/:id` |
-| DELETE | `people/:id`, `people/:id/label` |
-| POST | `people`, `people/:id/faces`, `people/:id/match`, `people/:id/cover`, `people/:id/auto-faces/review` |
+| DELETE | `people/:id`, `people/:id/label`, `journeys/:id` |
+| POST | `journeys`, `people`, `people/:id/faces`, `people/:id/match`, `people/:id/cover`, `people/:id/auto-faces/review` |
 | POST | `faces/:id/assign`, `faces/:id/reject`, `faces/:id/unassign`, `faces/ignore`, `faces/restore` |
 | POST | `admin/requests/:id/approve`, `deny`, `revoke` |
 

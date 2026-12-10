@@ -30,6 +30,7 @@ Read this note before you change the album page, the cover banner, framing, albu
 | Banner storage | `src/services/heroImage.ts`, `heroStore.ts`, `framing.ts` |
 | Tabs and filter | `src/components/AlbumPhotos.tsx`, `AlbumTiles.tsx`, `AlbumFilterChip.tsx`, `src/services/albumFilter.ts` |
 | `PUT /albums/framing` | `worker/src/routes/framing.ts`, `worker/src/db/framing.ts` |
+| `PUT /albums/place` | `worker/src/routes/album-place.ts`. Used by [journeys](journey.md) |
 | `GET /albums/contents` | `worker/src/routes/album-contents.ts` |
 | `GET /albums/carousel` | `worker/src/routes/carousel.ts` |
 | `species=` on `GET /search` | `worker/src/db/species.ts` (`speciesFilterSql`) |
@@ -41,6 +42,8 @@ Read this note before you change the album page, the cover banner, framing, albu
 - Only the owner changes framing (`guardedWrite`). Only `PUT /albums/framing` writes `albums.cover_framing`.
 - Person names in `/albums/contents` come only from `PERSON_NAME_SQL`. Never select `p.name` raw.
 - Both routes are read-only, except `PUT /albums/framing`.
+- `albums.place` (migration `0030`) is JSON `{ name, lat, lon }`, owner-edited like `cover_framing`. The triggers
+  do not name it, so a refresh keeps it. It goes with the album row. Only `PUT /albums/place` writes it; null clears it.
 - The album page has one filter at a time. Precedence is people, then known, then species.
 
 ## Behaviour
