@@ -12,7 +12,7 @@ export function fmtWhen(iso: string | null): string | null {
   return m[4] ? `${day}, ${m[4]}:${m[5]}` : day;
 }
 
-export const MODE_ICON: Record<LegMode, string> = { walk: '🚶', car: '🚗', flight: '✈️' };
+export const MODE_ICON: Record<LegMode, string> = { walk: '🚶', car: '🚗', train: '🚆', flight: '✈️' };
 
 /** The leg line of a closed stop row. `retry` marks an approximate route that the editor tries again. */
 export function legLine(leg: JourneyLeg, pace: number, placed: boolean): { text: string; retry: boolean } {

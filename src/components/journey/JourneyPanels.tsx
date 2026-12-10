@@ -1,6 +1,7 @@
 import { ColorSwatch, Group, Stack, Text, UnstyledButton } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { MdCheck, MdPalette, MdTimer } from 'react-icons/md';
+import { trainColor } from '../../journey/stops';
 import { REEL_MAX } from '../../journey/timeline';
 import type { JourneyLook, Pace } from '../../journey/types';
 import { Panel } from '../mosaic/ShowControls';
@@ -16,6 +17,7 @@ const COLOURS = [
 ] as const;
 const KINDS = [
   ['car', 'Car'],
+  ['train', 'Train'],
   ['plane', 'Plane'],
   ['walk', 'Walker'],
 ] as const;
@@ -62,7 +64,9 @@ export function StylePanel({ look, onLook }: { look: JourneyLook; onLook: (look:
               SUV
             </Choice>
           </Group>
-          {KINDS.map(([kind, label]) => (
+          {KINDS.map(([kind, label]) => {
+            const current = kind === 'train' ? trainColor(look) : look.colors[kind];
+            return (
             <Group key={kind} gap={6} wrap="nowrap">
               <Text size="xs" c="gray.4" w={56}>
                 {label}
@@ -76,16 +80,17 @@ export function StylePanel({ look, onLook }: { look: JourneyLook; onLook: (look:
                   size={20}
                   withShadow={false}
                   aria-label={`${label} colour ${name}`}
-                  aria-pressed={look.colors[kind] === hex}
+                  aria-pressed={current === hex}
                   onClick={() => onLook({ ...look, colors: { ...look.colors, [kind]: hex } })}
                   className="pdx-journey-swatch"
                 >
                   {/* A check marks the picked colour, so it does not look like the focus ring. */}
-                  {look.colors[kind] === hex && <MdCheck size={14} color={name === 'White' || name === 'Yellow' ? '#000' : '#fff'} aria-hidden />}
+                  {current === hex && <MdCheck size={14} color={name === 'White' || name === 'Yellow' ? '#000' : '#fff'} aria-hidden />}
                 </ColorSwatch>
               ))}
             </Group>
-          ))}
+            );
+          })}
         </Stack>
       )}
     </Panel>

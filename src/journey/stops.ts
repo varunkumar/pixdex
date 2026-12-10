@@ -271,7 +271,11 @@ export function candidates(stop: JourneyStop, albums: JourneyAlbumPhotos[], stop
   return [...pool].sort(byScore).slice(0, TOP);
 }
 
-export const DEFAULT_LOOK: JourneyLook = { theme: 'light', car: 'sedan', colors: { car: '#d7262e', plane: '#1f5fd6', walk: '#1f9d55' } };
+/** The train colour of a journey saved before the train mode. */
+export const TRAIN_COLOR = '#f26b1d';
+export const trainColor = (look: JourneyLook): string => look.colors.train ?? TRAIN_COLOR;
+
+export const DEFAULT_LOOK: JourneyLook = { theme: 'light', car: 'sedan', colors: { car: '#d7262e', plane: '#1f5fd6', walk: '#1f9d55', train: TRAIN_COLOR } };
 
 /** The body of a new journey. The editor builds the stops when it loads the photos. */
 export function blankJourney(albums: string[]): JourneyBody {

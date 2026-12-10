@@ -233,7 +233,7 @@ describe('blankJourney', () => {
         version: 1,
         stops: [],
         legs: [],
-        look: { theme: 'light', car: 'sedan', colors: { car: '#d7262e', plane: '#1f5fd6', walk: '#1f9d55' } },
+        look: { theme: 'light', car: 'sedan', colors: { car: '#d7262e', plane: '#1f5fd6', walk: '#1f9d55', train: '#f26b1d' } },
         pace: 1,
       },
     });
