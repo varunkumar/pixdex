@@ -37,8 +37,7 @@ export function mapPointsSql(user: { email: string }, album: string | undefined,
 }
 
 // GET /map/points?album=&people=&known= : [id, lat, lon] of every GPS photo the viewer can see, best score first.
-// D1: one statement. It reads the photos of each album that the viewer can see (idx_photos_album), about 36,000 rows
-// for the owner on 2026-12-10 with no filter.
+// D1: one statement. It reads only the GPS photos of each album that the viewer can see (idx_photos_gps_album, 0031).
 export async function mapPointsRoute(c: Context<{ Bindings: Env }>) {
   const user = userOf(c);
   const people = parsePeople(c.req.query('people'));

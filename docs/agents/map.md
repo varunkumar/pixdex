@@ -19,6 +19,7 @@ Read this note before you change the `/map` page, `GET /map/points`, `GET /map/p
 
 - Scope both routes to the viewer. A photo in an album that the viewer cannot see is never sent.
 - A photo has GPS only by `WITH_GPS_SQL`: both values set, and not `0,0`. Use it in every map query.
+- Keep the `WHERE` of `idx_photos_gps_album` (migration `0031`) the same as `WITH_GPS_SQL`. Else SQLite does not use it.
 - The map has no date filter. Dates belong to the Timeline.
 - Pins show counts, not thumbnails. Thumbnails for a whole area would cost one request for each pin.
 - Load MapLibre only in lazy routes. The main chunk must not hold it.
@@ -55,17 +56,18 @@ Read this note before you change the `/map` page, `GET /map/points`, `GET /map/p
 
 ## Costs
 
-Measured on production D1 on 2026-12-10: 32,745 photos, 2,441 with GPS.
+Measured on production D1 on 2026-12-10: 32,745 photos, 2,441 with GPS. The first row was measured before `0031`.
 
 | Request | Cost |
 |---|---|
 | `/map/points`, owner, no filter | 1 statement, 36,070 rows read, 90 ms D1 time, 2,441 points, about 144 KB JSON before gzip |
-| `/map/points` with `album=` | Reads only that album's photos (`idx_photos_album`) |
+| `/map/points` after `0031` | Only the GPS photos of each visible album (`idx_photos_gps_album`): about 2,441 photo rows. Not measured yet |
+| `/map/points` with `album=` | Only that album's GPS photos (`idx_photos_gps_album`) |
 | `/map/photos` | 1 statement, 60 primary-key reads at most, 0 written |
-| `hasGps` | 1 more statement in the `/albums/contents` batch (`idx_photos_album`). It stops at the first GPS photo. An album with no GPS photo reads all its photos: up to N more rows for N photos |
+| `hasGps` | 1 more statement in the `/albums/contents` batch. A covering read of `idx_photos_gps_album`: no photo rows, at most 1 index entry |
+| `idx_photos_gps_album` | One entry for each GPS photo (2,441). A photo write changes it only if the photo has GPS |
 | `MapPage` chunk | 14.8 KB (5.7 KB gzip). MapLibre is the shared lazy chunk of journeys (275 KB gzip) |
 
-- The unfiltered read is all visible photos, not only the GPS photos. If it grows past about 50,000 rows, add a
-  partial index on the GPS photos ([design](../superpowers/specs/2026-12-10-photo-map-design.md)).
+- To measure after the deploy: `wrangler d1 execute` with the points query prints `rows_read`.
 - Worker CPU: one JSON encode of the points. At the 50,000 cap it is about 3 MB. Not measured on the Worker.
-- `worker/test/query-plans.test.ts` pins the album index plan of the points query.
+- `worker/test/query-plans.test.ts` pins `idx_photos_gps_album` for the points query and `hasGps`.

@@ -5,7 +5,7 @@ import { KNOWN_COUNTS_SQL } from '../src/routes/known';
 import { knownFilterSql } from '../src/db/known';
 import { speciesFilterSql } from '../src/db/species';
 import { photoAccess, scopeFor, visibleAlbumsSql } from '../src/db/visibility';
-import { KNOWN_COUNTS_ALBUM_SQL, KNOWN_COVERS_SQL, PEOPLE_COUNTS_SQL, PEOPLE_COVERS_SQL, SPECIES_SQL } from '../src/routes/album-contents';
+import { HAS_GPS_SQL, KNOWN_COUNTS_ALBUM_SQL, KNOWN_COVERS_SQL, PEOPLE_COUNTS_SQL, PEOPLE_COVERS_SQL, SPECIES_SQL } from '../src/routes/album-contents';
 import { GROUP_CANDIDATES_SQL, MATCH_CANDIDATES_SQL, MATCH_MOVED_SQL, MATCH_UNNAMED_SQL, ignoredFacesSql, autoFacesSql, CONFIRM_AUTO_SQL, REJECT_AUTO_INSERT_SQL, REJECT_AUTO_SQL, REVIEW_QUEUE_SQL } from '../src/routes/people';
 import { IGNORE_FACES_SQL, personPhotoFacesSql, RESTORE_FACES_SQL } from '../src/routes/faces';
 import { CHOOSE_REFERENCES_SQL, DROP_REFERENCES_SQL } from '../src/people/referenceSelection';
@@ -487,15 +487,26 @@ describe('search by color walks idx_photo_colors_color_share', () => {
 });
 
 describe('map points query plans', () => {
-  it('map points with an album search an album index', async () => {
+  // idx_photos_gps_album holds only the GPS photos, so these reads skip the photos with no location.
+  const GPS_INDEX = /SEARCH (photos|ph) USING (COVERING )?INDEX idx_photos_gps_album \(album=\?[^)]*\)/;
+
+  it('map points with an album search the GPS album index', async () => {
     const q = mapPointsSql(U, 'A', [], []);
-    expect(await plan(q.sql, ...q.params)).toMatch(/SEARCH photos USING (COVERING )?INDEX idx_photos_album\w* \(album=\?\)/);
+    expect(await plan(q.sql, ...q.params)).toMatch(GPS_INDEX);
   });
 
-  it('map points with no filter search the album index once per visible album', async () => {
+  it('map points with no filter search the GPS album index once per visible album', async () => {
     const q = mapPointsSql(U, undefined, [], []);
     const p = await plan(q.sql, ...q.params);
-    expect(p).toMatch(/SEARCH photos USING (COVERING )?INDEX idx_photos_album\w* \(album=\?\)/);
+    expect(p).toMatch(GPS_INDEX);
     expect(p).not.toMatch(/SCAN photos/);
+  });
+
+  it('hasGps reads only the GPS album index, with no photo rows', async () => {
+    const s = scopeFor(U, 'ph.album');
+    const pick = albumPick(U, 'A', 'ph.album', 'ph.id');
+    const p = await plan(HAS_GPS_SQL(s.sql, pick.sql), ...pick.params, ...s.params);
+    expect(p).toMatch(/SEARCH ph USING COVERING INDEX idx_photos_gps_album \(album=\?[^)]*\)/);
+    expect(p).not.toMatch(/SCAN ph\b/);
   });
 });
