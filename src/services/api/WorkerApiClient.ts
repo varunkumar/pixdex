@@ -24,6 +24,7 @@ import type {
   CarouselPage,
   GalaxyData,
   TogetherData,
+  AlbumPlace,
 } from '../../types/api';
 import type { Framing } from '../framing';
 
@@ -236,6 +237,11 @@ export class WorkerApiClient {
   /** Saves where the album's cover sits in the banner; refused (409) once the cover is another photo. */
   async setAlbumFraming(album: string, contentHash: string, framing: Framing): Promise<void> {
     await this.sendJson('PUT', '/albums/framing', { album, contentHash, ...framing });
+  }
+
+  /** Saves the place of an album with no GPS (owner only). Null clears it. */
+  async setAlbumPlace(album: string, place: AlbumPlace | null): Promise<void> {
+    await this.sendJson('PUT', '/albums/place', { album, place });
   }
 
   /** Adds or removes the caller's own favourite. Idempotent. A refusal rejects with the status (409 at the cap). */

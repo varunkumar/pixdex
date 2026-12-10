@@ -49,6 +49,16 @@ describe('WorkerApiClient', () => {
     });
   });
 
+  it('setAlbumPlace PUTs the album and the place', async () => {
+    fetchMock.mockResolvedValue({ ok: true, type: 'basic' });
+    await client.setAlbumPlace('Park', { name: 'Central Park', lat: 40.78, lon: -73.97 });
+    expect(fetchMock).toHaveBeenCalledWith('/api/albums/place', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"album":"Park","place":{"name":"Central Park","lat":40.78,"lon":-73.97}}',
+    });
+  });
+
   it('setAlbumFraming rejects with the status of a refusal', async () => {
     fetchMock.mockResolvedValue({ ok: false, type: 'basic', status: 409 });
     await expect(client.setAlbumFraming('Kanha', 'abc', { x: 20, y: 70, zoom: 1.5 })).rejects.toMatchObject({

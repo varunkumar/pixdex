@@ -173,9 +173,10 @@ export const onRequestGet = async ({ request, env }: Context): Promise<Response>
 // Browser writes. Each method has its own narrow allowlist. Bodies are JSON only,
 // so a cross-origin form post cannot trigger them (it would need a CORS preflight).
 const WRITE_PATHS: Record<'PUT' | 'POST' | 'PATCH' | 'DELETE', RegExp[]> = {
-  // Choosing an album's cover; sharing an album and framing its cover (both owner-only, enforced by the Worker); a
-  // viewer's own name for a person; adding a photo to the viewer's own favourites (the Worker checks that it is visible).
-  PUT: [/^albums\/cover$/, /^albums\/shares$/, /^albums\/framing$/, /^people\/[^/]+\/label$/, /^favorites\/[^/]+$/],
+  // Choosing an album's cover; sharing an album, framing its cover and its journey place (owner-only, enforced by the
+  // Worker); a viewer's own name for a person; adding a photo to the viewer's own favourites (the Worker checks that
+  // it is visible).
+  PUT: [/^albums\/cover$/, /^albums\/shares$/, /^albums\/framing$/, /^albums\/place$/, /^people\/[^/]+\/label$/, /^favorites\/[^/]+$/],
   // Creating people, assigning faces to people, and face review.
   POST: [
     // Forgetting the viewer's own cached dashboard facts, so that they are calculated again.
