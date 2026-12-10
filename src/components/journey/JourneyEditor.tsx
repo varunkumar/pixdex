@@ -7,7 +7,7 @@ import { addManualStop, placeStop } from '../../journey/edit';
 import { dateSpan } from '../../journey/overlay';
 import { retryApproxRoutes, ROUTE_RETRY_AFTER, routeAll, type StyleProvider } from '../../journey/services';
 import { creditOf } from '../../journey/style';
-import { addAlbum, buildStops, relink, removeAlbum } from '../../journey/stops';
+import { addAlbum, addSpot, buildStops, relink, removeAlbum, spareSpots } from '../../journey/stops';
 import { buildTimeline } from '../../journey/timeline';
 import { MAX_ALBUMS, type AlbumPlace, type JourneyAlbumPhotos, type JourneyData, type JourneyPhoto, type JourneyStop } from '../../journey/types';
 import { TRACKS, type TrackId } from '../../mosaic/music/tracks';
@@ -15,6 +15,7 @@ import { thumbUrl } from '../../journey/thumb';
 import { useJourney } from '../../journey/useJourney';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import PageLoading from '../PageLoading';
+import { AddStopMenu } from './AddStopMenu';
 import { AlbumPicker } from './AlbumPicker';
 import { JourneyStage } from './JourneyStage';
 import { JourneyVideo } from './JourneyVideo';
@@ -161,13 +162,21 @@ export default function JourneyEditor() {
     stops?.forEach((s) => s.picks.forEach((p) => urls[p.photoId] && (m[p.photoId] = urls[p.photoId])));
     return m;
   }, [stops, urls]);
+  const byId = useMemo(() => {
+    const m = new Map<string, JourneyPhoto>();
+    photos.forEach((a) => [...a.gps, ...a.top].forEach((p) => m.set(p.id, p)));
+    return m;
+  }, [photos]);
+  // The GPS spots of the visible albums that are not stops yet, for "Add stop".
+  const spots = useMemo(
+    () => (stops ? spareSpots(stops, visible.flatMap((a) => photos.get(a) ?? [])) : []),
+    [stops, visible, photos]
+  );
   // The dates of the picked photos: the line under the title, and the days on the closing card.
   const span = useMemo(() => {
-    const byId = new Map<string, JourneyPhoto>();
-    photos.forEach((a) => [...a.gps, ...a.top].forEach((p) => byId.set(p.id, p)));
     const times = (stops ?? []).flatMap((s) => s.picks.map((p) => byId.get(p.photoId)?.dateTime ?? null)).filter((t): t is string => t !== null);
     return dateSpan(times);
-  }, [stops, photos]);
+  }, [stops, byId]);
   if (error) return <Alert color="red">Could not load the journey.</Alert>;
   if (!body || !timeline) return <PageLoading label="Loading the journey" />;
 
@@ -266,9 +275,12 @@ export default function JourneyEditor() {
                   Stops
                 </Title>
                 {body.data.stops.length < 10 && (
-                  <Button size="compact-sm" variant="light" onClick={() => editData((d) => addManualStop(d, selected))}>
-                    Add stop
-                  </Button>
+                  <AddStopMenu
+                    spots={spots}
+                    urls={urls}
+                    onSpot={(spot) => editData((d) => addSpot(d, spot, byId))}
+                    onEmpty={() => editData((d) => addManualStop(d, selected))}
+                  />
                 )}
               </Group>
               {body.data.stops.length > 10 && <Alert color="yellow" p="xs">More than 10 stops. Remove stops to make a video.</Alert>}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addAlbum, albumStop, blankJourney, buildStops, candidates, capStops, gpsStops, removeAlbum } from '../stops';
+import { addAlbum, addSpot, albumStop, blankJourney, buildStops, candidates, capStops, gpsStops, removeAlbum, spareSpots } from '../stops';
 import type { JourneyAlbumPhotos, JourneyData, JourneyPhoto, JourneyStop } from '../types';
 
 let seq = 0;
@@ -126,6 +126,67 @@ describe('stops', () => {
     expect(candidates(stops[0], [al], stops).map((p) => p.id)).toEqual(['n2', 'n1']);
     const manual: JourneyStop = { id: 'm', kind: 'manual', name: 'M', lat: null, lon: null, album: 'A', picks: [], seconds: null };
     expect(candidates(manual, [al]).map((p) => p.id)).toEqual(al.top.map((p) => p.id));
+  });
+});
+
+describe('time order', () => {
+  const at = (iso: string, lat: number, lon: number) => photo(lat, lon, { dateTime: iso });
+
+  it('buildStops puts the GPS stops of all albums in time order', () => {
+    const a = album('A', [at('2012-06-01T09:00:00', 10, 10), at('2012-06-05T09:00:00', 30, 30)], { date: '2012-06-01' });
+    const b = album('B', [at('2012-06-03T09:00:00', 20, 20)], { date: '2012-06-03' });
+    expect(buildStops([b, a]).map((s) => s.lat)).toEqual([10, 20, 30]);
+  });
+
+  it('an album stop goes at the album date, and a stop with no time goes last', () => {
+    const a = album('A', [at('2012-06-05T09:00:00', 30, 30)], { date: '2012-06-05' });
+    const dated = album('Dated', [], { date: '2012-06-02' });
+    const none = album('None', [], { date: null });
+    expect(buildStops([none, a, dated]).map((s) => s.album)).toEqual(['Dated', 'A', 'None']);
+  });
+});
+
+describe('spare GPS spots', () => {
+  const at = (iso: string, lat: number, lon: number, extra: Partial<JourneyPhoto> = {}) => photo(lat, lon, { dateTime: iso, ...extra });
+  const a = album('A', [
+    at('2012-06-01T09:00:00', 10, 10, { place: 'One, XX' }),
+    at('2012-06-02T09:12:00', 20, 20, { place: 'Two, XX' }),
+    at('2012-06-02T10:00:00', 20, 20),
+    at('2012-06-03T09:00:00', 30, 30, { place: 'Three, XX' }),
+  ]);
+
+  it('lists the GPS spots that are not in the journey, in time order, with the photo count and the first time', () => {
+    const all = gpsStops(a);
+    const spots = spareSpots([all[0]], [a]);
+    expect(spots.map((x) => [x.stop.name, x.album, x.time, x.count])).toEqual([
+      ['Two', 'A', '2012-06-02T09:12:00', 2],
+      ['Three', 'A', '2012-06-03T09:00:00', 1],
+    ]);
+    expect(spots[0].thumb?.id).toBe(spots[0].stop.picks[0].photoId);
+  });
+
+  it('a spot whose photo is a pick of a stop is in the journey, also after a join moved the stop', () => {
+    const all = gpsStops(a);
+    const joined = { ...all[1], lat: 25, lon: 25, picks: [...all[1].picks, ...all[2].picks] };
+    expect(spareSpots([all[0], joined], [a])).toEqual([]);
+  });
+
+  it('adds a spot at its time, between the stops before and after it', () => {
+    const all = gpsStops(a);
+    const d = data([all[0], all[2]]);
+    const [two] = spareSpots(d.stops, [a]);
+    const byId = new Map(a.gps.map((p) => [p.id, p]));
+    const next = addSpot(d, two, byId);
+    expect(next.stops.map((s) => s.name)).toEqual(['One', 'Two', 'Three']);
+    expect(next.legs).toHaveLength(2);
+  });
+
+  it('a spot goes last when no stop has a later time', () => {
+    const all = gpsStops(a);
+    const d = data([all[0]]);
+    const spots = spareSpots(d.stops, [a]);
+    const byId = new Map(a.gps.map((p) => [p.id, p]));
+    expect(addSpot(d, spots[1], byId).stops.map((s) => s.name)).toEqual(['One', 'Three']);
   });
 });
 

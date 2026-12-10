@@ -1018,6 +1018,15 @@ button.pdx-tile-pick {
   width: 360px;
   margin: 0 auto;
 }
+.pdx-journey-spot-thumb {
+  display: block;
+  width: 36px;
+  height: 36px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: var(--mantine-color-default-hover);
+}
+
 .pdx-journey-frame {
   position: relative;
   overflow: hidden;
