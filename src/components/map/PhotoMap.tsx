@@ -108,6 +108,7 @@ export function PhotoMap({ points, view, onMove }: Props) {
   const pointsRef = useRef(points);
   const moveRef = useRef(onMove);
   const placed = useRef(false);
+  const fitted = useRef<MapPoint[] | null>(null);
   const [provider, setProvider] = useState<StyleProvider | null>(null);
 
   useEffect(() => {
@@ -160,23 +161,23 @@ export function PhotoMap({ points, view, onMove }: Props) {
       map.remove();
       mapRef.current = null;
       placed.current = false;
+      fitted.current = null;
     };
   }, []);
 
-  // Place the map once: the URL view, or else the bounds of all points when they arrive.
+  // Place the map: the URL view on the first render, or else the bounds of the points. When the view is cleared (a
+  // filter change drops it), the next new points are fitted again. A view that comes from our own moves never moves it.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || placed.current) return;
+    if (!map) return;
     if (view) {
+      if (placed.current) return;
       placed.current = true;
       map.jumpTo({ center: [view.lon, view.lat], zoom: view.zoom });
-    } else if (points.length > 0) {
+    } else if (points.length > 0 && points !== fitted.current) {
       placed.current = true;
-      map.fitBounds(extent(points), {
-        maxZoom: 14,
-        padding: 40,
-        animate: false,
-      });
+      fitted.current = points;
+      map.fitBounds(extent(points), { maxZoom: 14, padding: 40, animate: false });
     }
   }, [points, view]);
 
