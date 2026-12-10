@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, Checkbox, Grid, Group, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Button, Grid, Group, Stack, Text, TextInput, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -15,12 +15,12 @@ import { thumbUrl } from '../../journey/thumb';
 import { useJourney } from '../../journey/useJourney';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import PageLoading from '../PageLoading';
+import { AlbumPicker } from './AlbumPicker';
 import { JourneyStage } from './JourneyStage';
 import { JourneyVideo } from './JourneyVideo';
 import { ServiceStatus } from './ServiceStatus';
 import { StopList } from './StopList';
 
-const SHOWN_UNCHECKED = 20;
 const hasPos = (s: JourneyStop) => s.lat !== null && s.lon !== null;
 /** Legs that need a route: no line yet and both ends placed. */
 const unrouted = (d: JourneyData) =>
@@ -35,7 +35,6 @@ export default function JourneyEditor() {
   const [selected, setSelected] = useState<string | null>(null);
   const [provider, setProvider] = useState<StyleProvider | null>(null);
   const [searchDown, setSearchDown] = useState(false);
-  const [find, setFind] = useState('');
   const [track, setTrack] = useState<TrackId | null>(TRACKS[0].id);
   const toAdd = useRef(new Set<string>());
   const asked = useRef(new Set<string>());
@@ -174,7 +173,6 @@ export default function JourneyEditor() {
 
   const full = body.albums.length >= MAX_ALBUMS;
   const checked = [...body.albums].sort((a, b) => (photos.get(a)?.date ?? '￿').localeCompare(photos.get(b)?.date ?? '￿'));
-  const unchecked = (allNames.data ?? []).filter((n) => !body.albums.includes(n) && n.toLowerCase().includes(find.trim().toLowerCase()));
   const approx = body.data.legs.filter((l) => l.approx && l.line.length).length;
 
   const setAlbum = (name: string, on: boolean) => {
@@ -253,26 +251,14 @@ export default function JourneyEditor() {
               <Title order={2} size="h5">
                 Albums
               </Title>
-              {checked.map((a) => (
-                <Checkbox key={a} label={a} checked onChange={() => setAlbum(a, false)} />
-              ))}
-              {full ? (
-                <Text size="xs" c="dimmed">
-                  10 albums at most
-                </Text>
-              ) : (
-                <>
-                  <TextInput size="xs" placeholder="Find an album" aria-label="Find an album" value={find} onChange={(e) => setFind(e.currentTarget.value)} />
-                  {unchecked.slice(0, SHOWN_UNCHECKED).map((a) => (
-                    <Checkbox key={a} label={a} checked={false} onChange={() => setAlbum(a, true)} />
-                  ))}
-                  {unchecked.length > SHOWN_UNCHECKED && (
-                    <Text size="xs" c="dimmed">
-                      {unchecked.length - SHOWN_UNCHECKED} more. Type to find one.
-                    </Text>
-                  )}
-                </>
-              )}
+              <AlbumPicker
+                albums={checked}
+                names={allNames.data ?? []}
+                loaded={photos}
+                max={MAX_ALBUMS}
+                onAdd={(a) => setAlbum(a, true)}
+                onRemove={(a) => setAlbum(a, false)}
+              />
             </Stack>
             <Stack gap={6}>
               <Group justify="space-between">
