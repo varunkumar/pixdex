@@ -49,7 +49,8 @@ The first row and the last row of the list are the cards of the video. They have
 1. Select a music track, or **Off**.
 2. Select **Download video**. Keep the tab visible until it is done.
 
-- The video is 1080 x 1920 (9:16).
+- The video is 1080 x 1920 (9:16). It starts and ends with a PixdeX card of 1.5 seconds, as the other videos do.
+  The video time in the timer panel includes these cards.
 - The page makes the music before you select the button, so the download starts at once.
 - If the map does not load, the video uses a plain map, and the page says so.
 - The button does not show if your browser cannot make a video.

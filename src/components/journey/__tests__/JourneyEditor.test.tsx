@@ -4,6 +4,8 @@ import { DEFAULT_LOOK } from '../../../journey/stops';
 import { plainStyle } from '../../../journey/style';
 import type { Journey, JourneyAlbumPhotos, JourneyData, JourneyPhoto, JourneyStop } from '../../../journey/types';
 import { workerApiClient } from '../../../services/api/WorkerApiClient';
+import { CARD_MS } from '../../../mosaic/cards';
+import { INTRO_MS } from '../../../mosaic/timeline';
 import { renderWithRouter } from '../../../test/renderWithProviders';
 import JourneyEditor from '../JourneyEditor';
 
@@ -37,7 +39,8 @@ const video = vi.hoisted(() => ({
 vi.mock('../../../mosaic/video', () => video);
 const capture = vi.hoisted(() => ({ saveBlob: vi.fn() }));
 vi.mock('../../../mosaic/capture', async (orig) => ({ ...(await orig<object>()), ...capture }));
-vi.mock('../../../mosaic/cards', async (orig) => ({ ...(await orig<object>()), withCards: (source: unknown) => source }));
+const cards = vi.hoisted(() => ({ withCards: vi.fn<(source: unknown, o: unknown) => unknown>((source) => source) }));
+vi.mock('../../../mosaic/cards', async (orig) => ({ ...(await orig<object>()), ...cards }));
 const frames = vi.hoisted(() => ({ styles: [] as unknown[] }));
 vi.mock('../../../journey/frames', async (orig) => {
   const real = await orig<typeof import('../../../journey/frames')>();
@@ -247,6 +250,19 @@ describe('JourneyEditor', () => {
     await waitFor(() => expect(retryApproxRoutes).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 300));
     expect(calls).toBe(3);
+  });
+
+  it('the video has the PixdeX cards at the start and the end, like the other videos', async () => {
+    cards.withCards.mockClear();
+    video.makeVideo.mockClear();
+    show(journey());
+    fireEvent.click(await screen.findByRole('button', { name: 'Download video' }));
+    await waitFor(() => expect(capture.saveBlob).toHaveBeenCalled());
+    const last = cards.withCards.mock.lastCall!;
+    expect(last[1]).toMatchObject({ introMs: CARD_MS, endMs: CARD_MS, subtitle: 'Trip' });
+    const { showMs } = last[1] as { showMs: number };
+    const { holds } = video.makeVideo.mock.lastCall![0] as unknown as { holds: number[] };
+    expect(holds).toEqual([showMs + 2 * CARD_MS - INTRO_MS]);
   });
 
   it('TilesFailed restarts on plain', async () => {

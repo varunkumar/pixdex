@@ -87,6 +87,9 @@ music and the video exporter. The core rules are in [`AGENTS.md`](../../AGENTS.m
 
 - `JourneyVideo` uses `useShowExport` with `TALL_CHOICES` (1080 x 1920, H.264). It hides without an encoder and
   above 10 stops.
+- `withCards` adds the PixdeX card (`CARD_MS`) at each end, outside the journey's own cards. The preview has no
+  PixdeX cards. `musicSpans(timeline, CARD_MS)` gives the cards to the first and the last music part. The video time
+  panel adds the cards to the timeline.
 - The preview plays the music. `music.ts` composes the video sound 1.5 s after the last change and keeps one (about
   23 MB for 60 s). A new sound or a closed editor stops an old composition, but not one that a download waits for.
   Without a Web Worker, the download composes it.

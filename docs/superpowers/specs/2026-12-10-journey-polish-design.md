@@ -24,8 +24,8 @@ one pull request.
 10. Stop rows are closed by default. An open row holds the name, place, time, photos and the leg to the next stop.
 11. Map markers are numbered teardrop pins. Future stops are grey. The current stop is larger and hops.
 
-Opening and closing cards are rows in the stop list, with an on/off switch. They replace the generic PixdeX cards in
-the video, and the preview shows them too. The closing card carries the map credit; with it off, the credit is in a
+Opening and closing cards are rows in the stop list, with an on/off switch. The preview shows them too. Update
+(2026-12-10): the video keeps the PixdeX cards at each end, outside these cards, as the other videos do. The closing card carries the map credit; with it off, the credit is in a
 corner.
 
 ## Approaches
