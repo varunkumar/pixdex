@@ -3,6 +3,8 @@ import { Box, Group, Paper, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { MdVerified } from 'react-icons/md';
 import type { CandidateKind } from '../../services/omnibox/matcher';
 import { inkColor, kindColor } from '../chipStyle';
+import { COLOR_DOT } from '../../services/colorParam';
+import type { ColorName } from '../../../shared/colors';
 
 export interface PanelItem {
   key: string;
@@ -24,14 +26,35 @@ export const OWN_GROUP = 'Your people';
 export const KNOWN_GROUP = 'Known personalities in your photos';
 export const ALBUM_GROUP = 'Albums';
 
+/** A small dot of a color name's sample, before its label. */
+export function ColorDot({ name }: { name: ColorName }) {
+  return (
+    <span
+      aria-hidden
+      style={{
+        display: 'inline-block',
+        width: 10,
+        height: 10,
+        marginRight: 5,
+        borderRadius: '50%',
+        background: COLOR_DOT[name],
+        border: '1px solid var(--mantine-color-default-border)',
+        verticalAlign: '-1px',
+      }}
+    />
+  );
+}
+
 /** Label text with the non-colour signals: the known icon and hidden "(known personality)" or "(album)". */
 export function ChipLabel({ kind, label }: { kind: PanelItem['kind']; label: string }) {
   return (
     <>
       {kind === 'known' && <MdVerified aria-hidden size={12} style={{ marginRight: 4, verticalAlign: '-2px' }} />}
+      {kind === 'color' && <ColorDot name={label as ColorName} />}
       {label}
       {kind === 'known' && <VisuallyHidden> (known personality)</VisuallyHidden>}
       {kind === 'album' && <VisuallyHidden> (album)</VisuallyHidden>}
+      {kind === 'color' && <VisuallyHidden> (color)</VisuallyHidden>}
     </>
   );
 }

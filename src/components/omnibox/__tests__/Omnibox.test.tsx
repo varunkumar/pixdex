@@ -15,7 +15,7 @@ vi.mock('../../../services/api/WorkerApiClient', () => ({
   },
 }));
 
-const none: OmniboxSelection = { album: '', people: [], known: [], from: '', to: '', onThisDay: '' };
+const none: OmniboxSelection = { album: '', people: [], known: [], from: '', to: '', onThisDay: '', colors: [] };
 const own = (id: string, name: string, photoCount = 5) => ({
   id, name, faceCount: 1, photoCount, canEdit: true, cover: null,
 });

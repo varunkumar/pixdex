@@ -25,6 +25,7 @@ import type {
   TimelineGroup,
 } from '../src/types/api.ts';
 import type { Framing } from '../src/services/framing.ts';
+import { colorSlug, paletteFromRgb } from '../shared/colors.ts';
 
 /** Dummy photo shapes (portrait, square, 4:3, 3:2, panorama) so the masonry grid has something to lay out. */
 const MOCK_SIZES: [number, number][] = [
@@ -265,6 +266,8 @@ function rng(seed: number): () => number {
 
 interface MockPhoto {
   species: string[];
+  /** Dominant colors of the generated thumbnail's gradient (slug names). */
+  palette: { name: string; hex: string; share: number }[];
   photo: SerializedPhoto;
   people: string[];
   known: string[];
@@ -292,6 +295,7 @@ function buildLibrary(): MockPhoto[] {
       people,
       known,
       species: SPECIES.filter((_, k) => (i + k) % 9 === 0).map((s) => s.scientific),
+      palette: themePalette(theme),
       photo: {
         id,
         canEdit: true,
@@ -339,6 +343,12 @@ for (const p of OWN) {
 for (const p of CROWD) p.cover = { ...OWN[0].cover!, id: `face-${p.id}`, personId: p.id, personName: p.name, cropUrl: `/faces/cover-${p.id}/crop` };
 for (const k of KNOWN) k.photoCount = LIBRARY.filter((m) => m.known.includes(k.id)).length;
 
+/** The colors of a theme's gradient, with the shared method: a 2x1 image of its two colours. */
+function themePalette(t: Theme): { name: string; hex: string; share: number }[] {
+  const rgb = [t.from, t.to].flatMap((h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)));
+  return paletteFromRgb(rgb, 2, 1).map((c) => ({ ...c, name: colorSlug(c.name) }));
+}
+
 function list(v: string | null): string[] {
   return v ? v.split(',').filter(Boolean) : [];
 }
@@ -352,6 +362,7 @@ function search(params: URLSearchParams): { results: SerializedPhoto[]; total: n
   const from = params.get('from');
   const to = params.get('to');
   const onThisDay = params.get('onThisDay');
+  const colors = list(params.get('colors'));
   const limit = Math.min(100, Math.max(1, Number(params.get('limit') ?? 30) || 30));
   const offset = Math.max(0, Number(params.get('offset') ?? 0) || 0);
   const sort = params.get('sort') ?? 'date';
@@ -363,6 +374,7 @@ function search(params: URLSearchParams): { results: SerializedPhoto[]; total: n
     if (!people.every((id) => m.people.includes(id))) return false;
     if (!known.every((id) => m.known.includes(id))) return false;
     if (species && !m.species.includes(species)) return false;
+    if (!colors.every((c) => m.palette.some((p) => p.name === c))) return false;
     if (from && (!date || date < from)) return false;
     if (to && (!date || date > to)) return false;
     if (onThisDay && (!date || date.slice(5) !== onThisDay)) return false;
@@ -841,6 +853,7 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
       userRating: 4,
       combinedScore: 7.8,
       favorite: false,
+      palette: entry.palette,
     });
   }
   if (path === '/search') return sendJson(res, 200, search(url.searchParams));

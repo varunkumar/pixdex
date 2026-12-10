@@ -9,6 +9,8 @@ import { TbCalendar, TbStar, TbTarget } from 'react-icons/tb';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { PAGE_SIZES, useListParams } from '../hooks/useListParams';
 import type { OmniboxSelection } from '../hooks/useOmniboxData';
+import { parseColorsParam } from '../services/colorParam';
+import ColorDots from './ColorDots';
 import { usePromptApiSupport } from '../hooks/usePromptApiSupport';
 import { runAiSearch, type AiFilters } from '../services/aiSearch/pipeline';
 import { expandRequest } from '../services/aiSearch/promptApi';
@@ -71,7 +73,11 @@ const Search = () => {
   const onThisDay = params.get('onThisDay') ?? '';
   const peopleKey = people.join(',');
   const knownKey = known.join(',');
-  const sort = (SORT_OPTIONS.find((o) => o.value === params.get('sort'))?.value ?? 'rating') as PhotoSort | 'relevance';
+  const colors = parseColorsParam(params.get('colors'));
+  const colorsKey = colors.join(',');
+  // Colors without text default to "Best match": the most of the first color first, the order the Worker gives.
+  const defaultSort = colors.length > 0 && q === '' ? 'relevance' : 'rating';
+  const sort = (SORT_OPTIONS.find((o) => o.value === params.get('sort'))?.value ?? defaultSort) as PhotoSort | 'relevance';
   const [text, setText] = useState(rawQ);
   const [syncedQ, setSyncedQ] = useState(rawQ);
 
@@ -100,10 +106,10 @@ const Search = () => {
   };
 
   // Plain mode: no term, album, person or date means nothing to look for, so show a prompt, not the whole library.
-  const hasCriteria = q !== '' || album !== '' || people.length > 0 || known.length > 0 || from !== '' || to !== '' || onThisDay !== '';
+  const hasCriteria = q !== '' || colors.length > 0 || album !== '' || people.length > 0 || known.length > 0 || from !== '' || to !== '' || onThisDay !== '';
 
   const { data, isFetching, error, isPlaceholderData } = useQuery({
-    queryKey: ['search', q, album, peopleKey, knownKey, from, to, onThisDay, page, size, sort],
+    queryKey: ['search', q, album, peopleKey, knownKey, colorsKey, from, to, onThisDay, page, size, sort],
     queryFn: () =>
       workerApiClient.searchPage({
         q,
@@ -113,6 +119,7 @@ const Search = () => {
         ...(from && { from }),
         ...(to && { to }),
         ...(onThisDay && { onThisDay }),
+        ...(colors.length > 0 && { colors }),
         sort: sort === 'relevance' ? undefined : sort,
         limit: size,
         offset,
@@ -126,9 +133,9 @@ const Search = () => {
   const personChips = people.length > 0 || known.length > 0;
   const hidePeople = state.hidePeople && !personChips;
   const leaveRoom = state.leaveRoom;
-  const filters: AiFilters = { album, people, known, from, to, onThisDay };
+  const filters: AiFilters = { album, people, known, from, to, onThisDay, colors };
   const aiSearch = useQuery({
-    queryKey: ['ai-search', terms, hidePeople, leaveRoom, album, peopleKey, knownKey, from, to, onThisDay],
+    queryKey: ['ai-search', terms, hidePeople, leaveRoom, album, peopleKey, knownKey, colorsKey, from, to, onThisDay],
     queryFn: () => runAiSearch(terms, { hidePeople, leaveRoom }, undefined, filters),
     enabled: ai && support === 'supported' && terms.length > 0,
   });
@@ -229,6 +236,7 @@ const Search = () => {
     if (patch.from !== undefined) next.from = patch.from;
     if (patch.to !== undefined) next.to = patch.to;
     if (patch.onThisDay !== undefined) next.onThisDay = patch.onThisDay;
+    if (patch.colors !== undefined) next.colors = patch.colors.join(',');
     if (patch.from !== undefined || patch.to !== undefined || patch.onThisDay !== undefined) setPending(null);
     if (nextText !== undefined) {
       bump();
@@ -285,7 +293,7 @@ const Search = () => {
           <Omnibox
             text={text}
             onText={setText}
-            selection={{ album, people, known, from, to, onThisDay }}
+            selection={{ album, people, known, from, to, onThisDay, colors }}
             onSelection={onSelection}
             onSubmit={submit}
             onAskAi={supported ? askAi : undefined}
@@ -314,6 +322,8 @@ const Search = () => {
               </Text>
             </Alert>
           )}
+
+          <ColorDots value={colors} onChange={(next) => onSelection({ colors: next })} />
 
           <Group gap="md" align="flex-end">
             <DatePickerInput
@@ -346,7 +356,7 @@ const Search = () => {
                   label="Sort results"
                   options={SORT_OPTIONS}
                   value={sort}
-                  onChange={(value) => update({ sort: value === 'rating' ? null : value }, { resetPage: true })}
+                  onChange={(value) => update({ sort: value === defaultSort ? null : value }, { resetPage: true })}
                 />
                 <ColumnsToggle />
               </Group>
