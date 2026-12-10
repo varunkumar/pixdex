@@ -70,12 +70,22 @@ function cluster(album: JourneyAlbumPhotos): Cluster[] {
 
 const round5 = (x: number) => Math.round(x * 1e5) / 1e5;
 
-/** The GPS stops of an album, in time order. Each stop picks its best photo. */
-export function gpsStops(album: JourneyAlbumPhotos): JourneyStop[] {
+/** A GPS spot of an album: a stop ready to add, its first photo time, its photo count and its best photo. */
+export interface Spot {
+  stop: JourneyStop;
+  album: string;
+  time: string | null;
+  count: number;
+  thumb: JourneyPhoto | null;
+  photoIds: Set<string>;
+}
+
+/** The GPS spots of an album, in time order. Each spot picks its best photo. */
+function spotsOf(album: JourneyAlbumPhotos): Spot[] {
   const groups = cluster(album);
   return groups.map((g, i) => {
-    const best = [...g.photos].sort(byScore)[0];
-    return {
+    const best = [...g.photos].sort(byScore)[0] ?? null;
+    const stop: JourneyStop = {
       id: newStopId(),
       kind: 'gps',
       name: mostFrequentTown(g.photos) ?? (groups.length === 1 ? album.name : `${album.name} ${i + 1}`),
@@ -85,8 +95,16 @@ export function gpsStops(album: JourneyAlbumPhotos): JourneyStop[] {
       picks: best ? [{ photoId: best.id, album: album.name }] : [],
       seconds: null,
     };
+    const times = g.photos.map((p) => p.dateTime).filter((t): t is string => t !== null);
+    return { stop, album: album.name, time: times.length ? times.reduce((a, b) => (b < a ? b : a)) : null, count: g.photos.length, thumb: best, photoIds: new Set(g.photos.map((p) => p.id)) };
   });
 }
+
+/** The GPS stops of an album, in time order. Each stop picks its best photo. */
+export const gpsStops = (album: JourneyAlbumPhotos): JourneyStop[] => spotsOf(album).map((s) => s.stop);
+
+/** Time order: an ISO time or date, and no time last. The sort is stable, so equal times keep their order. */
+const byTime = (a: string | null, b: string | null): number => (a === null ? (b === null ? 0 : 1) : b === null ? -1 : a.localeCompare(b));
 
 /** One stop for an album without GPS: at the album place, or with no position until the owner sets one. */
 export function albumStop(album: JourneyAlbumPhotos): JourneyStop {
@@ -106,6 +124,12 @@ export function albumStop(album: JourneyAlbumPhotos): JourneyStop {
 const stopsOf = (album: JourneyAlbumPhotos): JourneyStop[] => {
   const gps = gpsStops(album);
   return gps.length ? gps : [albumStop(album)];
+};
+
+/** The stops of an album with their times: a GPS stop at its first photo, an album stop at the album date. */
+const timedStopsOf = (album: JourneyAlbumPhotos): { stop: JourneyStop; time: string | null }[] => {
+  const spots = spotsOf(album);
+  return spots.length ? spots.map(({ stop, time }) => ({ stop, time })) : [{ stop: albumStop(album), time: album.date }];
 };
 
 /**
@@ -142,10 +166,39 @@ export function capStops(stops: JourneyStop[], max = MAX_STOPS, only?: Set<strin
   return out;
 }
 
-/** The first stops of a journey: albums in date order (no date last), then capped at 10. */
+/** The first stops of a journey, in time order (no time last), then capped at 10. */
 export function buildStops(albums: JourneyAlbumPhotos[]): JourneyStop[] {
-  const ordered = [...albums].sort((a, b) => (a.date ?? '￿').localeCompare(b.date ?? '￿'));
-  return capStops(ordered.flatMap(stopsOf));
+  const ordered = [...albums].sort((a, b) => byTime(a.date, b.date));
+  const timed = ordered.flatMap(timedStopsOf).sort((a, b) => byTime(a.time, b.time));
+  return capStops(timed.map((t) => t.stop));
+}
+
+/**
+ * The GPS spots of the loaded albums that are not in the journey, in time order. A spot is in the journey when a stop
+ * of its album picks one of its photos, or lies within the album radius of it.
+ */
+export function spareSpots(stops: JourneyStop[], albums: JourneyAlbumPhotos[]): Spot[] {
+  const out: Spot[] = [];
+  for (const album of albums) {
+    const radius = albumRadius(album);
+    const mine = stops.filter((s) => s.album === album.name);
+    for (const spot of spotsOf(album)) {
+      const here: LngLat = [spot.stop.lon!, spot.stop.lat!];
+      const used = mine.some((s) => s.picks.some((p) => spot.photoIds.has(p.photoId)) || (at(s) !== null && km(at(s)!, here) <= radius));
+      if (!used) out.push(spot);
+    }
+  }
+  return out.sort((a, b) => byTime(a.time, b.time));
+}
+
+/** Adds a spot before the first stop with a later time. The time of a stop is the first time of its picks. */
+export function addSpot(data: JourneyData, spot: Spot, byId: Map<string, JourneyPhoto>): JourneyData {
+  const timeOf = (s: JourneyStop): string | null =>
+    s.picks.map((p) => byId.get(p.photoId)?.dateTime ?? null).reduce<string | null>((a, b) => (a === null || (b !== null && b < a) ? b : a), null);
+  const i = spot.time === null ? -1 : data.stops.findIndex((s) => byTime(timeOf(s), spot.time) > 0);
+  const stops = [...data.stops];
+  stops.splice(i < 0 ? stops.length : i, 0, spot.stop);
+  return { ...data, stops, legs: relink(data, stops) };
 }
 
 /** A new leg between two stops: no line yet, so the builder fetches it. */

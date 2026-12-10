@@ -152,6 +152,22 @@ describe('JourneyEditor', () => {
     expect(screen.queryByText('10 albums at most')).toBeNull();
   });
 
+  it('Add stop lists the spare GPS spots in time order and adds one at its time', async () => {
+    const gps = (id: string, t: string, lat: number, place: string): JourneyPhoto => ({ ...photo(id, 5), dateTime: t, lat, lon: 10, place });
+    const photos = [gps('g1', '2012-06-23T09:12:00', 10, 'One, XX'), gps('g2', '2012-06-24T10:00:00', 20, 'Two, XX'), gps('g3', '2012-06-25T11:00:00', 30, 'Three, XX')];
+    const one = stop('one', { kind: 'gps', name: 'One', lat: 10, lon: 10, picks: [{ photoId: 'g1', album: 'Dam' }] });
+    const three = stop('three', { kind: 'gps', name: 'Three', lat: 30, lon: 10, picks: [{ photoId: 'g3', album: 'Dam' }] });
+    show(journey({ stops: [one, three], legs: [legOf()] }));
+    vi.mocked(workerApiClient.getJourneyPhotos).mockImplementation(async () => [{ ...album('Dam'), gps: photos }]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add stop' }));
+    expect(await screen.findByText('GPS spots not in the journey · in time order')).toBeInTheDocument();
+    const item = await screen.findByRole('menuitem', { name: /Two/ });
+    expect(item).toHaveTextContent('Dam · 24 Jun 2012, 10:00 · 1 photo');
+    expect(screen.queryByRole('menuitem', { name: /Three/ })).toBeNull();
+    fireEvent.click(item);
+    await waitFor(() => expect(screen.getAllByLabelText('Stop name').map((e) => (e as HTMLInputElement).value)).toEqual(['One', 'Two', 'Three']));
+  });
+
   it('a chip removes its album', async () => {
     show(journey({}, { albums: ['Dam', 'Park'] }));
     fireEvent.click(await screen.findByRole('button', { name: 'Remove Park' }));
