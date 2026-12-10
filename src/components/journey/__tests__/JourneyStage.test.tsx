@@ -4,7 +4,8 @@ import { renderWithProviders } from '../../../test/renderWithProviders';
 import { JourneyStage } from '../JourneyStage';
 import { TimePanel } from '../JourneyPanels';
 import { DEFAULT_LOOK } from '../../../journey/stops';
-import { DEFAULT_CARDS } from '../../../journey/timeline';
+import { buildTimeline, DEFAULT_CARDS } from '../../../journey/timeline';
+import { CARD_MS } from '../../../mosaic/cards';
 import type { JourneyData } from '../../../journey/types';
 
 const maps = vi.hoisted(() => [] as { setStyle: ReturnType<typeof vi.fn>; jumpTo: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn> }[]);
@@ -89,6 +90,13 @@ describe('JourneyStage', () => {
     expect(await screen.findByText(/fits a Reel \(90 s at most\)/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Slow' }));
     expect(onPace).toHaveBeenCalledWith(1.4);
+  });
+
+  it('the video time counts the two PixdeX cards', async () => {
+    renderWithProviders(<JourneyStage {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Video time' }));
+    const seconds = Math.round(buildTimeline(data).total + (2 * CARD_MS) / 1000);
+    expect(await screen.findByText(new RegExp(`^${seconds} s ·`))).toBeInTheDocument();
   });
 
   it('warns when the video is too long for a Reel', async () => {

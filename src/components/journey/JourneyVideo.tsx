@@ -11,6 +11,7 @@ import { buildTimeline, musicSpans } from '../../journey/timeline';
 import type { JourneyData } from '../../journey/types';
 import type { TrackId } from '../../mosaic/music/tracks';
 import { TALL_CHOICES } from '../../mosaic/support';
+import { CARD_MS, withCards } from '../../mosaic/cards';
 import { INTRO_MS } from '../../mosaic/timeline';
 import LeaveDialog from '../mosaic/LeaveDialog';
 import { useShowExport } from '../mosaic/useShowExport';
@@ -45,17 +46,19 @@ export function JourneyVideo({ data, title, sub, days, credit, track, photos, on
   const retry = useRef(false);
   const timeline = useMemo(() => buildTimeline(data), [data]);
   const totalMs = Math.round(timeline.total * 1000);
+  /** The video: the PixdeX card, the journey, and the PixdeX card again, as in the other videos. */
+  const videoMs = totalMs + 2 * CARD_MS;
   const images = useMemo(() => journeyImages(data.look, photos), [data.look, photos]);
   const changes = useMemo(() => ({ data, title, track }), [data, title, track]);
-  const spans = useMemo(() => musicSpans(timeline), [timeline]);
+  const spans = useMemo(() => musicSpans(timeline, CARD_MS), [timeline]);
 
   // The music is composed in the background, so the download does not wait for it.
   const [sounds] = useState(() => createSoundCache());
   useEffect(() => {
     if (track === null) return;
-    const timer = window.setTimeout(() => sounds.prepare(track, spans, totalMs), COMPOSE_AFTER_MS);
+    const timer = window.setTimeout(() => sounds.prepare(track, spans, videoMs), COMPOSE_AFTER_MS);
     return () => window.clearTimeout(timer);
-  }, [sounds, track, spans, totalMs]);
+  }, [sounds, track, spans, videoMs]);
   useEffect(() => () => sounds.dispose(), [sounds]);
 
   const exports = useShowExport({
@@ -80,13 +83,13 @@ export function JourneyVideo({ data, title, sub, days, credit, track, photos, on
           throw error;
         }
       };
-      return source;
+      return withCards(source, { showMs: totalMs, introMs: CARD_MS, endMs: CARD_MS, subtitle: title || undefined });
     },
     choices: TALL_CHOICES,
     time: () => 0,
-    // The journey has its own cards. The video is INTRO_MS plus the one hold.
-    video: () => ({ faces: 1, holds: [Math.max(0, totalMs - INTRO_MS)] }),
-    sound: track === null ? undefined : (composer) => sounds.get(track, spans, totalMs, composer),
+    // The video is INTRO_MS plus the one hold.
+    video: () => ({ faces: 1, holds: [Math.max(0, videoMs - INTRO_MS)] }),
+    sound: track === null ? undefined : (composer) => sounds.get(track, spans, videoMs, composer),
     prefix: 'pixdex-journey',
     changes,
   });

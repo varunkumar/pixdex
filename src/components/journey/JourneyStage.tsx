@@ -1,4 +1,5 @@
 import { Text } from '@mantine/core';
+import { CARD_MS } from '../../mosaic/cards';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
@@ -220,7 +221,8 @@ export function JourneyStage(props: Props) {
               }}
             />
             <StylePanel look={data.look} onLook={props.onLook} />
-            <TimePanel pace={data.pace} total={timeline.total} onPace={props.onPace} />
+            {/* The video adds a PixdeX card at each end. */}
+            <TimePanel pace={data.pace} total={timeline.total + (2 * CARD_MS) / 1000} onPace={props.onPace} />
             <Control label={view.full ? 'Exit full screen' : 'Full screen'} onClick={view.toggle}>
               {view.full ? <MdFullscreenExit size={24} /> : <MdFullscreen size={24} />}
             </Control>
