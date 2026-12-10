@@ -16,6 +16,37 @@ The box accepts text, albums, people, known personalities and dates. Filters sho
 - If two typed names match, "Add both" shows the number of photos.
 - "Sort by" controls the order. The default is best rated. Choose "Best match" to order by how well the text matches.
 
+## Leave out words
+
+Put "without", "no", "not", "except" or "excluding" before a word, or type a minus before it. Photos with that word
+do not show.
+
+- Examples: `birds without cages`, `tigers no people`, `birds -cage`.
+- The exclusion continues over "or" and "and": `birds without cages or fences`. Other words end it.
+- Related words are also left out. For example, "cage" also leaves out "aviary", "enclosure" and "chain-link fence".
+- PixdeX checks only the subjects, tags, colors, short caption and species. A word only in the long description does
+  not hide a photo.
+- A search with only excluded words, for example `no people`, shows all other photos.
+- "wild" means "not captive": `wild birds` leaves out birds in a zoo, cage, aviary or enclosure.
+
+## When no photo matches every word
+
+Search first looks for photos that match all your words. If there are none, it shows photos that match some of them.
+A note above the results then says "No photo matches every word". Remove a word to get exact matches.
+
+## Similar words
+
+Search also finds related words and spellings. For example, "saree" finds "sari", "deepavali" finds "diwali" and
+"boat" finds "sailboat" and "ferry". To find words that need a group, run this in `worker/`:
+
+```bash
+npm run vocab-report                # top 300 subject and tag words that no group covers
+npm run vocab-report -- --limit 600
+```
+
+Add the new groups to `worker/src/search/word-families.json` (words that mean the same) or
+`wildlife-synonyms.json` (a general word and its kinds). No re-index is necessary.
+
 ## Filter by people
 
 - You can select at most 5 people in total. A photo must contain all of them.

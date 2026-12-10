@@ -124,6 +124,114 @@
       "graduates",
       "convocation",
       "graduation ceremony"
+    ],
+    [
+      "cage",
+      "caged",
+      "aviary",
+      "enclosure",
+      "captive",
+      "captivity",
+      "chain-link fence",
+      "wire fence",
+      "wire mesh",
+      "mesh fence"
+    ],
+    [
+      "sari",
+      "saree"
+    ],
+    [
+      "diwali",
+      "deepavali"
+    ],
+    [
+      "airplane",
+      "aircraft",
+      "aeroplane",
+      "plane"
+    ],
+    [
+      "baby",
+      "infant",
+      "newborn"
+    ],
+    [
+      "mehndi",
+      "henna"
+    ],
+    [
+      "puja",
+      "pooja"
+    ],
+    [
+      "sea",
+      "ocean"
+    ],
+    [
+      "skyscraper",
+      "high-rise"
+    ],
+    [
+      "spectator",
+      "audience"
+    ],
+    [
+      "man",
+      "men"
+    ],
+    [
+      "woman",
+      "women"
+    ],
+    [
+      "wedding",
+      "marriage"
+    ],
+    [
+      "fireworks",
+      "firecracker"
+    ],
+    [
+      "smartphone",
+      "mobile phone",
+      "cell phone",
+      "cellphone"
+    ],
+    [
+      "television",
+      "tv"
+    ],
+    [
+      "diya",
+      "oil lamp"
+    ],
+    [
+      "gull",
+      "seagull"
+    ],
+    [
+      "jewelry",
+      "jewellery"
+    ],
+    [
+      "cityscape",
+      "skyline"
+    ],
+    [
+      "coast",
+      "coastline",
+      "shoreline",
+      "seashore"
+    ],
+    [
+      "indoor",
+      "interior"
+    ],
+    [
+      "attire",
+      "clothing",
+      "outfit"
     ]
   ],
   "soft": [
