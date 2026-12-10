@@ -83,12 +83,13 @@ export function at(timeline: Timeline, t: number): { segment: Segment; progress:
  * The parts of the music, in ms of the video: the intro (with the opening card), each stop with the leg after it, and
  * the outro (with the closing card).
  */
-export function musicSpans(timeline: Timeline): { start: number; ms: number }[] {
+export function musicSpans(timeline: Timeline, cardMs = 0): { start: number; ms: number }[] {
   const ms = (s: number) => Math.round(s * 1000);
+  // The PixdeX cards of a video (`cardMs` each) go with the first and the last part.
   const starts = timeline.segments
     .filter((s) => s.kind === 'intro' || s.kind === 'stop' || s.kind === 'outro')
-    .map((s) => (s.kind === 'intro' ? 0 : ms(s.start)));
-  const end = ms(timeline.total);
+    .map((s) => (s.kind === 'intro' ? 0 : ms(s.start) + cardMs));
+  const end = ms(timeline.total) + 2 * cardMs;
   return starts.map((start, i) => ({ start, ms: (i + 1 < starts.length ? starts[i + 1] : end) - start }));
 }
 
