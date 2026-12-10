@@ -55,6 +55,8 @@ export interface IngestPhotoPayload {
   aestheticScore?: number;
   /** 3-4 word title; omitted when the model gave none. */
   shortCaption?: string;
+  /** Dominant colors from the thumbnail (shared/colors.ts); absent keeps the stored ones. */
+  palette?: { version: number; colors: { name: string; hex: string; share: number }[] };
   /** Species found by the species model; absent keeps what the photo already has. An empty list means scanned, nothing found. */
   species?: SpeciesEntry[];
   speciesModel?: string;
@@ -197,6 +199,63 @@ export class CloudflareClient {
       throw new Error(`ingest/species/pending failed: ${response.status}`);
     }
     return (await response.json()) as { items: PendingSpeciesPhoto[]; nextCursor: number | null };
+  }
+
+  /** One page (at most 100) of indexed photos whose colors are missing or from another method version. */
+  async colorsPending(
+    version: number,
+    opts: { cursor?: number; album?: string } = {}
+  ): Promise<{ items: { contentHash: string; album: string | null; filename: string }[]; nextCursor: number | null }> {
+    const response = await this.fetchFn(`${this.config.CLOUDFLARE_API_BASE_URL}/ingest/colors/pending`, {
+      method: 'POST',
+      headers: this.authHeaders('application/json'),
+      body: JSON.stringify({ version, limit: 100, ...opts }),
+    });
+    if (!response.ok) {
+      throw new Error(`ingest/colors/pending failed: ${response.status}`);
+    }
+    return (await response.json()) as { items: { contentHash: string; album: string | null; filename: string }[]; nextCursor: number | null };
+  }
+
+  /** Per album: photo count and how many still need colors with this method version. */
+  async colorsSummary(version: number): Promise<{ album: string | null; total: number; pending: number }[]> {
+    const response = await this.fetchFn(`${this.config.CLOUDFLARE_API_BASE_URL}/ingest/colors/summary`, {
+      method: 'POST',
+      headers: this.authHeaders('application/json'),
+      body: JSON.stringify({ version }),
+    });
+    if (!response.ok) {
+      throw new Error(`ingest/colors/summary failed: ${response.status}`);
+    }
+    return ((await response.json()) as { albums: { album: string | null; total: number; pending: number }[] }).albums;
+  }
+
+  /** Sets the colors of up to 100 photos by content hash (an empty list marks a photo done, no color reached 10%). */
+  async ingestColors(
+    version: number,
+    photos: { contentHash: string; colors: { name: string; hex: string; share: number }[] }[]
+  ): Promise<{ updated: number; unknown: number }> {
+    const response = await this.fetchFn(`${this.config.CLOUDFLARE_API_BASE_URL}/ingest/colors`, {
+      method: 'POST',
+      headers: this.authHeaders('application/json'),
+      body: JSON.stringify({ version, photos }),
+    });
+    if (!response.ok) {
+      throw new Error(`ingest/colors failed: ${response.status}`);
+    }
+    return (await response.json()) as { updated: number; unknown: number };
+  }
+
+  /** The stored thumbnail of a photo, or null when there is none (404). */
+  async downloadThumbnail(contentHash: string): Promise<Buffer | null> {
+    const response = await this.fetchFn(`${this.config.CLOUDFLARE_API_BASE_URL}/ingest/thumbnail/${encodeURIComponent(contentHash)}`, {
+      headers: { Authorization: `Bearer ${this.config.INGEST_TOKEN}` },
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      throw new Error(`ingest/thumbnail failed: ${response.status}`);
+    }
+    return Buffer.from(await response.arrayBuffer());
   }
 
   /** Per album: photo count and how many still need a species scan with this model. */

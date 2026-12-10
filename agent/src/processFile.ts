@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extractExifData } from './exif';
 import { generateThumbnail } from './thumbnail';
+import { paletteFromImage } from './colors';
 import { analyzeImage, type ImageAnalysisResult } from './ollama/analyzeImage';
 import { ratePhoto } from './ollama/ratePhoto';
 import { generateText } from './ollama/generateText';
@@ -95,6 +96,8 @@ export async function processFile(input: ProcessFileInput, deps: ProcessFileDeps
   const caption = await timed('caption', () => generateText(buildCaptionPrompt(analysis), ollamaClient));
   const hashtags = await timed('hashtags', () => generateText(buildHashtagPrompt(analysis), ollamaClient));
   const thumbnail = await timed('thumbnail', () => generateThumbnail(input.localPath));
+  // Colors come from the thumbnail, as in `backfill-colors`, so both give the same result (a few ms of CPU).
+  const palette = await paletteFromImage(thumbnail);
   let found: { model: string; species: SpeciesEntry[] } | undefined;
   if (speciesDetection) {
     try {
@@ -141,6 +144,7 @@ export async function processFile(input: ProcessFileInput, deps: ProcessFileDeps
     shortCaption: rating.caption ?? undefined,
     ...(found && { species: found.species, speciesModel: found.model }),
     ...(place !== undefined && { place }),
+    palette,
   };
 
   // Upload the thumbnail before creating the D1 row: the thumbnail PUT is
