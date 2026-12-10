@@ -268,6 +268,8 @@ BEGIN SELECT RAISE(ABORT, 'emails on access_requests must be lowercase'); END;`,
   'ALTER TABLE albums ADD COLUMN place TEXT;',
   'CREATE TABLE IF NOT EXISTS journeys (id TEXT PRIMARY KEY, owner_email TEXT NOT NULL, title TEXT NOT NULL, albums TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);',
   'CREATE INDEX IF NOT EXISTS idx_journeys_owner ON journeys (owner_email, updated_at DESC);',
+  // Mirrors 0031_photos_gps_idx.sql.
+  'CREATE INDEX IF NOT EXISTS idx_photos_gps_album ON photos (album, latitude, longitude) WHERE latitude IS NOT NULL AND longitude IS NOT NULL AND NOT (latitude = 0 AND longitude = 0);',
 ];
 
 export const PHOTOS_MIGRATION_STATEMENTS = [...BASE_MIGRATION_STATEMENTS, ...EXIF_MIGRATION_STATEMENTS];

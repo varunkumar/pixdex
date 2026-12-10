@@ -17,6 +17,20 @@ The `/timeline` page shows photos by date, newest first.
 
 The timeline has the same people filter as [Search](search.md).
 
+## Map
+
+The `/map` page shows where your photos were taken. Only photos with GPS show.
+
+![The photo map with the heatmap and the photos in view](screenshots/map.png)
+
+- Places with many photos are hot on the heatmap. Zoom in to see pins with a count.
+- Select a pin to zoom in on it.
+- The grid shows the photos in view, best first. Pan or zoom to change it.
+- On a phone, select the count at the bottom to open the photos.
+- Filter by album and people, as on the Timeline. The map then fits the new photos.
+- The URL keeps the filters and the map position.
+- On an album page, open the Slideshow menu and select "Map". It shows only if the album has photos with GPS.
+
 ## Albums
 
 - To open an album by name, select the arrow next to "Albums" in the header. Type part of the name, then press Enter.

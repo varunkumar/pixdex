@@ -150,7 +150,7 @@ describe('GET /albums/contents', () => {
   it('an empty album gives three empty lists', async () => {
     await run("DELETE FROM photos WHERE album = 'Kanha'");
     await insertPhoto('e1', 'Kanha');
-    expect(await (await get('Kanha')).json()).toEqual({ people: [], known: [], species: [] });
+    expect(await (await get('Kanha')).json()).toEqual({ people: [], known: [], species: [], hasGps: false });
   });
 
   it('caps each list at 200', async () => {
@@ -195,5 +195,25 @@ describe('GET /albums/contents', () => {
     const url = 'https://example.com/albums/contents?name=Kanha';
     expect((await SELF.fetch(url)).status).toBe(401);
     expect((await SELF.fetch(url, { headers: { Authorization: readHeaders().Authorization } })).status).toBe(401);
+  });
+
+  it('hasGps is true when one photo has GPS', async () => {
+    await run('UPDATE photos SET latitude = 21.5, longitude = 80.6 WHERE id = ?', 'a2');
+    expect((await (await get('Kanha')).json<any>()).hasGps).toBe(true);
+  });
+
+  it('hasGps is false for GPS 0,0 and null only', async () => {
+    await run('UPDATE photos SET latitude = 0, longitude = 0 WHERE id = ?', 'a1');
+    await run('UPDATE photos SET latitude = 21.5, longitude = NULL WHERE id = ?', 'a2');
+    expect((await (await get('Kanha')).json<any>()).hasGps).toBe(false);
+  });
+
+  it('hasGps counts only photos the viewer can see', async () => {
+    await run('DELETE FROM favorites');
+    await run('UPDATE photos SET latitude = 26.0, longitude = 76.5 WHERE id = ?', 'r1');
+    await run("INSERT INTO favorites (user_email, photo_id, created_at) VALUES (?, 'r1', 'x'), (?, 'a3', 'x')", OWNER, OWNER);
+    expect((await (await get('@favourites')).json<any>()).hasGps).toBe(false);
+    await run('UPDATE photos SET latitude = 22.3, longitude = 80.6 WHERE id = ?', 'a3');
+    expect((await (await get('@favourites')).json<any>()).hasGps).toBe(true);
   });
 });

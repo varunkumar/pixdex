@@ -189,6 +189,7 @@ const AlbumPhotos = () => {
             <SlideshowMenu
               album={name}
               photoCount={summary?.photoCount ?? 0}
+              hasGps={contents?.hasGps}
               onCreate={() => update({ pick: '1', tab: null })}
             />
           )}

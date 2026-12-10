@@ -664,6 +664,40 @@ function journeyAlbum(name: string): JourneyAlbumPhotos {
   };
 }
 
+/** Invented map centers for each mock album (by album index). The last one sits near 180 to try the wrapped view. */
+const MAP_CENTERS: [number, number][] = [
+  [-2.333, 34.833],
+  [35.611, -83.489],
+  [36.5552, -121.9233],
+  [12.97, 77.59],
+  [-17.8, 179.6],
+];
+
+/** A stable invented GPS point for the photo at library index i. About 1 in 5 photos has no GPS. */
+function mapPointOf(m: MockPhoto, i: number): [string, number, number] | null {
+  if (i % 5 === 4) return null;
+  const [lat, lon] = MAP_CENTERS[Math.max(0, ALBUMS.indexOf(m.photo.album ?? '')) % MAP_CENTERS.length];
+  const r = rng(i + 7);
+  const wrap = (v: number) => (v > 180 ? v - 360 : v);
+  return [m.photo.id, Number((lat + (r() - 0.5) * 0.6).toFixed(5)), Number(wrap(lon + (r() - 0.5) * 0.9).toFixed(5))];
+}
+
+/** GET /map/points with the album, people and known filters, best score first. */
+function mapPoints(params: URLSearchParams) {
+  const album = params.get('album');
+  const people = list(params.get('people'));
+  const known = list(params.get('known'));
+  const points = LIBRARY.flatMap((m, i) => {
+    if (album === FAVOURITES_ALBUM ? !FAVORITES.has(m.photo.id) : album && m.photo.album !== album) return [];
+    if (!people.every((id) => m.people.includes(id)) || !known.every((id) => m.known.includes(id))) return [];
+    const p = mapPointOf(m, i);
+    return p ? [{ p, score: m.photo.combinedScore ?? -1 }] : [];
+  })
+    .sort((a, b) => b.score - a.score || a.p[0].localeCompare(b.p[0]))
+    .map((x) => x.p);
+  return { points, truncated: false };
+}
+
 /** Journeys of the dev session, kept until the dev server restarts. The mock does not check the body shape. */
 const JOURNEYS = new Map<string, JourneyBody & { id: string; updatedAt: number }>();
 
@@ -904,7 +938,8 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
       if (!first) return [];
       return [{ ...s, photoCount: count((m) => m.species.includes(s.scientific)), coverPhotoId: first.photo.id, thumbnailUrl: `/thumbnails/${first.photo.id}` }];
     });
-    return sendJson(res, 200, { people, known, species });
+    const hasGps = inAlbum.some((m) => mapPointOf(m, LIBRARY.indexOf(m)) !== null);
+    return sendJson(res, 200, { people, known, species, hasGps });
   }
   if (path === '/insights/on-this-day') return sendJson(res, 200, onThisDay(url.searchParams.get('date') ?? ''));
   const insight = /^\/insights\/([^/]+)$/.exec(path);
@@ -966,6 +1001,12 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
   }
   if (path === '/search') return sendJson(res, 200, search(url.searchParams));
   // One page of month groups from the dummy library, whatever the zoom, so the Timeline has something to lay out.
+  if (path === '/map/points') return sendJson(res, 200, mapPoints(url.searchParams));
+  if (path === '/map/photos') {
+    const ids = list(url.searchParams.get('ids')).slice(0, 60);
+    const photos = ids.flatMap((id) => LIBRARY.filter((m) => m.photo.id === id).map((m) => withFlag(m.photo)));
+    return sendJson(res, 200, { photos });
+  }
   if (path === '/timeline') return sendJson(res, 200, { groups: timelineMonths().slice(0, 6), nextCursor: null });
   if (path === '/timeline/buckets')
     return sendJson(res, 200, { buckets: timelineMonths().map((g) => ({ month: g.key, total: g.total })), undated: 0 });

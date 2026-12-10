@@ -4,7 +4,8 @@ import { COMBINED_SCORE_SQL } from '../db/rating';
 import { dateFilterSql, parseDateFilter } from '../db/dateFilter';
 import { userOf } from '../access';
 import { canEditFor, scopeFor, type Scope } from '../db/visibility';
-import { knownFilterSql, MAX_FILTER_PEOPLE, parseKnown } from '../db/known';
+import { parseKnown } from '../db/known';
+import { parsePeople, scopeSql } from '../db/photoFilters';
 import { serializePhoto, type PhotoRow } from '../db/photos';
 
 // Highlight rule for the zoomed-out views: a photo is shown when its combined
@@ -25,37 +26,6 @@ const DATED = `(photos.date_time IS NOT NULL AND photos.date_time GLOB '[0-9][0-
 // character bumped by one ("2025-09" -> "2025-0:"). Used as an exclusive upper
 // bound on date_time so a group key range can use idx_photos_date_time.
 const pastPrefix = (key: string) => key.slice(0, -1) + String.fromCharCode(key.charCodeAt(key.length - 1) + 1);
-
-// Shared album/people filters, same shape as /search. All values are bound.
-function scopeSql(album: string | undefined, people: string[], known: string[], access: Scope) {
-  let sql = '';
-  const params: unknown[] = [];
-  if (album) {
-    sql += ` AND photos.album = ?`;
-    params.push(album);
-  }
-  if (people.length > 0) {
-    sql += ` AND photos.id IN (SELECT photo_id FROM faces WHERE person_id IN (${people.map(() => '?').join(',')}) AND assign_status IN ('auto','confirmed') GROUP BY photo_id HAVING COUNT(DISTINCT person_id) = ?)`;
-    params.push(...people, people.length);
-  }
-  const k = knownFilterSql(known);
-  sql += k.sql;
-  params.push(...k.params);
-  sql += access.sql;
-  params.push(...access.params);
-  return { sql, params };
-}
-
-function parsePeople(raw: string | undefined): string[] {
-  return [
-    ...new Set(
-      (raw ?? '')
-        .split(',')
-        .map((id) => id.trim())
-        .filter(Boolean)
-    ),
-  ].slice(0, MAX_FILTER_PEOPLE);
-}
 
 // People take their cap slots first, then known ids fill what is left.
 function filtersOf(c: Context<{ Bindings: Env }>, access: Scope) {
