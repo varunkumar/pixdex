@@ -45,7 +45,14 @@ import { insightsRoute, onThisDayRoute, refreshInsightsRoute } from './routes/in
 import { accessPhotoRoute, meRoute, putAlbumSharesRoute } from './routes/shares';
 import { putAlbumFramingRoute } from './routes/framing';
 import { putAlbumPlaceRoute } from './routes/album-place';
-import { createJourneyRoute, deleteJourneyRoute, getJourneyRoute, listJourneysRoute, putJourneyRoute } from './routes/journeys';
+import {
+  createJourneyRoute,
+  deleteJourneyRoute,
+  getJourneyRoute,
+  journeyPhotosRoute,
+  listJourneysRoute,
+  putJourneyRoute,
+} from './routes/journeys';
 import { deleteFavoriteRoute, putFavoriteRoute } from './routes/favorites';
 import type { Env } from './types';
 
@@ -166,6 +173,8 @@ app.use('/journeys', requireReadToken);
 app.use('/journeys/*', requireReadToken);
 app.get('/journeys', listJourneysRoute);
 guardedWrite('POST', '/journeys', createJourneyRoute);
+// Before /journeys/:id, so that "photos" is not read as an id.
+app.get('/journeys/photos', journeyPhotosRoute);
 app.get('/journeys/:id', getJourneyRoute);
 guardedWrite('PUT', '/journeys/:id', putJourneyRoute);
 guardedWrite('DELETE', '/journeys/:id', deleteJourneyRoute);
