@@ -21,6 +21,7 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md).
 
 Pipeline: hash the content, skip if indexed (`check-hashes`), read EXIF, make a thumbnail, ask Ollama for
 description, tags, caption and rating, then send to the Worker.
+The prompt asks for a "captive" tag ([search](search.md)).
 
 ## Photos from the iPhone app
 

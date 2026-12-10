@@ -122,11 +122,14 @@ export async function searchRoute(c: Context<{ Bindings: Env }>) {
 
   // Try the strictest reading first and loosen only while nothing matches
   // (see searchPlan); the last tier is any word, ranked by bm25. Excluded words apply to every tier.
-  const { tiers, exclude } = searchPlan(q);
-  let response = await run(tiers[0] ?? null, exclude);
-  for (const tier of tiers.slice(1)) {
+  const { tiers, exclude, anyTier } = searchPlan(q);
+  let tier = tiers[0] ?? null;
+  let response = await run(tier, exclude);
+  for (const next of tiers.slice(1)) {
     if (response.total > 0) break;
+    tier = next;
     response = await run(tier, exclude);
   }
-  return c.json(response);
+  // "partial": no photo has every word, so these photos match only some of them. The UI says so.
+  return c.json(tier !== null && tier === anyTier ? { ...response, partial: true } : response);
 }

@@ -50,6 +50,10 @@ describe('buildAnalysisPrompt', () => {
     expect(prompt).not.toMatch(/Known context/);
   });
 
+  it('asks for a "captive" tag, which search reads as the opposite of "wild"', () => {
+    expect(buildAnalysisPrompt()).toMatch(/include the tag "captive"/);
+  });
+
   it('passes the album as the only known location', () => {
     expect(buildAnalysisPrompt({ album: 'Bandipur' })).toMatch(/album "Bandipur"/);
   });

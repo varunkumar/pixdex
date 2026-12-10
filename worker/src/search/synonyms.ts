@@ -131,6 +131,14 @@ function parseGroups(rawQuery: string, sets: SynonymSets): Group[] {
     );
   });
 
+  // "wild birds": "wild" is seldom a stored word, so it means "not captive" (the family that holds "captive").
+  const wild = groups.find((g) => !g.negated && g.terms.length === 1 && g.terms[0] === 'wild');
+  const captivity = sets.hard.find((f) => f.includes('captive'));
+  if (wild && captivity && groups.some((g) => g !== wild && !g.negated)) {
+    wild.terms = [...captivity];
+    wild.negated = true;
+  }
+
   return groups.sort((a, b) => a.at - b.at);
 }
 
@@ -167,6 +175,8 @@ export interface SearchPlan {
   tiers: string[];
   /** A MATCH expression for photos to leave out, or null. It reads only `search_primary`. */
   exclude: string | null;
+  /** The "any word" tier, when it differs from the strict ones. Results from it are only partial matches. */
+  anyTier: string | null;
 }
 
 /**
@@ -179,21 +189,26 @@ export interface SearchPlan {
  */
 export function searchPlan(rawQuery: string, sets: SynonymSets = defaultSynonymSets): SearchPlan {
   const query = rawQuery.trim().toLowerCase();
-  if (!query) return { tiers: [], exclude: null };
+  if (!query) return { tiers: [], exclude: null, anyTier: null };
   const all = parseGroups(query, sets);
-  if (all.length === 0) return { tiers: [quoteFts5Term(query)], exclude: null };
+  if (all.length === 0) return { tiers: [quoteFts5Term(query)], exclude: null, anyTier: null };
   const negative = all.filter((g) => g.negated);
   const groups = all.filter((g) => !g.negated);
   // Only the high-signal column: a stray word in a long description must not hide a photo.
   const exclude = negative.length > 0 ? `search_primary : (${render(negative, ' OR ')})` : null;
-  if (groups.length === 0) return { tiers: [], exclude };
+  if (groups.length === 0) return { tiers: [], exclude, anyTier: null };
   const hardOnly = groups.filter((g) => !g.soft);
   const tiers = [
     render(groups, ' AND '),
     hardOnly.length > 0 ? render(hardOnly, ' AND ') : '',
     render(groups, ' OR '),
   ];
-  return { tiers: tiers.filter((t, i) => t !== '' && tiers.indexOf(t) === i), exclude };
+  const any = tiers[2];
+  return {
+    tiers: tiers.filter((t, i) => t !== '' && tiers.indexOf(t) === i),
+    exclude,
+    anyTier: tiers.indexOf(any) === 2 ? any : null,
+  };
 }
 
 /** The tiers of searchPlan, with the exclusion folded in as FTS5 NOT. */

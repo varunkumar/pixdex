@@ -27,6 +27,25 @@ do not show.
 - PixdeX checks only the subjects, tags, colors, short caption and species. A word only in the long description does
   not hide a photo.
 - A search with only excluded words, for example `no people`, shows all other photos.
+- "wild" means "not captive": `wild birds` leaves out birds in a zoo, cage, aviary or enclosure.
+
+## When no photo matches every word
+
+Search first looks for photos that match all your words. If there are none, it shows photos that match some of them.
+A note above the results then says "No photo matches every word". Remove a word to get exact matches.
+
+## Similar words
+
+Search also finds related words and spellings. For example, "saree" finds "sari", "deepavali" finds "diwali" and
+"boat" finds "sailboat" and "ferry". To find words that need a group, run this in `worker/`:
+
+```bash
+npm run vocab-report                # top 300 subject and tag words that no group covers
+npm run vocab-report -- --limit 600
+```
+
+Add the new groups to `worker/src/search/word-families.json` (words that mean the same) or
+`wildlife-synonyms.json` (a general word and its kinds). No re-index is necessary.
 
 ## Filter by people
 
