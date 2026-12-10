@@ -23,7 +23,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
   </MantineProvider>
 );
 
-const none: OmniboxSelection = { album: '', people: [], known: [], from: '', to: '', onThisDay: '' };
+const none: OmniboxSelection = { album: '', people: [], known: [], from: '', to: '', onThisDay: '', colors: [] };
 const person = (id: string, name: string | null, photoCount = 5) => ({
   id, name, faceCount: 1, photoCount, canEdit: true, cover: null,
 });

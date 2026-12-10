@@ -57,6 +57,9 @@ targets:
         excludes: [Fixtures]
       - path: Tests/Fixtures
         buildPhase: resources
+      # The palette golden cases, shared with shared/colors.test.ts.
+      - path: ../../shared/colors.golden.json
+        buildPhase: resources
     dependencies:
       - target: PixdeX
     settings:

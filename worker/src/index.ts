@@ -17,7 +17,8 @@ import { ingestSpeciesRoute, pendingSpeciesRoute, speciesSummaryRoute } from './
 import { ingestPhotoRoute } from './routes/ingest-photo';
 import { ingestPlacesRoute, pendingPlacesRoute } from './routes/ingest-places';
 import { ingestRelocateRoute } from './routes/ingest-relocate';
-import { getThumbnailRoute, putThumbnailRoute } from './routes/ingest-thumbnail';
+import { getIngestThumbnailRoute, getThumbnailRoute, putThumbnailRoute } from './routes/ingest-thumbnail';
+import { colorsSummaryRoute, pendingColorsRoute, setColorsRoute } from './routes/ingest-colors';
 import { albumContentsRoute } from './routes/album-contents';
 import { getAlbumsRoute, getPhotoRoute, patchPhotoRoute, putAlbumCoverRoute } from './routes/photos';
 import { assignFaceRoute, faceCropRoute, personFacesRoute, photoFacesRoute, rejectFaceRoute, unassignFaceRoute, ignoreFacesRoute, restoreFacesRoute } from './routes/faces';
@@ -85,6 +86,10 @@ app.put('/ingest/known-gallery', putKnownGalleryRoute);
 app.get('/ingest/known-gallery', getKnownGalleryRoute);
 app.get('/ingest/known-gallery/status', knownGalleryStatusRoute);
 app.put('/ingest/thumbnail/:contentHash', putThumbnailRoute);
+app.get('/ingest/thumbnail/:contentHash', getIngestThumbnailRoute);
+app.post('/ingest/colors', setColorsRoute);
+app.post('/ingest/colors/pending', pendingColorsRoute);
+app.post('/ingest/colors/summary', colorsSummaryRoute);
 
 app.use('/thumbnails/*', requireReadToken);
 app.get('/thumbnails/:contentHash', getThumbnailRoute);

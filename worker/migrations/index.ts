@@ -260,6 +260,10 @@ BEGIN SELECT RAISE(ABORT, 'emails on access_requests must be lowercase'); END;`,
   // Mirrors 0028_favorites.sql.
   'CREATE TABLE IF NOT EXISTS favorites (user_email TEXT NOT NULL, photo_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (user_email, photo_id)) WITHOUT ROWID;',
   'CREATE TABLE IF NOT EXISTS favorite_prefs (user_email TEXT PRIMARY KEY, cover_photo_id TEXT, cover_framing TEXT) WITHOUT ROWID;',
+  // Mirrors 0029_photo_colors.sql.
+  'CREATE TABLE IF NOT EXISTS photo_colors (photo_id TEXT NOT NULL, color TEXT NOT NULL, hex TEXT NOT NULL, share INTEGER NOT NULL, PRIMARY KEY (photo_id, color)) WITHOUT ROWID;',
+  'CREATE INDEX IF NOT EXISTS idx_photo_colors_color_share ON photo_colors (color, share);',
+  'ALTER TABLE photos ADD COLUMN palette_version INTEGER;',
 ];
 
 export const PHOTOS_MIGRATION_STATEMENTS = [...BASE_MIGRATION_STATEMENTS, ...EXIF_MIGRATION_STATEMENTS];

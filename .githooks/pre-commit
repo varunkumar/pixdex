@@ -28,12 +28,12 @@ fi
 code=$(printf '%s\n' "$staged" | grep -v -E '^docs/|\.md$|\.todo$|^TODO' || true)
 [ -z "$code" ] && exit 0
 
-if printf '%s\n' "$code" | grep -q '^worker/'; then
+if printf '%s\n' "$code" | grep -q -E '^(worker|shared)/'; then
   echo "pre-commit: worker tests"
   (cd worker && npm test --silent)
 fi
 
-if printf '%s\n' "$code" | grep -q '^agent/'; then
+if printf '%s\n' "$code" | grep -q -E '^(agent|shared)/'; then
   echo "pre-commit: agent typecheck + tests"
   (cd agent && npm run typecheck --silent && npm test --silent)
 fi

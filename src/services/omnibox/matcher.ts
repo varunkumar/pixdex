@@ -1,6 +1,6 @@
 import { matchesQuery, normalizeName } from '../personMatch';
 
-export type CandidateKind = 'own' | 'known' | 'album';
+export type CandidateKind = 'own' | 'known' | 'album' | 'color';
 
 export interface Candidate {
   kind: CandidateKind;
@@ -20,7 +20,7 @@ export interface Span {
 
 export const MAX_WORDS = 12;
 const MIN_CHARS = 3;
-const KIND_ORDER: Record<CandidateKind, number> = { own: 0, known: 1, album: 2 };
+const KIND_ORDER: Record<CandidateKind, number> = { own: 0, known: 1, album: 2, color: 3 };
 
 export const candidateKey = (c: Candidate): string => `${c.kind}:${c.id}`;
 

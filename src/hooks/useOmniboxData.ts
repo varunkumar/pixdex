@@ -5,6 +5,16 @@ import { workerApiClient } from '../services/api/WorkerApiClient';
 import { candidateKey, splitSpans, type Candidate, type CandidateKind, type Span } from '../services/omnibox/matcher';
 import { personOptions } from '../services/peopleKeys';
 import { MAX_PEOPLE_FILTER } from '../services/peopleSelection';
+import { COLOR_NAMES, colorSlug, MAX_PALETTE_COLORS } from '../../shared/colors';
+
+// The 13 color names are suggestions too ("red" gives a Red color chip). Grey also matches the spelling "gray".
+const COLOR_CANDIDATES: Candidate[] = COLOR_NAMES.map((name) => ({
+  kind: 'color',
+  id: colorSlug(name),
+  label: name,
+  aliases: name === 'Grey' ? ['Gray'] : [],
+  photoCount: 0,
+}));
 
 const FIVE_MINUTES = 5 * 60 * 1000;
 const DEBOUNCE_MS = 150;
@@ -16,6 +26,8 @@ export interface OmniboxSelection {
   from: string;
   to: string;
   onThisDay: string;
+  /** Dominant color slugs, at most 3. */
+  colors: string[];
 }
 
 /**
@@ -40,7 +52,8 @@ export function useOmniboxData(text: string, selection: OmniboxSelection) {
     staleTime: FIVE_MINUTES,
   });
 
-  const { album, people, known, from, to, onThisDay } = selection;
+  const { album, people, known, from, to, onThisDay, colors } = selection;
+  const colorsKey = colors.join(',');
   const peopleKey = people.join(',');
   const knownKey = known.join(',');
 
@@ -61,18 +74,19 @@ export function useOmniboxData(text: string, selection: OmniboxSelection) {
       photoCount: k.photoCount,
     }));
     const albumC: Candidate[] = albumNames.map((a) => ({ kind: 'album', id: a, label: a, aliases: [], photoCount: 0 }));
-    return [...ownC, ...knownC, ...albumC];
+    return [...ownC, ...knownC, ...albumC, ...COLOR_CANDIDATES];
   }, [own, knownList, albumNames]);
 
   const candidates = useMemo(() => {
     const picked = new Set([...people.map((id) => `own:${id}`), ...known.map((id) => `known:${id}`)]);
     return all.filter((c) => {
       if (c.kind === 'album') return album === '';
+      if (c.kind === 'color') return colors.length < MAX_PALETTE_COLORS && !colors.includes(c.id);
       return !picked.has(candidateKey(c));
     });
-    // peopleKey and knownKey stand in for the arrays
+    // peopleKey, knownKey and colorsKey stand in for the arrays
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, album, peopleKey, knownKey]);
+  }, [all, album, peopleKey, knownKey, colorsKey]);
 
   const labelFor = useCallback(
     (kind: CandidateKind, id: string): string | null => all.find((c) => c.kind === kind && c.id === id)?.label ?? null,
@@ -82,7 +96,7 @@ export function useOmniboxData(text: string, selection: OmniboxSelection) {
   const [debounced] = useDebouncedValue(text, DEBOUNCE_MS);
   const spans = useMemo<Span[]>(() => splitSpans(debounced, candidates).spans, [debounced, candidates]);
 
-  const tops = spans.filter((s) => s.matches[0].kind !== 'album').map((s) => s.matches[0]);
+  const tops = spans.filter((s) => s.matches[0].kind === 'own' || s.matches[0].kind === 'known').map((s) => s.matches[0]);
   const bothShown = tops.length >= 2 && people.length + known.length + tops.length <= MAX_PEOPLE_FILTER;
   const bothIds = bothShown ? tops : [];
 
@@ -92,7 +106,7 @@ export function useOmniboxData(text: string, selection: OmniboxSelection) {
   const allKnown = [...known, ...newKnown];
 
   const { data: total } = useQuery({
-    queryKey: ['omnibox-both', allPeople.join(','), allKnown.join(','), album, from, to, onThisDay],
+    queryKey: ['omnibox-both', allPeople.join(','), allKnown.join(','), album, from, to, onThisDay, colorsKey],
     queryFn: async () => {
       const res = await workerApiClient.searchPage({
         ...(allPeople.length > 0 && { people: allPeople }),
@@ -101,6 +115,7 @@ export function useOmniboxData(text: string, selection: OmniboxSelection) {
         ...(from !== '' && { from }),
         ...(to !== '' && { to }),
         ...(onThisDay !== '' && { onThisDay }),
+        ...(colors.length > 0 && { colors }),
         limit: 1,
       });
       return res.total ?? null;

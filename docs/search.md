@@ -23,6 +23,27 @@ The box accepts text, albums, people, known personalities and dates. Filters sho
   real person.
 - The Timeline page has the same filter.
 
+## Filter by color
+
+- Select a color dot in the "Colors" row. Select it again to remove it. You can select at most 3 colors.
+- Or type a color word, for example "red". Select "Red (color)" to add the filter.
+- A photo must have all the selected colors as dominant colors. Each photo has at most 3.
+- With colors and no text, the photos with the most of the first color come first.
+- Select a color in the photo details to search for it.
+
+### Add colors to older photos
+
+The agent and the iPhone app find the colors of each new photo. For photos indexed before, run this in `agent/`:
+
+```bash
+npm run dev -- backfill-colors --list                # photos that need colors
+npm run dev -- backfill-colors --dry-run --limit 20  # test, writes nothing
+npm run dev -- backfill-colors --limit 500           # then check wrangler d1 insights
+```
+
+- It reads only the thumbnails from the Worker. It needs no originals and no Google login.
+- A photo without a thumbnail stays pending. Five failures in a row stop the run.
+
 ## Filter by date
 
 - Use the date range control, or select Today, This week, This month or This year.

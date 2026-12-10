@@ -165,6 +165,7 @@ final class PhotoPipelineTests: XCTestCase {
         XCTAssertEqual(p.speciesModel, "bioclip-2.5")
         XCTAssertEqual(p.aestheticScore, 7)
         XCTAssertEqual(p.album, albumName(for: asset.creationDate))
+        XCTAssertEqual(p.palette?.version, Palette.version)
         XCTAssertEqual(ingest.faceBodies.first?.1, "buffalo_l")
         let face = try XCTUnwrap(ingest.faceBodies.first?.2.first)
         XCTAssertEqual(face.bbox.x, 0.1, accuracy: 0.001)
