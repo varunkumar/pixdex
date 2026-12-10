@@ -40,6 +40,15 @@ describe('withCards', () => {
     expect(texts).toEqual([['PixdeX', 1]]);
   });
 
+  it('puts the end line under the name on the end card only', () => {
+    const { wrapped, texts } = setup({ introMs: CARD_MS, endMs: CARD_MS, subtitle: 'Trip', endSubtitle: '© OSM' });
+    wrapped.draw(0);
+    expect(texts.map(([t]) => t)).toEqual(['PixdeX', 'Trip']);
+    texts.length = 0;
+    wrapped.draw(CARD_MS + 4000 + 1000);
+    expect(texts.map(([t]) => t)).toEqual(['PixdeX', '© OSM']);
+  });
+
   it('fades the end card in over the last frame of the show', () => {
     const { wrapped, texts, drawn } = setup({ endMs: CARD_MS });
     wrapped.draw(4000 + 150);

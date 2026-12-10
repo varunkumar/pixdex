@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { at, buildTimeline, REEL_MAX } from '../timeline';
+import { at, buildTimeline, musicSpans, REEL_MAX } from '../timeline';
 import type { JourneyData, JourneyLeg, JourneyStop } from '../types';
 
 const stop = (picks = 1, seconds: number | null = null): JourneyStop => ({
@@ -71,5 +71,16 @@ describe('timeline', () => {
     expect(quarter.segment.kind).toBe('leg');
     expect(quarter.progress).toBeLessThan(0.25);
     expect(at(t, (s.start + s.end) / 2).progress).toBeCloseTo(0.5, 6);
+  });
+});
+
+describe('musicSpans', () => {
+  it('gives one part for the intro, one for each stop with its leg, and one for the outro, after the card', () => {
+    const tl = buildTimeline(journey([stop(), stop(1, 4)], [leg(10, 'car', 3)]));
+    const spans = musicSpans(tl, 1500);
+    expect(spans.map((s) => s.ms)).toEqual([3100, 5600, 4000, 4300]);
+    expect(spans[0].start).toBe(0);
+    expect(spans[1].start).toBe(3100);
+    expect(spans[3].start + spans[3].ms).toBe(1500 + tl.total * 1000 + 1500);
   });
 });

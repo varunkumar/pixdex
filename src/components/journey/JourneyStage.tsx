@@ -4,20 +4,13 @@ import { MdPause, MdPlayArrow } from 'react-icons/md';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { cameraAt, STAGE } from '../../journey/camera';
-import { buildOverlay, drawOverlay, type OverlayText } from '../../journey/overlay';
+import { journeyImages } from '../../journey/images';
+import { buildOverlay, drawOverlay, overlayText } from '../../journey/overlay';
 import { pickStyle, type StyleProvider } from '../../journey/services';
 import { ATTRIBUTION, plainStyle } from '../../journey/style';
 import { buildTimeline } from '../../journey/timeline';
-import { vehicleSvg, walkerSvg, WALK_SWINGS } from '../../journey/vehicles';
 import type { JourneyData, LngLat } from '../../journey/types';
 
-type Img = HTMLImageElement;
-
-const svgImage = (svg: string): Img => {
-  const img = new Image();
-  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  return img;
-};
 
 interface Props {
   data: JourneyData;
@@ -49,19 +42,7 @@ export function JourneyStage({ data, title, sub = '', photos, onPlay, onProvider
 
   // Vehicle images in the chosen colours, and the photo thumbnails. A redraw follows each load.
   const [loaded, setLoaded] = useState(0);
-  const images = useMemo(() => {
-    const m = new Map<string, Img>();
-    const { colors, car } = data.look;
-    m.set(car, svgImage(vehicleSvg(car, colors.car)));
-    m.set('plane', svgImage(vehicleSvg('plane', colors.plane)));
-    WALK_SWINGS.forEach((s, i) => m.set(`walk${i}`, svgImage(walkerSvg(colors.walk, s))));
-    for (const [id, url] of Object.entries(photos)) {
-      const img = new Image();
-      img.src = url;
-      m.set(id, img);
-    }
-    return m;
-  }, [data.look, photos]);
+  const images = useMemo(() => journeyImages(data.look, photos), [data.look, photos]);
   useEffect(() => {
     const bump = () => setLoaded((n) => n + 1);
     images.forEach((img) => img.addEventListener('load', bump));
@@ -116,11 +97,7 @@ export function JourneyStage({ data, title, sub = '', photos, onPlay, onProvider
     return () => cancelAnimationFrame(raf);
   }, [playing, timeline.total]);
 
-  const text: OverlayText = useMemo(() => {
-    const km = data.legs.reduce((n, l) => n + l.km, 0);
-    const n = data.stops.length;
-    return { title, sub, outro: `${n} ${n === 1 ? 'stop' : 'stops'} · ${Math.round(km).toLocaleString('en-US')} km` };
-  }, [data, title, sub]);
+  const text = useMemo(() => overlayText(data, title, sub), [data, title, sub]);
 
   // Draw the frame: move the camera, then draw the overlay with the new projection.
   useEffect(() => {

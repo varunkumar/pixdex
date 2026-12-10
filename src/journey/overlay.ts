@@ -27,6 +27,13 @@ export interface OverlayText {
 
 const RED = '#e8202a';
 
+/** The intro and outro text of a journey. */
+export function overlayText(data: JourneyData, title: string, sub: string): OverlayText {
+  const km = data.legs.reduce((n, l) => n + l.km, 0);
+  const n = data.stops.length;
+  return { title, sub, outro: `${n} ${n === 1 ? 'stop' : 'stops'} · ${Math.round(km).toLocaleString('en-US')} km` };
+}
+
 /** 230 m, 4.3 km, 1,234 km. */
 export function fmtKm(k: number): string {
   if (k < 1) return `${Math.round(k * 100) * 10} m`;
