@@ -58,8 +58,29 @@ npm run move-album -- <from> <to> [--dry-run] [--index-only]
 | Other code | Frontend lint, tests and build |
 | A Markdown file or the docs check script | `node scripts/check-docs.mjs` ([style](style.md)) |
 | `AGENTS.md` | 200 lines at most |
+| Any change | `node scripts/version.mjs check` (see [Versions](#versions)) |
 
 A commit with only docs or TODO files runs no test suite.
+
+## Versions
+
+PixdeX has one [semantic version](https://semver.org) for the web app, Worker, agent and iPhone app. The root
+`package.json` holds it. The account menu on the site and the iPhone app's Settings screen show it.
+
+Raise the version once in each pull request, before its first commit:
+
+```
+npm run bump -- patch   # a fix
+npm run bump -- minor   # a new feature
+npm run bump -- major   # a change that breaks old data, old agents or old phone apps
+```
+
+- The script copies the version to `agent/` and `worker/` (package files and lockfiles) and to `MARKETING_VERSION` in
+  `ios/PixdeX/project.yml`. Do not edit these copies by hand.
+- If the copies differ, run `npm run bump -- sync`.
+- The pre-commit check fails if a copy differs, or if the version is not above the version on `main` where the
+  branch starts. On `main` it checks the copies only.
+- If another pull request takes the same version first, the merge conflicts. Bump again on your branch.
 
 ## iPhone app
 
@@ -81,8 +102,9 @@ A big feature (work with a design or a plan) goes to `main` through a pull reque
 
 1. Build it on a feature branch.
 2. Run the checks.
-3. Push the branch and open a pull request against `main`. Agents do this without a question.
-4. The owner reviews and merges. The merge deploys to production. See [deployment](deployment.md).
+3. Make sure the branch raises the version once ([Versions](#versions)).
+4. Push the branch and open a pull request against `main`. Agents do this without a question.
+5. The owner reviews and merges. The merge deploys to production. See [deployment](deployment.md).
 
 ## Conventions
 
