@@ -50,7 +50,7 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       setupFiles: ['./test/setup.ts'],
       globals: true,
-      include: ['src/**/*.{test,spec}.{ts,tsx}', 'test/**/*.test.ts', 'functions/**/*.test.ts'],
+      include: ['src/**/*.{test,spec}.{ts,tsx}', 'test/**/*.test.ts', 'functions/**/*.test.ts', 'shared/**/*.test.ts'],
     },
   };
 })
