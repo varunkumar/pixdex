@@ -21,6 +21,9 @@ struct SettingsView: View {
     @State private var hasToken = Keychain.token() != nil
     @State private var tokenError = false
 
+    /// The PixdeX version (MARKETING_VERSION in project.yml, set by npm run bump).
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+
     private enum FilterKind: Hashable { case favourites, album, year, all }
 
     var body: some View {
@@ -62,6 +65,7 @@ struct SettingsView: View {
             if model.signedIn {
                 Section("Site") { Button("Sign out", role: .destructive) { Task { await model.signOut() } } }
             }
+            Section("About") { LabeledContent("Version", value: Self.version) }
         }
         .navigationTitle("Settings")
         .toolbar { Button("Done") { commit(); dismiss() } }

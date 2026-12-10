@@ -200,6 +200,8 @@ const Layout = () => {
                   <Menu.Item component="a" href="/cdn-cgi/access/logout" leftSection={<MdLogout />}>
                     Log out
                   </Menu.Item>
+                  <Menu.Divider />
+                  <Menu.Label data-testid="app-version">PixdeX {__APP_VERSION__}</Menu.Label>
                 </Menu.Dropdown>
               </Menu>
             )}

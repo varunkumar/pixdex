@@ -27,6 +27,13 @@ describe('Layout', () => {
     expect(brand).toHaveAttribute('href', '/');
   });
 
+  it('shows the PixdeX version in the account menu', async () => {
+    renderWithProviders(<Layout />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Account menu for u@example.com' }));
+    const pkg = await import('../../../package.json');
+    expect(await screen.findByTestId('app-version')).toHaveTextContent(`PixdeX ${pkg.version}`);
+  });
+
   it('starts with a skip link that moves focus to the main area without changing the address', () => {
     renderWithProviders(<Layout />);
     const skip = screen.getAllByRole('link')[0];
