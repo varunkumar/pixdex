@@ -54,4 +54,14 @@ describe('JourneyStage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     expect(screen.getByText(/^0\.0 \/ \d+\.\d s$/)).toBeInTheDocument();
   });
+
+  it('reports the map provider and tells when play starts', async () => {
+    const onProvider = vi.fn();
+    const onPlay = vi.fn();
+    renderWithProviders(<JourneyStage data={data} title="Coast" photos={{}} onProvider={onProvider} onPlay={onPlay} />);
+    await waitFor(() => expect(onProvider).toHaveBeenCalledWith('openfreemap'));
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    expect(onPlay).toHaveBeenCalledTimes(1);
+  });
 });
