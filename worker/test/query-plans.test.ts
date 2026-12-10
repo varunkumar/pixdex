@@ -18,6 +18,7 @@ import { carouselSql } from '../src/routes/carousel';
 import { FAVOURITES_SUMMARY_SQL } from '../src/db/favorites';
 import { albumPick, isFavoriteSql } from '../src/db/favorites';
 import { HAS_COLOR_SQL, PALETTE_FOR_PHOTO_SQL } from '../src/db/colors';
+import { mapPointsSql } from '../src/routes/map';
 
 import { ON_THIS_DAY_SQL } from '../src/insights/onThisDay';
 import { PEOPLE_SQL } from '../src/insights/people';
@@ -481,5 +482,20 @@ describe('search by color walks idx_photo_colors_color_share', () => {
 
   it('a photo palette reads the primary key', async () => {
     expect(await plan(PALETTE_FOR_PHOTO_SQL, 'p1')).toMatch(/SEARCH photo_colors USING PRIMARY KEY \(photo_id=\?\)/);
+  });
+
+});
+
+describe('map points query plans', () => {
+  it('map points with an album search an album index', async () => {
+    const q = mapPointsSql(U, 'A', [], []);
+    expect(await plan(q.sql, ...q.params)).toMatch(/SEARCH photos USING (COVERING )?INDEX idx_photos_album\w* \(album=\?\)/);
+  });
+
+  it('map points with no filter search the album index once per visible album', async () => {
+    const q = mapPointsSql(U, undefined, [], []);
+    const p = await plan(q.sql, ...q.params);
+    expect(p).toMatch(/SEARCH photos USING (COVERING )?INDEX idx_photos_album\w* \(album=\?\)/);
+    expect(p).not.toMatch(/SCAN photos/);
   });
 });
