@@ -18,7 +18,13 @@ export function createSoundCache(make: () => SpanComposer = createComposer): Sou
     prepare(track, spans, totalMs) {
       const key = keyOf(track, spans, totalMs);
       if (kept?.key === key) return;
-      const composer = make();
+      let composer: SpanComposer;
+      try {
+        composer = make();
+      } catch {
+        // No worker here (an old browser or a test): the download composes the music itself.
+        return;
+      }
       const sound = composer.spans(track, spans, totalMs);
       // The worker ends when its one job ends.
       void sound.then(

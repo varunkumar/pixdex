@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addManualStop, moveStop, placeStop, removeStop, setLegMode, togglePick } from '../edit';
+import { addManualStop, moveStop, moveStopTo, placeStop, removeStop, setLegMode, togglePick } from '../edit';
 import { DEFAULT_LOOK } from '../stops';
 import type { JourneyData, JourneyLeg, JourneyStop } from '../types';
 
@@ -50,11 +50,20 @@ describe('journey edits', () => {
     expect(d.legs).toHaveLength(3);
   });
 
-  it('refuses a third pick, and a second click removes a pick', () => {
-    let d = togglePick(data, 'a', { photoId: 'p1', album: 'A' })!;
-    d = togglePick(d, 'a', { photoId: 'p2', album: 'A' })!;
-    expect(togglePick(d, 'a', { photoId: 'p3', album: 'A' })).toBeNull();
-    expect(togglePick(d, 'a', { photoId: 'p1', album: 'A' })!.stops[0].picks).toEqual([{ photoId: 'p2', album: 'A' }]);
+  it('a third pick replaces the second, and a second click removes a pick', () => {
+    let d = togglePick(data, 'a', { photoId: 'p1', album: 'A' });
+    d = togglePick(d, 'a', { photoId: 'p2', album: 'A' });
+    expect(togglePick(d, 'a', { photoId: 'p3', album: 'A' }).stops[0].picks.map((p) => p.photoId)).toEqual(['p1', 'p3']);
+    expect(togglePick(d, 'a', { photoId: 'p1', album: 'A' }).stops[0].picks).toEqual([{ photoId: 'p2', album: 'A' }]);
   });
 
+
+  it('moveStopTo moves a stop to a new index and keeps the legs of unchanged neighbours', () => {
+    const d = moveStopTo(data, 2, 0);
+    expect(d.stops.map((s) => s.id)).toEqual(['c', 'a', 'b']);
+    expect(d.legs[1]).toBe(data.legs[0]);
+    expect(d.legs[0].line).toEqual([]);
+    expect(moveStopTo(data, 1, 1)).toBe(data);
+    expect(moveStopTo(data, 0, 9)).toBe(data);
+  });
 });

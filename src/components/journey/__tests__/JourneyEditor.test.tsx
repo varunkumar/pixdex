@@ -109,6 +109,7 @@ describe('JourneyEditor', () => {
     const j = journey({ stops: [stop('a'), stop('b', { lat: null, lon: null })] });
     const { unmount } = show(j, 'owner');
     expect(await screen.findByText('needs a place')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^b\b/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Set place of b' }));
     expect(await screen.findByLabelText('Also save on the album')).toBeChecked();
     fireEvent.change(screen.getByLabelText('Place'), { target: { value: '40.5, -74.2' } });
@@ -118,18 +119,22 @@ describe('JourneyEditor', () => {
     unmount();
 
     show(j, 'viewer');
+    fireEvent.click(await screen.findByRole('button', { name: /^b\b/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Set place of b' }));
     expect(await screen.findByLabelText('Place')).toBeInTheDocument();
     await waitFor(() => expect(workerApiClient.getAlbumsPage).toHaveBeenCalled());
     expect(screen.queryByLabelText('Also save on the album')).toBeNull();
   });
 
-  it('third pick is refused', async () => {
+  it('a third pick replaces the second and saves', async () => {
     show(journey({ stops: [stop('a', { picks: [{ photoId: 'Dam-1', album: 'Dam' }, { photoId: 'Dam-2', album: 'Dam' }] }), stop('b')] }));
-    const third = (await screen.findAllByRole('button', { name: 'Photo Dam-3' }))[0];
-    fireEvent.click(third);
-    expect(await screen.findByText('2 photos at most')).toBeInTheDocument();
-    expect(third).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(await screen.findByRole('button', { name: /^a\b/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Photo Dam-3' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Pick (replaces the 2nd)' }));
+    expect(await screen.findByRole('button', { name: 'Photo Dam-3, pick 2' })).toBeInTheDocument();
+    await waitFor(() => expect(workerApiClient.saveJourney).toHaveBeenCalled(), { timeout: 2000 });
+    const calls = vi.mocked(workerApiClient.saveJourney).mock.calls;
+    expect(calls[calls.length - 1][1].data.stops[0].picks.map((p) => p.photoId)).toEqual(['Dam-1', 'Dam-3']);
   });
 
   it('at 10 albums the typeahead hides and the note "10 albums at most" shows', async () => {
@@ -165,7 +170,7 @@ describe('JourneyEditor', () => {
     expect(item).toHaveTextContent('Dam · 24 Jun 2012, 10:00 · 1 photo');
     expect(screen.queryByRole('menuitem', { name: /Three/ })).toBeNull();
     fireEvent.click(item);
-    await waitFor(() => expect(screen.getAllByLabelText('Stop name').map((e) => (e as HTMLInputElement).value)).toEqual(['One', 'Two', 'Three']));
+    await waitFor(() => expect(screen.getAllByText(/^(One|Two|Three)$/).map((e) => e.textContent)).toEqual(['One', 'Two', 'Three']));
   });
 
   it('a chip removes its album', async () => {
@@ -184,11 +189,11 @@ describe('JourneyEditor', () => {
       onLeg(0, legOf({ km: 9.9 }));
     });
     show(journey({ legs: [legOf({ approx: true })] }));
-    expect(await screen.findByText('~4.2 km')).toBeInTheDocument();
+    expect(await screen.findByText(/~4\.2 km/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Retry routes' })).toBeNull();
     await waitFor(() => expect(retryApproxRoutes).toHaveBeenCalled());
-    await waitFor(() => expect(screen.queryByText('~4.2 km')).toBeNull());
-    expect(screen.queryByText('approximate line')).toBeNull();
+    await waitFor(() => expect(screen.queryByText(/~4\.2 km/)).toBeNull());
+    expect(screen.queryByText(/approximate route/)).toBeNull();
   });
 
   it('TilesFailed restarts on plain', async () => {
