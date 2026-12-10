@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addManualStop, moveStop, placeStop, removeStop, retryApprox, setLegMode, togglePick } from '../edit';
+import { addManualStop, moveStop, placeStop, removeStop, setLegMode, togglePick } from '../edit';
 import { DEFAULT_LOOK } from '../stops';
 import type { JourneyData, JourneyLeg, JourneyStop } from '../types';
 
@@ -57,9 +57,4 @@ describe('journey edits', () => {
     expect(togglePick(d, 'a', { photoId: 'p1', album: 'A' })!.stops[0].picks).toEqual([{ photoId: 'p2', album: 'A' }]);
   });
 
-  it('clears only the approximate routes for a retry', () => {
-    const d = retryApprox(data);
-    expect(d.legs[0]).toBe(data.legs[0]);
-    expect(d.legs[1]).toMatchObject({ line: [], approx: false });
-  });
 });

@@ -3,9 +3,9 @@ import { notifications } from '@mantine/notifications';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { addManualStop, placeStop, retryApprox } from '../../journey/edit';
+import { addManualStop, placeStop } from '../../journey/edit';
 import { dateSpan } from '../../journey/overlay';
-import { routeAll, type StyleProvider } from '../../journey/services';
+import { retryApproxRoutes, ROUTE_RETRY_AFTER, routeAll, type StyleProvider } from '../../journey/services';
 import { creditOf } from '../../journey/style';
 import { addAlbum, buildStops, relink, removeAlbum } from '../../journey/stops';
 import { buildTimeline } from '../../journey/timeline';
@@ -94,6 +94,39 @@ export default function JourneyEditor() {
     // Only a new set of legs to route starts a run.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingKey]);
+
+  // Approximate routes: tried again in the background after 30 s, 2 min and 10 min. A road route replaces the line.
+  const approxKey = body ? body.data.legs.flatMap((l, i) => (l.approx && l.line.length ? [`${body.data.stops[i]?.id}>${body.data.stops[i + 1]?.id}:${l.mode}`] : [])).join(',') : '';
+  const latest = useRef<JourneyData | null>(null);
+  useEffect(() => {
+    latest.current = body?.data ?? null;
+  });
+  useEffect(() => {
+    if (!approxKey) return;
+    let stopped = false;
+    let timer = 0;
+    const next = (n: number) => {
+      if (n >= ROUTE_RETRY_AFTER.length) return;
+      timer = window.setTimeout(async () => {
+        const d = latest.current;
+        if (!d || stopped) return;
+        const ids = d.stops.map((s) => s.id);
+        await retryApproxRoutes(d, (i, leg) => {
+          if (stopped) return;
+          editData((now) => {
+            const same = now.stops[i]?.id === ids[i] && now.stops[i + 1]?.id === ids[i + 1] && now.legs[i]?.approx && now.legs[i].mode === leg.mode;
+            return same ? { ...now, legs: now.legs.map((l, k) => (k === i ? leg : l)) } : now;
+          });
+        });
+        if (!stopped) next(n + 1);
+      }, ROUTE_RETRY_AFTER[n]);
+    };
+    next(0);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [approxKey, editData]);
 
   const urls = useMemo(() => {
     const out: Record<string, string> = { ...extraUrls };
@@ -198,7 +231,7 @@ export default function JourneyEditor() {
               onPlay={() => void saveNow()}
               onProvider={setProvider}
             />
-            <ServiceStatus map={provider} approx={approx} searchDown={searchDown} onRetry={() => editData(retryApprox)} />
+            <ServiceStatus map={provider} approx={approx} searchDown={searchDown} />
             {body.data.stops.length <= 10 && (
               <JourneyVideo
                 data={body.data}
