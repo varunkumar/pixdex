@@ -126,6 +126,12 @@ describe('pins', () => {
     expect(pinAt(0.9).hop).toBe(0);
   });
 
+  it('the current pin does not hop with reduced motion', () => {
+    const seg = tl3.segments.find((s) => s.kind === 'stop' && s.index === 1)!;
+    const o = buildOverlay(cameraAt(three, tl3, seg.start + 0.02 * (seg.end - seg.start)), three, project, text, 0, { still: true });
+    expect(o.pins[1]).toMatchObject({ current: true, hop: 0 });
+  });
+
   it('the photo card carries the stop number', () => {
     const seg = tl3.segments.find((s) => s.kind === 'stop' && s.index === 0)!;
     expect(buildOverlay(cameraAt(three, tl3, (seg.start + seg.end) / 2), three, project, text, 0).card?.n).toBe(1);

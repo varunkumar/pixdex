@@ -148,8 +148,18 @@ function screenAngle(project: (p: LngLat) => Pt, at: LngLat, heading: number): n
   return ((Math.atan2(x1 - x0, -(y1 - y0)) * 180) / Math.PI + 360) % 360;
 }
 
-/** The overlay for one frame. `project` maps a point to stage pixels; `t` (seconds) drives the walk cycle. */
-export function buildOverlay(frame: JourneyFrame, data: JourneyData, project: (p: LngLat) => Pt, text: OverlayText, t: number): OverlayFrame {
+/**
+ * The overlay for one frame. `project` maps a point to stage pixels; `t` (seconds) drives the walk cycle.
+ * `still` removes the pin hop, for a viewer who asks for reduced motion.
+ */
+export function buildOverlay(
+  frame: JourneyFrame,
+  data: JourneyData,
+  project: (p: LngLat) => Pt,
+  text: OverlayText,
+  t: number,
+  { still = false }: { still?: boolean } = {},
+): OverlayFrame {
   const p = prepare(data);
   const cards = cardsOf(data);
   const lines: OverlayFrame['lines'] = [];
@@ -162,7 +172,7 @@ export function buildOverlay(frame: JourneyFrame, data: JourneyData, project: (p
     if (i >= data.stops.length || depthOf(frame, at) < NEAR) return;
     const [x, y] = project(at);
     const current = frame.kind === 'stop' && i === frame.reached;
-    pins.push({ x, y, n: i + 1, future: i > frame.reached, current, hop: current ? hopAt(frame.cardAt) : 0 });
+    pins.push({ x, y, n: i + 1, future: i > frame.reached, current, hop: current && !still ? hopAt(frame.cardAt) : 0 });
   });
   let vehicle: OverlayFrame['vehicle'] = null;
   if (frame.vehicle && depthOf(frame, frame.vehicle.at) >= NEAR) {
