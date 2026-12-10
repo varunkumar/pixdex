@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fetchRoute, parseLatLon, pickStyle, routeAll, searchPlace } from '../services';
+import { fetchRoute, parseLatLon, pickStyle, retryApproxRoutes, ROUTE_RETRY_AFTER, routeAll, searchPlace } from '../services';
 import { nightStyle, plainStyle } from '../style';
 import type { JourneyData, LngLat } from '../types';
 
@@ -96,6 +96,42 @@ describe('routeAll', () => {
     expect(got.legs[1].line.length).toBe(97);
     expect(got.legs[1].approx).toBe(false);
     expect(got.legs[2].line).toEqual([A, B]);
+  });
+});
+
+describe('retryApproxRoutes', () => {
+  const stop = (id: string, c: LngLat) => ({ id, kind: 'manual' as const, name: id, lat: c[1], lon: c[0], album: null, picks: [], seconds: null });
+  const data = (): JourneyData => ({
+    version: 1,
+    stops: [stop('a', A), stop('b', B), stop('c', [2.35, 48.85])],
+    legs: [
+      { mode: 'car', seconds: null, km: 14, approx: true, line: [A, B] },
+      { mode: 'car', seconds: null, km: 1, approx: false, line: [A, B] },
+    ],
+    look: { theme: 'light', car: 'sedan', colors: { car: '#d7262e', plane: '#1f5fd6', walk: '#1f9d55' } },
+    pace: 1,
+  });
+
+  it('asks again only for the approximate legs, with one try each, and keeps a road route', async () => {
+    const f = fake(() => json({ routes: [{ distance: 15_000, geometry: { coordinates: [A, B] } }] }));
+    const onLeg = vi.fn();
+    await retryApproxRoutes(data(), onLeg, f);
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(onLeg).toHaveBeenCalledTimes(1);
+    expect(onLeg.mock.calls[0][0]).toBe(0);
+    expect(onLeg.mock.calls[0][1]).toMatchObject({ approx: false, km: 15 });
+  });
+
+  it('keeps the approximate line when the server is still down', async () => {
+    const f = fake(down);
+    const onLeg = vi.fn();
+    await retryApproxRoutes(data(), onLeg, f);
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(onLeg).not.toHaveBeenCalled();
+  });
+
+  it('waits longer after each retry', () => {
+    expect(ROUTE_RETRY_AFTER).toEqual([30_000, 120_000, 600_000]);
   });
 });
 

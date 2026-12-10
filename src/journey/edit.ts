@@ -59,8 +59,3 @@ export function togglePick(data: JourneyData, id: string, pick: JourneyPick): Jo
   const picks = has ? stop.picks.filter((p) => p.photoId !== pick.photoId) : [...stop.picks, pick];
   return { ...data, stops: data.stops.map((s) => (s.id === id ? { ...s, picks } : s)) };
 }
-
-/** "Retry routes": approximate legs lose their line, so the editor fetches them again. */
-export function retryApprox(data: JourneyData): JourneyData {
-  return { ...data, legs: data.legs.map((l) => (l.approx ? { ...l, line: [], approx: false } : l)) };
-}

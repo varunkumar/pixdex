@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LOOK } from '../../../journey/stops';
 import { plainStyle } from '../../../journey/style';
@@ -15,10 +15,15 @@ vi.mock('../JourneyStage', () => ({
   ),
 }));
 const routeAll = vi.hoisted(() => vi.fn(async (data: unknown) => data));
+type OnLeg = (i: number, leg: unknown) => void;
+const retryApproxRoutes = vi.hoisted(() => vi.fn<(data: unknown, onLeg: OnLeg) => Promise<void>>(async () => {}));
 const TILES = vi.hoisted(() => ({ version: 8, sources: { tiles: {} }, layers: [] }));
 vi.mock('../../../journey/services', async (orig) => ({
   ...(await orig<object>()),
   routeAll,
+  retryApproxRoutes,
+  // The background retries come at once in the tests.
+  ROUTE_RETRY_AFTER: [1, 1, 1],
   pickStyle: async () => ({ provider: 'openfreemap', style: TILES }),
 }));
 const support = vi.hoisted(() => ({ videoChoice: vi.fn(async (choices: unknown[]) => choices[0]) }));
@@ -147,16 +152,16 @@ describe('JourneyEditor', () => {
     expect(await screen.findByText('Album Gone is no longer visible. Its photos are not shown.')).toBeInTheDocument();
   });
 
-  it('approx leg shows ~ and Retry routes', async () => {
+  it('tries approximate routes again in the background, with no button', async () => {
+    retryApproxRoutes.mockImplementation(async (_data, onLeg) => {
+      onLeg(0, legOf({ km: 9.9 }));
+    });
     show(journey({ legs: [legOf({ approx: true })] }));
     expect(await screen.findByText('~4.2 km')).toBeInTheDocument();
-    expect(screen.getByText('approximate line')).toBeInTheDocument();
-    routeAll.mockClear();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry routes' }));
-    await waitFor(() => expect(routeAll).toHaveBeenCalled());
-    const sent = routeAll.mock.calls[0][0] as JourneyData;
-    expect(within(document.body).queryByText('approximate line')).toBeNull();
-    expect(sent.legs[0].line).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Retry routes' })).toBeNull();
+    await waitFor(() => expect(retryApproxRoutes).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText('~4.2 km')).toBeNull());
+    expect(screen.queryByText('approximate line')).toBeNull();
   });
 
   it('TilesFailed restarts on plain', async () => {
