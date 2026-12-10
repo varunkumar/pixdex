@@ -26,6 +26,8 @@ Cloudflare
 - You need your computer only to index photos and to open a local original.
 - A Drive photo has an "Open in Google Drive" link. This link needs no tunnel.
 - A photo from Google Photos has only a link to Google Photos.
+- Journeys call public map services from the browser: OpenFreeMap, VersaTiles, OSRM and Photon. The Worker does
+  not. Each has a fallback. See [journey](agents/journey.md).
 
 | Folder | Contents |
 |---|---|

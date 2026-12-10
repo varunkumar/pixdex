@@ -47,6 +47,8 @@ export function withCards(
     endMs?: number;
     /** A line under the name on the intro card. */
     subtitle?: string;
+    /** A line under the name on the end card, for example the map attribution. */
+    endSubtitle?: string;
     /** Drawn over each frame of the show. `t` is the show time. */
     over?: (context: Context, t: number, size: number) => void;
     canvas?: (width: number, height: number) => OffscreenCanvas;
@@ -74,7 +76,7 @@ export function withCards(
       if (endMs === 0 || into < showMs) return frame(into);
       const alpha = Math.min(1, (into - showMs) / FADE_MS);
       if (alpha < 1) frame(showMs - 1);
-      paintCard(context, width, height, alpha);
+      paintCard(context, width, height, alpha, o.endSubtitle);
     },
     destroy: () => source.destroy(),
   };

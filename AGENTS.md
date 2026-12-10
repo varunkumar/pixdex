@@ -40,7 +40,7 @@ touches two areas, read both.
 | [matching](docs/agents/matching.md) | Face matching and auto-match review |
 | [shows](docs/agents/shows.md) | Shared show player, music, video export, full screen |
 | [galaxy](docs/agents/galaxy.md) | People Galaxy, `/people/galaxy`, `/people/together`, their cache, limits and renderer |
-| [slideshow](docs/agents/slideshow.md) | Album slideshow, its looks, video and renderer |
+| [slideshow](docs/agents/slideshow.md), [journey](docs/agents/journey.md) | Album slideshow, its looks, video and renderer; journeys, album place, public map services |
 | [mosaic](docs/agents/mosaic.md) | Face mosaic show, `/people/mosaic`, its saved lists, rate limit and WebGPU renderer |
 | [known](docs/agents/known.md) | Known personalities: gallery, agent commands, Worker routes, `known=` |
 | [indexing](docs/agents/indexing.md), [google-photos](docs/agents/google-photos.md) | Agent indexing, Google Drive and Photos, originals server, thumbnails, logs |
@@ -90,10 +90,10 @@ Keep them additive; for a destructive one, take a Time Travel bookmark first. De
 - DB changes go in a new numbered file in `worker/migrations/`.
 - `albums` and `counters` are derived by triggers (`worker/migrations/albums.ts` generates
   `0015_albums.sql` via `cd worker && npm run gen:albums-migration`). Never write them from route code; change
-  the generator and add a new numbered migration. Exception: the owner-edited `albums.owner_email`,
-  `albums.shared_with` (migration `0016`) and `albums.cover_framing` (migration `0022`) are not derived. Only
-  `PUT /albums/shares`, the first-photo stamp in `POST /ingest/photo` and the one-time
-  `worker/scripts/backfill-owner.mjs` write the first two; only `PUT /albums/framing` writes `cover_framing`.
+  the generator and add a new numbered migration. Exception: the owner-edited `albums.owner_email`, `shared_with`
+  (`0016`), `cover_framing` (`0022`) and `place` (`0030`) are not derived. Only `PUT /albums/shares`, the first-photo
+  stamp in `POST /ingest/photo` and the one-time `worker/scripts/backfill-owner.mjs` write the first two; only
+  `PUT /albums/framing` writes `cover_framing`, and only `PUT /albums/place` writes `place`.
 - After every feature or change, update the applicable files in the same commit: the guide in `docs/`, the notes
   in `docs/agents/`, and `README.md` only if its overview or quick setup changes. Change this file only for a new
   area, command or core rule. Follow [`docs/style.md`](docs/style.md): one home for each fact, and size limits.
@@ -172,8 +172,8 @@ The pre-commit hook enforces the limit. Do not raise it, and do not join lines t
 - [Manual data updates](docs/manual-updates.md): safe one-off fixes to production D1 (for example album dates); read it
   before changing live data by hand
 - [README](README.md): short overview and quick setup; details go in the guides below, not in the README
-- Guides: [browse and review](docs/browsing.md), [shows](docs/shows.md), [search](docs/search.md),
-  [indexing](docs/indexing.md), [Google Photos](docs/google-photos.md), [people](docs/people.md), [sharing, access and originals](docs/sharing.md)
+- Guides: [browse and review](docs/browsing.md), [shows](docs/shows.md), [journeys](docs/journeys.md),
+  [search](docs/search.md), [indexing](docs/indexing.md), [Google Photos](docs/google-photos.md), [people](docs/people.md), [sharing, access and originals](docs/sharing.md)
 - Agent notes: `docs/agents/` (see "Feature notes")
 - [Original design spec](docs/superpowers/specs/2026-09-18-pixdex-local-cloud-redesign-design.md)
 

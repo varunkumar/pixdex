@@ -25,6 +25,9 @@ export const WIDE_CHOICES: VideoChoice[] = [
   choice(1920, 1080, 10_000_000, 'avc1.64002a'),
 ];
 
+/** The 9:16 video of a journey, for a Reel. */
+export const TALL_CHOICES: VideoChoice[] = [choice(1080, 1920, 10_000_000, 'avc1.64002a')];
+
 /** The largest of the choices that this browser can encode, or null. Asks the browser only, so no library loads. */
 export async function videoChoice(choices: readonly VideoChoice[] = VIDEO_CHOICES): Promise<VideoChoice | null> {
   if (typeof VideoEncoder === 'undefined') return null;

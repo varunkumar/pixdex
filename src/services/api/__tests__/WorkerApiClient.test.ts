@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { blankJourney } from '../../../journey/stops';
 import { WorkerApiClient } from '../WorkerApiClient';
 
 describe('WorkerApiClient', () => {
@@ -46,6 +47,59 @@ describe('WorkerApiClient', () => {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: '{"album":"Kanha","contentHash":"abc","x":20,"y":70,"zoom":1.5}',
+    });
+  });
+
+  describe('journeys', () => {
+    const body = { title: 'Trip', albums: ['Park'], data: blankJourney(['Park']).data };
+    const ok = (json: unknown = {}) => fetchMock.mockResolvedValue({ ok: true, type: 'basic', json: async () => json });
+    const call = () => fetchMock.mock.calls[0] as [string, RequestInit | undefined];
+
+    it('listJourneys GETs the list', async () => {
+      ok({ journeys: [{ id: 'j1', title: 'Trip', albums: ['Park'], updatedAt: 1 }] });
+      expect(await client.listJourneys()).toEqual([{ id: 'j1', title: 'Trip', albums: ['Park'], updatedAt: 1 }]);
+      expect(call()[0]).toBe('/api/journeys');
+    });
+
+    it('getJourney GETs the encoded id', async () => {
+      ok({ id: 'a b' });
+      await client.getJourney('a b');
+      expect(call()[0]).toBe('/api/journeys/a%20b');
+    });
+
+    it('createJourney POSTs the body and returns the id', async () => {
+      ok({ id: 'j9' });
+      expect(await client.createJourney(body)).toBe('j9');
+      expect(call()).toEqual(['/api/journeys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }]);
+    });
+
+    it('saveJourney PUTs the body', async () => {
+      ok();
+      await client.saveJourney('j1', body);
+      expect(call()[0]).toBe('/api/journeys/j1');
+      expect(call()[1]?.method).toBe('PUT');
+    });
+
+    it('deleteJourney DELETEs', async () => {
+      ok();
+      await client.deleteJourney('j1');
+      expect(call()).toEqual(['/api/journeys/j1', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: undefined }]);
+    });
+
+    it('getJourneyPhotos GETs the encoded album list', async () => {
+      ok({ albums: [] });
+      expect(await client.getJourneyPhotos(['A,1', 'B'])).toEqual([]);
+      expect(call()[0]).toBe('/api/journeys/photos?albums=A%2C1&albums=B');
+    });
+  });
+
+  it('setAlbumPlace PUTs the album and the place', async () => {
+    fetchMock.mockResolvedValue({ ok: true, type: 'basic' });
+    await client.setAlbumPlace('Park', { name: 'Central Park', lat: 40.78, lon: -73.97 });
+    expect(fetchMock).toHaveBeenCalledWith('/api/albums/place', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"album":"Park","place":{"name":"Central Park","lat":40.78,"lon":-73.97}}',
     });
   });
 
