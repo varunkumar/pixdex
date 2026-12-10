@@ -53,8 +53,11 @@ export function useJourney(id: string) {
   const update = useCallback(
     (fn: (b: JourneyBody) => JourneyBody) => {
       if (!latest.current) return;
-      latest.current = fn(latest.current);
-      setBody(latest.current);
+      const next = fn(latest.current);
+      // No change (for example a move to the same place): no save.
+      if (next === latest.current) return;
+      latest.current = next;
+      setBody(next);
       dirty.current = true;
       setSave('pending');
       if (timer.current) clearTimeout(timer.current);

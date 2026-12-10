@@ -56,6 +56,7 @@ export function JourneyVideo({ data, title, sub, days, credit, track, photos, on
     const timer = window.setTimeout(() => sounds.prepare(track, spans, totalMs), COMPOSE_AFTER_MS);
     return () => window.clearTimeout(timer);
   }, [sounds, track, spans, totalMs]);
+  useEffect(() => () => sounds.dispose(), [sounds]);
 
   const exports = useShowExport({
     frames: (size, forVideo) => {

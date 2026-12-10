@@ -128,35 +128,40 @@ const timedStopsOf = (album: JourneyAlbumPhotos): { stop: JourneyStop; time: str
 };
 
 /**
- * Joins the nearest adjacent pair of GPS stops of the same album until there are at most `max` stops. With `only`,
- * joins stops of those albums only. Album and manual stops are never joined.
+ * Joins the nearest pair of GPS stops that are next in their album until there are at most `max` stops. Stops of other
+ * albums can be between them, so albums whose times alternate are joined too. The joined stop takes the place of the
+ * first one. With `only`, joins stops of those albums only. Album and manual stops are never joined.
  */
 export function capStops(stops: JourneyStop[], max = MAX_STOPS, only?: Set<string>): JourneyStop[] {
   const out = [...stops];
   while (out.length > max) {
     let best = -1;
+    let next = -1;
     let bestKm = Infinity;
     for (let i = 0; i < out.length - 1; i++) {
       const a = out[i];
-      const b = out[i + 1];
-      if (a.kind !== 'gps' || b.kind !== 'gps' || a.album !== b.album || (only && !only.has(a.album ?? ''))) continue;
+      if (a.kind !== 'gps' || (only && !only.has(a.album ?? ''))) continue;
+      const j = out.findIndex((b, k) => k > i && b.kind === 'gps' && b.album === a.album);
+      if (j < 0) continue;
       const pa = at(a);
-      const pb = at(b);
+      const pb = at(out[j]);
       const d = pa && pb ? km(pa, pb) : Infinity;
       if (d < bestKm || best < 0) {
         bestKm = d;
         best = i;
+        next = j;
       }
     }
     if (best < 0) break;
-    const [a, b] = [out[best], out[best + 1]];
+    const [a, b] = [out[best], out[next]];
     const joined: JourneyStop = {
       ...a,
       lat: a.lat !== null && b.lat !== null ? round5((a.lat + b.lat) / 2) : a.lat,
       lon: a.lon !== null && b.lon !== null ? round5((a.lon + b.lon) / 2) : a.lon,
       picks: [...a.picks, ...b.picks.filter((p) => !a.picks.some((q) => q.photoId === p.photoId))].slice(0, MAX_PICKS),
     };
-    out.splice(best, 2, joined);
+    out.splice(next, 1);
+    out[best] = joined;
   }
   return out;
 }

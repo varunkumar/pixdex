@@ -41,7 +41,14 @@ export default function JourneyEditor() {
   const toAdd = useRef(new Set<string>());
   const asked = useRef(new Set<string>());
 
-  const editData = useCallback((fn: (d: JourneyData) => JourneyData) => update((b) => ({ ...b, data: fn(b.data) })), [update]);
+  const editData = useCallback(
+    (fn: (d: JourneyData) => JourneyData) =>
+      update((b) => {
+        const data = fn(b.data);
+        return data === b.data ? b : { ...b, data };
+      }),
+    [update]
+  );
   const allNames = useQuery({ queryKey: ['albums', 'names'], queryFn: () => workerApiClient.getAlbums() });
 
   // Photos of the visible albums: one call for all the albums that are not loaded yet.
@@ -108,8 +115,12 @@ export default function JourneyEditor() {
   useEffect(() => {
     latest.current = body?.data ?? null;
   });
+  // The tries of each approximate leg, so a change to the other legs does not start its tries again.
+  const routeTries = useRef(new Map<string, number>());
   useEffect(() => {
     if (!approxKey) return;
+    const keys = approxKey.split(',');
+    const tries = routeTries.current;
     let stopped = false;
     let timer = 0;
     const next = (n: number) => {
@@ -125,10 +136,11 @@ export default function JourneyEditor() {
             return same ? { ...now, legs: now.legs.map((l, k) => (k === i ? leg : l)) } : now;
           });
         });
+        for (const k of keys) tries.set(k, (tries.get(k) ?? 0) + 1);
         if (!stopped) next(n + 1);
       }, ROUTE_RETRY_AFTER[n]);
     };
-    next(0);
+    next(Math.min(...keys.map((k) => tries.get(k) ?? 0)));
     return () => {
       stopped = true;
       window.clearTimeout(timer);

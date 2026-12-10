@@ -78,7 +78,7 @@ describe('StopList', () => {
     latest = { ...start, stops: [stop('One', { picks: [{ photoId: 'd1', album: 'Dam' }, { photoId: 'd2', album: 'Dam' }] }), stop('Two'), stop('Three')] };
     renderWithProviders(<Harness initial={latest} />);
     fireEvent.click(head('One'));
-    fireEvent.click(screen.getByRole('button', { name: 'Photo d3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Photo 3 of 3' }));
     const dialog = screen.getByRole('dialog', { name: 'Photo preview' });
     expect(within(dialog).getByText('3 of 3')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Pick (replaces the 2nd)' }));
@@ -91,6 +91,25 @@ describe('StopList', () => {
     expect(within(dialog).getByRole('button', { name: 'Remove pick' })).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Photo d3, pick 2' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Photo 3 of 3, pick 2' })).toBeInTheDocument();
+  });
+
+  it('the preview keeps its photo when a pick from another album is removed', () => {
+    latest = { ...start, stops: [stop('One', { picks: [{ photoId: 'x9', album: 'Other' }, { photoId: 'd1', album: 'Dam' }] }), stop('Two'), stop('Three')] };
+    renderWithProviders(<Harness initial={latest} />);
+    fireEvent.click(head('One'));
+    fireEvent.click(screen.getByRole('button', { name: 'Photo 1 of 4, pick 1' }));
+    const dialog = screen.getByRole('dialog', { name: 'Photo preview' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove pick' }));
+    expect(latest.stops[0].picks.map((p) => p.photoId)).toEqual(['d1']);
+    expect(within(dialog).getByText('1 of 4')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Pick for this stop' })).toBeInTheDocument();
+  });
+
+  it('an arrow key move tells the new place of the stop', () => {
+    latest = start;
+    renderWithProviders(<Harness />);
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Move One/ }), { key: 'ArrowDown' });
+    expect(screen.getByRole('status')).toHaveTextContent('One moved to stop 2 of 3');
   });
 });

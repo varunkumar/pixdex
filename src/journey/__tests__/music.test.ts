@@ -57,4 +57,33 @@ describe('createSoundCache', () => {
     await expect(cache.get('serenity', spans, 1000, later)).resolves.toEqual(sound(4));
     expect(later.spans).toHaveBeenCalledTimes(1);
   });
+
+  it('a new sound stops the composition of the old one', () => {
+    const made = [fake(), fake()];
+    made[0].spans.mockReturnValueOnce(new Promise<Sound>(() => {}));
+    let n = 0;
+    const cache = createSoundCache(() => made[n++]);
+    cache.prepare('serenity', spans, 1000);
+    cache.prepare('serenity', [{ start: 0, ms: 2000 }], 2000);
+    expect(made[0].close).toHaveBeenCalled();
+  });
+
+  it('dispose stops the composition', () => {
+    const own = fake();
+    own.spans.mockReturnValueOnce(new Promise<Sound>(() => {}));
+    const cache = createSoundCache(() => own);
+    cache.prepare('serenity', spans, 1000);
+    cache.dispose();
+    expect(own.close).toHaveBeenCalled();
+  });
+
+  it('a download that waits for the sound keeps its composition', () => {
+    const own = fake();
+    own.spans.mockReturnValueOnce(new Promise<Sound>(() => {}));
+    const cache = createSoundCache(() => own);
+    cache.prepare('serenity', spans, 1000);
+    void cache.get('serenity', spans, 1000, fake());
+    cache.dispose();
+    expect(own.close).not.toHaveBeenCalled();
+  });
 });

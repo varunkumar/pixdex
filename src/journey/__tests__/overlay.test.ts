@@ -119,6 +119,14 @@ describe('pins', () => {
     ]);
   });
 
+  it('a stop with no place has no pin', () => {
+    const noPlace: JourneyData = { ...three, stops: three.stops.map((s) => (s.id === 'b' ? { ...s, lat: null, lon: null } : s)) };
+    const tlN = buildTimeline(noPlace);
+    const seg = tlN.segments.find((s) => s.kind === 'stop' && s.index === 2)!;
+    const o = buildOverlay(cameraAt(noPlace, tlN, (seg.start + seg.end) / 2), noPlace, project, text, 0);
+    expect(o.pins.map((p) => p.n)).toEqual([1, 3]);
+  });
+
   it('the current pin hops when the stop starts, then rests', () => {
     const seg = tl3.segments.find((s) => s.kind === 'stop' && s.index === 1)!;
     const pinAt = (f: number) => buildOverlay(cameraAt(three, tl3, seg.start + f * (seg.end - seg.start)), three, project, text, 0).pins[1];

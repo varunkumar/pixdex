@@ -151,6 +151,27 @@ describe('time order', () => {
     expect(buildStops([b, a]).map((s) => s.lat)).toEqual([10, 20, 30]);
   });
 
+  // Two phones on one trip: the GPS stops of the two albums alternate in time order.
+  const day = (d: number) => `2012-06-${String(d).padStart(2, '0')}T09:00:00`;
+  const phone = (name: string, odd: number) => album(name, Array.from({ length: 15 }, (_, i) => at(day(i * 2 + odd), 10 + i, odd * 40)), { date: day(odd).slice(0, 10) });
+
+  it('buildStops caps albums whose times alternate at 10, in time order', () => {
+    const stops = buildStops([phone('A', 1), phone('B', 2)]);
+    expect(stops).toHaveLength(10);
+    const times = stops.map((s) => s.picks[0].photoId);
+    expect(new Set(times).size).toBe(10);
+  });
+
+  it('addAlbum between old stops joins only its own stops, to 1 more than the limit at most', () => {
+    const a = phone('A', 1);
+    const old = buildStops([a]);
+    expect(old).toHaveLength(10);
+    const after = addAlbum(data(old), phone('B', 2), new Map(a.gps.map((p) => [p.id, p])));
+    expect(after.stops).toHaveLength(11);
+    expect(after.stops.filter((s) => s.album === 'B')).toHaveLength(1);
+    expect(after.legs).toHaveLength(10);
+  });
+
   it('an album stop goes at the album date, and a stop with no time goes last', () => {
     const a = album('A', [at('2012-06-05T09:00:00', 30, 30)], { date: '2012-06-05' });
     const dated = album('Dated', [], { date: '2012-06-02' });
