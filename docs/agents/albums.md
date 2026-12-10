@@ -14,6 +14,7 @@ Read this note before you change the album page, the cover banner, framing, albu
 
 - `SlideshowMenu` shows with 1 photo or more. "Play all photos" opens the carousel ([shows](shows.md)).
 - "Create slideshow" needs WebGPU and `MIN_SLIDESHOW_PHOTOS` (4). Owners and viewers see it.
+- "Map" shows only when `/albums/contents` gives `hasGps: true`. It opens `/map?album=` ([map](map.md)).
 - Pick mode is `pick=1` in the URL, so pages, filters and Back keep it. It waits for `/me`.
 - The picks are in the browser only (`src/slideshow/picks.ts`, key `pixdex.slideshow.picks`), for each viewer and
   album. A failed storage keeps them in memory. At most 20 (`MAX_PICKS`).
@@ -99,7 +100,8 @@ Read this note before you change the album page, the cover banner, framing, albu
 
 ### `GET /albums/contents?name=`
 
-Returns `{ people, known, species }` for one album that the viewer can see.
+Returns `{ people, known, species, hasGps }` for one album that the viewer can see. `hasGps` is `true` if a photo
+of the album has GPS.
 
 | List | Item fields |
 |---|---|
@@ -141,7 +143,7 @@ Not measured on real D1. Measure with `wrangler tail` and `wrangler d1 insights`
 | New banner | One original view: access check (about 2 rows), one Drive call for a Drive photo. No Worker image bytes, no R2 |
 | `GET /albums` | One more column, no more rows, one small JSON parse for each framed album (48 at most) |
 | Save framing | 1 `albums` primary-key read, 1 row written |
-| `/albums/contents` | One `DB.batch` of 6 statements, 0 written, cached 5 minutes in the browser |
+| `/albums/contents` | One `DB.batch` of 7 statements, 0 written, cached 5 minutes in the browser |
 | `/albums/carousel` page | 1 album row and about 1,500 rows read (16,000 photos, local D1), 0 written |
 | `species=` filter | Reads the album's photo rows 2 times (rows and `COUNT`), `json_each` for each photo, in D1 |
 

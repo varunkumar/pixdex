@@ -225,6 +225,8 @@ export interface AlbumContents {
   people: AlbumPersonTile[];
   known: AlbumKnownTile[];
   species: AlbumSpeciesTile[];
+  /** True when at least one photo of the album that the viewer can see has GPS. Absent from an older Worker. */
+  hasGps?: boolean;
 }
 
 /** A known personality (global reference data) matched in at least one photo the caller can see. */
@@ -326,4 +328,10 @@ export interface AlbumPlace {
   name: string;
   lat: number;
   lon: number;
+}
+
+/** GET /map/points: [id, lat, lon] for each GPS photo, best score first. `truncated` when the Worker cap cut it. */
+export interface MapPointsResponse {
+  points: [string, number, number][];
+  truncated: boolean;
 }

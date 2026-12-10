@@ -1,6 +1,6 @@
 import { ActionIcon, Menu } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { MdAutoAwesomeMotion, MdMap, MdSlideshow, MdViewCarousel } from 'react-icons/md';
+import { MdAutoAwesomeMotion, MdMap, MdPlace, MdSlideshow, MdViewCarousel } from 'react-icons/md';
 import { Link, useNavigate } from 'react-router-dom';
 import { blankJourney } from '../../journey/stops';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
@@ -8,8 +8,11 @@ import { hasWebGpu } from '../../mosaic/support';
 import { FAVOURITES_ALBUM } from '../../services/favorites';
 import { MIN_SLIDESHOW_PHOTOS } from '../../slideshow/timeline';
 
-/** The shows of an album: the carousel of all photos, the slideshow of picked photos and the journey video on a map. */
-export default function SlideshowMenu(props: { album: string; photoCount: number; onCreate: () => void }) {
+/**
+ * The shows of an album: the carousel of all photos, the slideshow of picked photos, the journey video on a map, and
+ * the photo map (only when the album has photos with GPS).
+ */
+export default function SlideshowMenu(props: { album: string; photoCount: number; hasGps?: boolean; onCreate: () => void }) {
   const navigate = useNavigate();
   if (props.photoCount < 1) return null;
   const journey = async () => {
@@ -43,6 +46,11 @@ export default function SlideshowMenu(props: { album: string; photoCount: number
         {props.album !== FAVOURITES_ALBUM && (
           <Menu.Item leftSection={<MdMap size={18} />} onClick={() => void journey()}>
             Journey video
+          </Menu.Item>
+        )}
+        {props.hasGps && (
+          <Menu.Item component={Link} to={`/map?album=${encodeURIComponent(props.album)}`} leftSection={<MdPlace size={18} />}>
+            Map
           </Menu.Item>
         )}
       </Menu.Dropdown>
