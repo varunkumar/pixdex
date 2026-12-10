@@ -132,19 +132,30 @@ describe('JourneyEditor', () => {
     expect(third).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('at 10 albums the unchecked boxes hide and the note "10 albums at most" shows', async () => {
+  it('at 10 albums the typeahead hides and the note "10 albums at most" shows', async () => {
     const ten = Array.from({ length: 10 }, (_, i) => `Album ${i}`);
     vi.mocked(workerApiClient.getAlbums).mockResolvedValue([...ten, 'Extra 1', 'Extra 2']);
     show(journey({}, { albums: ten }));
     expect(await screen.findByText('10 albums at most')).toBeInTheDocument();
-    expect(screen.getByLabelText('Album 3')).toBeChecked();
-    expect(screen.queryByLabelText('Extra 1')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remove Album 3' })).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Add an album…')).toBeNull();
   });
 
-  it('shows unchecked albums below 10', async () => {
+  it('shows the albums as chips, and the typeahead adds one with its date and GPS count', async () => {
     show(journey());
-    expect(await screen.findByLabelText('Park')).not.toBeChecked();
+    expect(await screen.findByRole('button', { name: 'Remove Dam' })).toBeInTheDocument();
+    expect(await screen.findByText('Jan 2024 · no GPS')).toBeInTheDocument();
+    const input = screen.getByPlaceholderText('Add an album…');
+    fireEvent.change(input, { target: { value: 'pa' } });
+    fireEvent.click(await screen.findByRole('option', { name: /Park/ }));
+    expect(await screen.findByRole('button', { name: 'Remove Park' })).toBeInTheDocument();
     expect(screen.queryByText('10 albums at most')).toBeNull();
+  });
+
+  it('a chip removes its album', async () => {
+    show(journey({}, { albums: ['Dam', 'Park'] }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Park' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Park' })).toBeNull());
   });
 
   it('hidden album banner shows', async () => {
