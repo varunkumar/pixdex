@@ -3,6 +3,7 @@ import type { Env } from '../types';
 import { userOf } from '../access';
 import { scopeFor } from '../db/visibility';
 import { albumPick, isFavouritesAlbum } from '../db/favorites';
+import { WITH_GPS_SQL } from '../db/photoFilters';
 import { PERSON_NAME_SQL, nameBinds, serializeFace, type FaceRow, type SerializedFace } from '../db/faces';
 
 export const MAX_TILES = 200;
@@ -86,11 +87,11 @@ type CoverRow = FaceRow & { key: string; person_name: string | null; content_has
 /**
  * Contents of one album for the viewer: people, known personalities and species, each capped at 200.
  *
- * D1 (one batch, 6 statements, no N+1, 0 writes): a visibility check (albums primary key plus json_each over one
+ * D1 (one batch, 7 statements, no N+1, 0 writes): a visibility check (albums primary key plus json_each over one
  * row), then five photo-driven statements that start from idx_photos_album and probe faces via idx_faces_photo_id
  * (or json_each over photos.species). Rows read are bounded by the album's photos and faces; the person-name
  * label lookup runs once per people-count row and once per kept cover (never per face row), only for people the
- * caller does not own. Worker CPU: mapping at most 200 tiles per list.
+ * caller does not own. The last statement (hasGps) stops at the first GPS photo of the album. Worker CPU: mapping at most 200 tiles per list.
  */
 export async function albumContentsRoute(c: Context<{ Bindings: Env }>) {
   const name = c.req.query('name') ?? '';
@@ -113,6 +114,11 @@ export async function albumContentsRoute(c: Context<{ Bindings: Env }>) {
     db.prepare(SPECIES_SQL(scope.sql, pick.sql)).bind(...pick.params, ...scope.params),
     db.prepare(PEOPLE_COVERS_SQL(scope.sql, pick.sql)).bind(...names, ...pick.params, ...scope.params),
     db.prepare(KNOWN_COVERS_SQL(scope.sql, pick.sql)).bind(...names, ...pick.params, ...scope.params),
+    // Shows the album Map link. EXISTS stops at the first GPS photo of the album.
+    db.prepare(`SELECT EXISTS(SELECT 1 FROM photos ph WHERE ${WITH_GPS_SQL('ph')} AND ${pick.sql}${scope.sql}) AS has`).bind(
+      ...pick.params,
+      ...scope.params
+    ),
   ]);
   if (res[0].results.length === 0) return c.json({ error: 'Not found' }, 404);
 
@@ -140,5 +146,6 @@ export async function albumContentsRoute(c: Context<{ Bindings: Env }>) {
     coverPhotoId: r.pid,
     thumbnailUrl: `/thumbnails/${r.h}`,
   }));
-  return c.json({ people, known, species });
+  const hasGps = !!(res[6].results[0] as { has?: number } | undefined)?.has;
+  return c.json({ people, known, species, hasGps });
 }
