@@ -16,6 +16,7 @@ import type {
   PhotoReviewPatch,
   SearchResponse,
   SerializedFace,
+  MapPointsResponse,
   SerializedPhoto,
   TimelineBucketsResponse,
   TimelineResponse,
@@ -272,6 +273,22 @@ export class WorkerApiClient {
   async getJourneyPhotos(albums: string[]): Promise<JourneyAlbumPhotos[]> {
     const query = albums.map((a) => `albums=${encodeURIComponent(a)}`).join('&');
     return (await this.getJson<{ albums: JourneyAlbumPhotos[] }>(`/journeys/photos?${query}`)).albums;
+  }
+
+  /** [id, lat, lon] of each GPS photo the viewer can see, best score first. */
+  async getMapPoints(p: { album?: string; people?: string[]; known?: string[] }): Promise<MapPointsResponse> {
+    const query = new URLSearchParams();
+    if (p.album) query.set('album', p.album);
+    if (p.people?.length) query.set('people', p.people.join(','));
+    if (p.known?.length) query.set('known', p.known.join(','));
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return this.getJson<MapPointsResponse>(`/map/points${suffix}`);
+  }
+
+  /** The photos of one map grid page, in the order of the ids. Photo ids hold no comma. */
+  async getMapPhotos(ids: string[]): Promise<SerializedPhoto[]> {
+    const query = new URLSearchParams({ ids: ids.join(',') });
+    return (await this.getJson<{ photos: SerializedPhoto[] }>(`/map/photos?${query.toString()}`)).photos;
   }
 
   /** Adds or removes the caller's own favourite. Idempotent. A refusal rejects with the status (409 at the cap). */

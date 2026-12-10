@@ -329,3 +329,9 @@ export interface AlbumPlace {
   lat: number;
   lon: number;
 }
+
+/** GET /map/points: [id, lat, lon] for each GPS photo, best score first. `truncated` when the Worker cap cut it. */
+export interface MapPointsResponse {
+  points: [string, number, number][];
+  truncated: boolean;
+}
