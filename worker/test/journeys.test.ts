@@ -179,7 +179,9 @@ describe('journeys', () => {
 describe('GET /journeys/photos', () => {
   type Photo = { id: string; contentHash: string; dateTime: string | null; lat: number; lon: number; place: string | null; score: number | null };
   type Albums = { albums: { name: string; date: string | null; place: unknown; gps: Photo[]; top: Photo[] }[] };
-  const photos = (as: string, albums: string) => send('GET', `/journeys/photos?albums=${encodeURIComponent(albums)}`, as);
+  /** The albums go as repeated `albums=` params. For short tests, a comma list is split here. */
+  const photos = (as: string, albums: string | string[]) =>
+    send('GET', `/journeys/photos?${(typeof albums === 'string' ? albums.split(',') : albums).map((a) => `albums=${encodeURIComponent(a)}`).join('&')}`, as);
   const setPhoto = (id: string, cols: Record<string, unknown>) =>
     run(`UPDATE photos SET ${Object.keys(cols).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...Object.values(cols), id);
 
@@ -197,6 +199,13 @@ describe('GET /journeys/photos', () => {
     expect(body.albums[0].gps[1]).toMatchObject({ lat: 40.7, lon: -74, place: 'NYC', contentHash: 'hash-a1-0123456789' });
     expect(body.albums[0].place).toEqual({ name: 'New York', lat: 40.7, lon: -74 });
     expect(body.albums[1]).toMatchObject({ gps: [], place: null });
+  });
+
+  it('an album name with a comma is one album', async () => {
+    await insertPhoto('r1', 'Rome, IT');
+    const res = await photos(OWNER, ['Rome, IT']);
+    expect(res.status).toBe(200);
+    expect((await res.json<Albums>()).albums.map((a) => a.name)).toEqual(['Rome, IT']);
   });
 
   it('top is by combined score', async () => {

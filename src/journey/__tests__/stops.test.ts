@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addAlbum, albumStop, buildStops, candidates, capStops, gpsStops, removeAlbum } from '../stops';
+import { addAlbum, albumStop, blankJourney, buildStops, candidates, capStops, gpsStops, removeAlbum } from '../stops';
 import type { JourneyAlbumPhotos, JourneyData, JourneyPhoto, JourneyStop } from '../types';
 
 let seq = 0;
@@ -126,5 +126,21 @@ describe('stops', () => {
     expect(candidates(stops[0], [al], stops).map((p) => p.id)).toEqual(['n2', 'n1']);
     const manual: JourneyStop = { id: 'm', kind: 'manual', name: 'M', lat: null, lon: null, album: 'A', picks: [], seconds: null };
     expect(candidates(manual, [al]).map((p) => p.id)).toEqual(al.top.map((p) => p.id));
+  });
+});
+
+describe('blankJourney', () => {
+  it('has the albums, no stops and the default look', () => {
+    expect(blankJourney(['A', 'B'])).toEqual({
+      title: 'A',
+      albums: ['A', 'B'],
+      data: {
+        version: 1,
+        stops: [],
+        legs: [],
+        look: { theme: 'light', car: 'sedan', colors: { car: '#d7262e', plane: '#1f5fd6', walk: '#1f9d55' } },
+        pace: 1,
+      },
+    });
   });
 });

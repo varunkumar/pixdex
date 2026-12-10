@@ -57,6 +57,13 @@ export interface Journey {
   hiddenAlbums: string[];
 }
 
+/** What the client sends to create or save a journey. */
+export interface JourneyBody {
+  title: string;
+  albums: string[];
+  data: JourneyData;
+}
+
 export interface JourneySummary {
   id: string;
   title: string;

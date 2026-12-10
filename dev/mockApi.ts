@@ -24,6 +24,7 @@ import type {
   SerializedPhoto,
   TimelineGroup,
 } from '../src/types/api.ts';
+import type { AlbumPlace, JourneyAlbumPhotos, JourneyBody, JourneyPhoto } from '../src/journey/types.ts';
 import type { Framing } from '../src/services/framing.ts';
 import { colorSlug, paletteFromRgb } from '../shared/colors.ts';
 
@@ -609,6 +610,112 @@ function onThisDay(date: string) {
   return { date, years: [pick(2, 0, 7), pick(6, 8, 4)] };
 }
 
+/** Reads a JSON request body; a body that does not parse is {}. */
+function readJson(req: IncomingMessage, then: (body: Record<string, unknown>) => void): true {
+  let raw = '';
+  req.on('data', (chunk) => (raw += chunk));
+  req.on('end', () => {
+    let body: unknown;
+    try {
+      body = JSON.parse(raw || '{}');
+    } catch {
+      body = {};
+    }
+    then(body && typeof body === 'object' ? (body as Record<string, unknown>) : {});
+  });
+  return true;
+}
+
+/** Album places (PUT /albums/place). "Coastal Weekend" has GPS photos instead; "Family Reunion" has no place yet. */
+const PLACES = new Map<string, AlbumPlace>([
+  [ALBUMS[0], { name: 'Serengeti, Tanzania', lat: -2.333, lon: 34.833 }],
+  [ALBUMS[1], { name: 'Great Smoky Mountains, United States', lat: 35.611, lon: -83.489 }],
+]);
+/** Three stops on the California coast for the GPS album. */
+const COAST: [number, number, string][] = [
+  [36.6002, -121.8947, 'Monterey, US'],
+  [36.5552, -121.9233, 'Carmel-by-the-Sea, US'],
+  [36.2704, -121.8081, 'Big Sur, US'],
+];
+
+function journeyPhoto(m: MockPhoto, k: number): JourneyPhoto {
+  const gps = m.photo.album === ALBUMS[2] ? COAST[Math.floor((k * COAST.length) / 70) % COAST.length] : null;
+  return {
+    id: m.photo.id,
+    contentHash: m.photo.id,
+    dateTime: m.photo.dateTime,
+    lat: gps ? gps[0] + ((k % 5) - 2) * 0.002 : null,
+    lon: gps ? gps[1] + ((k % 3) - 1) * 0.002 : null,
+    place: gps ? gps[2] : null,
+    score: m.photo.combinedScore ?? null,
+  };
+}
+
+function journeyAlbum(name: string): JourneyAlbumPhotos {
+  const photos = LIBRARY.filter((m) => m.photo.album === name)
+    .sort((a, b) => (a.photo.dateTime ?? '~').localeCompare(b.photo.dateTime ?? '~'))
+    .map(journeyPhoto);
+  return {
+    name,
+    date: coverOf(name)?.dateTime ?? null,
+    place: PLACES.get(name) ?? null,
+    gps: photos.filter((p) => p.lat !== null),
+    top: [...photos].sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.id.localeCompare(b.id)).slice(0, 10),
+  };
+}
+
+/** Journeys of the dev session, kept until the dev server restarts. The mock does not check the body shape. */
+const JOURNEYS = new Map<string, JourneyBody & { id: string; updatedAt: number }>();
+
+/** The journey routes and PUT /albums/place, answering like the Worker. Returns false for other paths. */
+function journeyRoutes(req: IncomingMessage, res: ServerResponse, path: string, url: URL, method: string): boolean {
+  if (method === 'PUT' && path === '/albums/place')
+    return readJson(req, ({ album, place }) => {
+      if (typeof album !== 'string' || !ALBUMS.includes(album)) return sendJson(res, 404, { error: 'Not found' });
+      if (viewerOnly(album)) return sendJson(res, 403, { error: 'Forbidden' });
+      if (place) PLACES.set(album, place as AlbumPlace);
+      else PLACES.delete(album);
+      sendJson(res, 200, { album, place: place ?? null });
+    });
+  if (method === 'GET' && path === '/journeys/photos') {
+    const names = url.searchParams.getAll('albums').filter(Boolean);
+    if (names.length === 0 || names.length > 10) return sendJson(res, 400, { error: 'Give 1 to 10 albums' });
+    if (names.some((n) => !ALBUMS.includes(n))) return sendJson(res, 404, { error: 'Not found' });
+    return sendJson(res, 200, { albums: names.map(journeyAlbum) });
+  }
+  if (method === 'GET' && path === '/journeys')
+    return sendJson(res, 200, {
+      journeys: [...JOURNEYS.values()]
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .map(({ id, title, albums, updatedAt }) => ({ id, title, albums, updatedAt })),
+    });
+  if (method === 'POST' && path === '/journeys')
+    return readJson(req, (body) => {
+      const id = `journey-${JOURNEYS.size + 1}-${Date.now().toString(36)}`;
+      JOURNEYS.set(id, { ...(body as unknown as JourneyBody), id, updatedAt: Date.now() });
+      sendJson(res, 201, { id });
+    });
+  const one = /^\/journeys\/([^/]+)$/.exec(path);
+  if (!one) return false;
+  const id = decodeURIComponent(one[1]);
+  const found = JOURNEYS.get(id);
+  if (!found) return sendJson(res, 404, { error: 'Not found' });
+  if (method === 'GET') return sendJson(res, 200, { ...found, hiddenAlbums: [] });
+  if (method === 'DELETE') {
+    JOURNEYS.delete(id);
+    res.statusCode = 204;
+    res.end();
+    return true;
+  }
+  if (method === 'PUT')
+    return readJson(req, (body) => {
+      JOURNEYS.set(id, { ...(body as unknown as JourneyBody), id, updatedAt: Date.now() });
+      res.statusCode = 204;
+      res.end();
+    });
+  return false;
+}
+
 /** Answers one `/api/*` request; returns false only for paths outside `/api`. */
 export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
   const url = new URL(req.url ?? '/', 'http://mock.local');
@@ -625,6 +732,7 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
     return sendJson(res, 200, { request: found });
   }
   if (method === 'PUT' && path === '/albums/framing') return putFraming(req, res);
+  if ((path === '/albums/place' || path.startsWith('/journeys')) && journeyRoutes(req, res, path, url, method)) return true;
   const fav = /^\/favorites\/([^/]+)$/.exec(path);
   if (fav && (method === 'PUT' || method === 'DELETE')) {
     const id = decodeURIComponent(fav[1]);
@@ -659,7 +767,7 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
   }
   if (method !== 'GET')
     return sendJson(res, 405, {
-      error: 'The dev mock is read-only apart from admin decisions, cover framing, ignoring faces and face review',
+      error: 'The dev mock is read-only apart from admin decisions, cover framing, album places, journeys, ignoring faces and face review',
     });
   if (path === '/people/review-queue') {
     const people = OWN.map((p) => ({ id: p.id, count: autoFacesOf(p.id).filter((f) => !REVIEWED.has(f.id)).length }))

@@ -1,5 +1,5 @@
 import { clamp, defaultMode, km } from './geo';
-import { MAX_PICKS, MAX_STOPS, type JourneyAlbumPhotos, type JourneyData, type JourneyLeg, type JourneyPhoto, type JourneyStop, type LngLat } from './types';
+import { MAX_PICKS, MAX_STOPS, type JourneyAlbumPhotos, type JourneyBody, type JourneyData, type JourneyLeg, type JourneyLook, type JourneyPhoto, type JourneyStop, type LngLat } from './types';
 
 const TOP = 10;
 
@@ -203,4 +203,11 @@ export function candidates(stop: JourneyStop, albums: JourneyAlbumPhotos[], stop
   }
   const pool = own ? own.top : albums.flatMap((a) => a.top);
   return [...pool].sort(byScore).slice(0, TOP);
+}
+
+export const DEFAULT_LOOK: JourneyLook = { theme: 'light', car: 'sedan', colors: { car: '#d7262e', plane: '#1f5fd6', walk: '#1f9d55' } };
+
+/** The body of a new journey. The editor builds the stops when it loads the photos. */
+export function blankJourney(albums: string[]): JourneyBody {
+  return { title: albums[0], albums, data: { version: 1, stops: [], legs: [], look: DEFAULT_LOOK, pace: 1 } };
 }
