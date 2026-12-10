@@ -4,7 +4,7 @@ import maplibregl, { type GeoJSONSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { pickStyle, type StyleProvider } from '../../journey/services';
 import { creditOf, plainStyle } from '../../journey/style';
-import { PIN_ZOOM, toFeatureCollection, type Bounds, type MapPoint, type MapView } from '../../map/points';
+import { formatAt, PIN_ZOOM, toFeatureCollection, type Bounds, type MapPoint, type MapView } from '../../map/points';
 
 type Props = {
   points: MapPoint[];
@@ -107,7 +107,8 @@ export function PhotoMap({ points, view, onMove }: Props) {
   const mapRef = useRef<maplibregl.Map | null>(null);
   const pointsRef = useRef(points);
   const moveRef = useRef(onMove);
-  const placed = useRef(false);
+  // The map position as an `at=` value: the last view that the map jumped to or reported. Null before placement.
+  const here = useRef<string | null>(null);
   const fitted = useRef<MapPoint[] | null>(null);
   const [provider, setProvider] = useState<StyleProvider | null>(null);
 
@@ -130,6 +131,7 @@ export function PhotoMap({ points, view, onMove }: Props) {
     map.on('moveend', () => {
       const b = map.getBounds();
       const c = map.getCenter();
+      here.current = formatAt({ lat: c.lat, lon: c.lng, zoom: map.getZoom() });
       moveRef.current(
         {
           west: b.getWest(),
@@ -160,26 +162,28 @@ export function PhotoMap({ points, view, onMove }: Props) {
       live = false;
       map.remove();
       mapRef.current = null;
-      placed.current = false;
+      here.current = null;
       fitted.current = null;
     };
   }, []);
 
-  // Place the map: the URL view on the first render, or else the bounds of the points. When the view is cleared (a
-  // filter change drops it), the next new points are fitted again. A view that comes from our own moves never moves it.
+  const target = view ? formatAt(view) : null;
+  // Place the map: the URL view, or else the bounds of the points. A URL view that differs from the map position (the
+  // first render, Back or Forward) moves the map; one that our own moves wrote does not. When the view is cleared (a
+  // filter change drops it), the next new points are fitted again.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (view) {
-      if (placed.current) return;
-      placed.current = true;
-      map.jumpTo({ center: [view.lon, view.lat], zoom: view.zoom });
+    if (target) {
+      if (target === here.current) return;
+      here.current = target;
+      const [lat, lon, zoom] = target.split(',').map(Number);
+      map.jumpTo({ center: [lon, lat], zoom });
     } else if (points.length > 0 && points !== fitted.current) {
-      placed.current = true;
       fitted.current = points;
       map.fitBounds(extent(points), { maxZoom: 14, padding: 40, animate: false });
     }
-  }, [points, view]);
+  }, [points, target]);
 
   // New points (a filter change) go into the sources of the same map.
   useEffect(() => {

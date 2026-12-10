@@ -147,6 +147,16 @@ describe('PhotoMap', () => {
     expect(maps[0].jumpTo).not.toHaveBeenCalled();
   });
 
+  it('jumps to a view that the map did not report (Back or Forward)', async () => {
+    const { rerender } = renderMap(<PhotoMap points={points} view={{ lat: 1, lon: 2, zoom: 9 }} onMove={vi.fn()} />);
+    await waitFor(() => expect(maps[0]?.jumpTo).toHaveBeenCalledTimes(1));
+    rerender(<PhotoMap points={points} view={{ lat: 5, lon: 6, zoom: 7 }} onMove={vi.fn()} />);
+    expect(maps[0].jumpTo).toHaveBeenCalledTimes(1);
+    rerender(<PhotoMap points={points} view={{ lat: -3, lon: 30, zoom: 4 }} onMove={vi.fn()} />);
+    await waitFor(() => expect(maps[0].jumpTo).toHaveBeenCalledTimes(2));
+    expect(maps[0].jumpTo).toHaveBeenLastCalledWith({ center: [30, -3], zoom: 4 });
+  });
+
   it('reports bounds and view on moveend', async () => {
     const onMove = vi.fn();
     renderMap(<PhotoMap points={points} view={null} onMove={onMove} />);

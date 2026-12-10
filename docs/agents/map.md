@@ -62,7 +62,7 @@ Measured on production D1 on 2026-12-10: 32,745 photos, 2,441 with GPS.
 | `/map/points`, owner, no filter | 1 statement, 36,070 rows read, 90 ms D1 time, 2,441 points, about 144 KB JSON before gzip |
 | `/map/points` with `album=` | Reads only that album's photos (`idx_photos_album`) |
 | `/map/photos` | 1 statement, 60 primary-key reads at most, 0 written |
-| `hasGps` | 1 more statement in the `/albums/contents` batch, `EXISTS` stops at the first GPS photo |
+| `hasGps` | 1 more statement in the `/albums/contents` batch (`idx_photos_album`). It stops at the first GPS photo. An album with no GPS photo reads all its photos: up to N more rows for N photos |
 | `MapPage` chunk | 14.8 KB (5.7 KB gzip). MapLibre is the shared lazy chunk of journeys (275 KB gzip) |
 
 - The unfiltered read is all visible photos, not only the GPS photos. If it grows past about 50,000 rows, add a
