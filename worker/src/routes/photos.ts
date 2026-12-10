@@ -7,6 +7,7 @@ import { favouritesEntry, isFavoriteSql, isFavouritesAlbum } from '../db/favorit
 import { putFavouritesCover } from './favorites';
 import { parseFraming } from '../db/framing';
 import { primaryTextForRow, serializePhoto, searchTextForRow, type PhotoRow } from '../db/photos';
+import { PALETTE_FOR_PHOTO_SQL } from '../db/colors';
 
 export async function getPhotoRoute(c: Context<{ Bindings: Env }>) {
   const id = c.req.param('id');
@@ -14,15 +15,21 @@ export async function getPhotoRoute(c: Context<{ Bindings: Env }>) {
   // The album comes from a primary-key join (photoAccess) that also yields canEdit: no albums scan, no second query.
   const access = photoAccess(user, 'p');
   // The favourite flag rides in the same statement (one more primary-key probe), so there is no second round trip.
-  const row = await c.env.DB.prepare(
-    `SELECT p.*, va.owner_email AS va_owner_email, ${isFavoriteSql('p.id')} FROM photos p${access.join} WHERE p.id = ?${access.where}`
-  )
-    .bind(user.email, id, ...access.params)
-    .first<PhotoRow & { va_owner_email: string | null; is_favorite: number }>();
+  // The dominant colors (at most 3 primary-key rows) are read at the same time; they are dropped with a 404.
+  const [row, colors] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT p.*, va.owner_email AS va_owner_email, ${isFavoriteSql('p.id')} FROM photos p${access.join} WHERE p.id = ?${access.where}`
+    )
+      .bind(user.email, id, ...access.params)
+      .first<PhotoRow & { va_owner_email: string | null; is_favorite: number }>(),
+    c.env.DB.prepare(PALETTE_FOR_PHOTO_SQL).bind(id).all<{ color: string; hex: string; share: number }>(),
+  ]);
   if (!row) {
     return c.text('Not Found', 404);
   }
-  return c.json(serializePhoto(row, canEditPhoto(user, row.album, row.va_owner_email), row.is_favorite === 1));
+  // Null means "not computed yet", so the browser computes a preview itself.
+  const palette = row.palette_version == null ? null : colors.results.map((r) => ({ name: r.color, hex: r.hex, share: r.share }));
+  return c.json({ ...serializePhoto(row, canEditPhoto(user, row.album, row.va_owner_email), row.is_favorite === 1), palette });
 }
 
 interface AlbumRow {

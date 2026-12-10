@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import { combinedScore } from './rating';
+import { paletteSchema } from './colors';
 
 // Standard camera/EXIF details, stored as first-class columns.
 export const exifFieldsSchema = z.object({
@@ -67,6 +68,8 @@ export const ingestPhotoSchema = z.extend(z.object({
   speciesModel: z.optional(speciesModelSchema),
   // Town nearest to the GPS position; absent keeps the stored one while the position is unchanged.
   place: z.optional(placeSchema),
+  // Dominant colors from the thumbnail (shared/colors.ts); absent keeps the stored ones.
+  palette: z.optional(paletteSchema),
 }), exifFieldsSchema.shape);
 
 export type IngestPhotoInput = z.infer<typeof ingestPhotoSchema>;
@@ -109,6 +112,7 @@ export interface PhotoRow {
   latitude?: number | null;
   longitude?: number | null;
   has_watermark?: number | null;
+  palette_version?: number | null;
   aesthetic_score?: number | null;
   short_caption?: string | null;
   species?: string;

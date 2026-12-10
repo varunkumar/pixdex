@@ -48,6 +48,8 @@ export interface SerializedPhoto {
   shortCaption?: string | null;
   /** Animals the species model found (common and scientific name, confidence 0..1); empty or absent when none or not scanned. */
   species?: { common: string; scientific: string; score: number; box?: [number, number, number, number] }[];
+  /** Dominant colors (slug names, biggest first) from the photo read only; null when not computed yet. */
+  palette?: { name: string; hex: string; share: number }[] | null;
   /** Owner's 1-5 star rating; null/undefined when not rated by hand. */
   userRating?: number | null;
   /** 1-10 blend of the owner's rating and the model's score. */

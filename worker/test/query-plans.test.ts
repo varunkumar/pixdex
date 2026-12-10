@@ -10,11 +10,14 @@ import { GROUP_CANDIDATES_SQL, MATCH_CANDIDATES_SQL, MATCH_MOVED_SQL, MATCH_UNNA
 import { IGNORE_FACES_SQL, personPhotoFacesSql, RESTORE_FACES_SQL } from '../src/routes/faces';
 import { CHOOSE_REFERENCES_SQL, DROP_REFERENCES_SQL } from '../src/people/referenceSelection';
 import { pendingSpeciesSql, SPECIES_ROWS_BY_HASH_SQL } from '../src/routes/ingest-species';
+import { COLOR_ROWS_BY_HASH_SQL, pendingColorsSql } from '../src/routes/ingest-colors';
+import { DELETE_PALETTES_SQL, STAMP_PALETTES_SQL } from '../src/db/colors';
 import { mosaicPhotosSql } from '../src/routes/mosaic';
 import { galaxySql, togetherSql } from '../src/routes/galaxy';
 import { carouselSql } from '../src/routes/carousel';
 import { FAVOURITES_SUMMARY_SQL } from '../src/db/favorites';
 import { albumPick, isFavoriteSql } from '../src/db/favorites';
+import { HAS_COLOR_SQL, PALETTE_FOR_PHOTO_SQL } from '../src/db/colors';
 
 import { ON_THIS_DAY_SQL } from '../src/insights/onThisDay';
 import { PEOPLE_SQL } from '../src/insights/people';
@@ -335,6 +338,16 @@ describe('person label resolution', () => {
     expect(pending).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
   });
 
+  it('colors: rows by content_hash, pending by rowid range, writes by primary key', async () => {
+    const byHash = await plan(COLOR_ROWS_BY_HASH_SQL, '[]');
+    expect(byHash).toMatch(/SEARCH photos USING (COVERING )?INDEX sqlite_autoindex_photos_\d \(content_hash=\?\)/);
+    const pending = await plan(pendingColorsSql(), 1, 0, 100);
+    expect(pending).toMatch(/SEARCH photos USING INTEGER PRIMARY KEY \(rowid>\?\)/);
+    expect(pending).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+    expect(await plan(DELETE_PALETTES_SQL, '[]')).toMatch(/SEARCH photo_colors USING PRIMARY KEY \(photo_id=\?\)/);
+    expect(await plan(STAMP_PALETTES_SQL, 1, '[]')).toMatch(/SEARCH photos USING (COVERING )?INDEX sqlite_autoindex_photos_1 \(id=\?\)/);
+  });
+
   it('album contents start from idx_photos_album and probe faces by idx_faces_photo_id', async () => {
     const sc = scopeFor(U, 'ph.album');
     const queries: [string, string, unknown[]][] = [
@@ -435,5 +448,25 @@ describe('ignored-face indexes leave the older queries alone, with or without ta
       await env.DB.prepare('DELETE FROM sqlite_stat1').run();
       await env.DB.prepare('ANALYZE sqlite_schema').run(); // drop the cached statistics
     }
+  });
+});
+
+describe('search by color walks idx_photo_colors_color_share', () => {
+  it('no text: the first color drives the read, in share order, with no sort step', async () => {
+    const s = scopeFor(U, 'photos.album');
+    const p = await plan(
+      `SELECT photos.id FROM photo_colors pc0 JOIN photos ON photos.id = pc0.photo_id WHERE pc0.color = ? AND ${HAS_COLOR_SQL}${s.sql} ORDER BY pc0.share DESC, photos.id LIMIT 20`,
+      'red',
+      'blue',
+      ...s.params
+    );
+    expect(p).toMatch(/SEARCH pc0 USING (COVERING )?INDEX idx_photo_colors_color_share \(color=\?\)/);
+    expect(p).toMatch(/SEARCH photos USING INDEX sqlite_autoindex_photos_\d \(id=\?\)/);
+    expect(p).toMatch(/SEARCH photo_colors USING (COVERING )?INDEX idx_photo_colors_color_share \(color=\?\)/);
+    expect(p).not.toMatch(/SCAN photos\b|SCAN pc0|TEMP B-TREE FOR ORDER BY/);
+  });
+
+  it('a photo palette reads the primary key', async () => {
+    expect(await plan(PALETTE_FOR_PHOTO_SQL, 'p1')).toMatch(/SEARCH photo_colors USING PRIMARY KEY \(photo_id=\?\)/);
   });
 });

@@ -1,14 +1,17 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { makePhoto } from '../../test/fixtures';
 import PhotoTags from '../PhotoTags';
 
 const show = (overrides = {}, palette: { hex: string; name: string; share: number }[] = []) =>
   render(
-    <MantineProvider>
-      <PhotoTags photo={makePhoto({ subjects: [], tags: [], patterns: [], ...overrides })} palette={palette} />
-    </MantineProvider>,
+    <MemoryRouter>
+      <MantineProvider>
+        <PhotoTags photo={makePhoto({ subjects: [], tags: [], patterns: [], ...overrides })} palette={palette as never} />
+      </MantineProvider>
+    </MemoryRouter>,
   );
 
 describe('PhotoTags', () => {
@@ -45,9 +48,9 @@ describe('PhotoTags', () => {
     expect(screen.getByLabelText('Tufted gray langur · Semnopithecus priam · 92%')).toBeInTheDocument();
   });
 
-  it('shows a swatch with a name and hex, and hides Colors for an empty palette', () => {
-    const { unmount } = show({}, [{ hex: '#E08BB0', name: 'Pink', share: 0.6 }]);
-    expect(screen.getByRole('img', { name: 'Pink, #E08BB0' })).toBeInTheDocument();
+  it('shows a swatch that links to its color search, and hides Colors for an empty palette', () => {
+    const { unmount } = show({}, [{ hex: '#E08BB0', name: 'Pink', share: 60 }]);
+    expect(screen.getByRole('link', { name: 'Search Pink photos (60%, #E08BB0)' })).toHaveAttribute('href', '/search?colors=pink');
     unmount();
     show();
     expect(screen.queryByLabelText('Colors')).toBeNull();

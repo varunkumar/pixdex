@@ -44,9 +44,10 @@ Order:
 3. Decode. If Image I/O fails (large TIFF), use the `rendered` picture from Photos (1600 px JPEG). The hash stays
    the hash of the original.
 4. Make the thumbnail (400 px, JPEG q80, upright, same as `agent/src/thumbnail.ts`). Run faces, then species (only
-   when `Settings.speciesOn`), then the Apple description and rating.
-5. Send: thumbnail, photo, faces. Species, score and short caption go inside the photo request. The thumbnail goes
-   first so that a photo row never exists without a thumbnail.
+   when `Settings.speciesOn`), then the Apple description and rating. `Palette.swift` gets the dominant colors from
+   the thumbnail JPEG ([colors](colors.md)).
+5. Send: thumbnail, photo, faces. Species, score, short caption and palette go inside the photo request. The
+   thumbnail goes first so that a photo row never exists without a thumbnail.
 
 Rules:
 

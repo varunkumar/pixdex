@@ -75,6 +75,7 @@ describe('processFile', () => {
     expect(payload.ownerEmail).toBe('owner@example.com');
     expect(payload.path).toBe(filePath);
     expect(payload.driveFileId).toBeUndefined();
+    expect(payload.palette).toMatchObject({ version: 1 });
     expect(payload.modelProvider).toBe('ollama');
     expect(payload.subjects).toEqual(['leopard', 'big cat']);
   });

@@ -170,6 +170,7 @@ struct PhotoPipeline: Sendable {
         payload.format = metadata.format
         payload.fileSize = size
         payload.album = albumName(for: info.creationDate)
+        payload.palette = Palette.payload(thumbnailJpeg: thumbnail)
         (payload.cameraMake, payload.cameraModel, payload.lensModel) = (metadata.cameraMake, metadata.cameraModel, metadata.lensModel)
         (payload.focalLength, payload.fNumber, payload.exposureTime, payload.iso) =
             (metadata.focalLength, metadata.fNumber, metadata.exposureTime, metadata.iso)

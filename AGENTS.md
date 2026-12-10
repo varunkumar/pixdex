@@ -32,7 +32,7 @@ touches two areas, read both.
 | File | Read it before you change |
 |---|---|
 | [frontend](docs/agents/frontend.md) | UI layout, photo grids, Back navigation, URL state |
-| [search](docs/agents/search.md) | Search box, people filter, timeline, dates, AI Search |
+| [search](docs/agents/search.md), [colors](docs/agents/colors.md) | Search box, people filter, timeline, dates, AI Search, dominant colors and `colors=` |
 | [database](docs/agents/database.md) | Derived tables, triggers, owner review, D1 read rules |
 | [albums](docs/agents/albums.md) | Album cover banner, framing, People and Species tabs, `/albums/contents`, `species=` |
 | [access](docs/agents/access.md) | Access model, sharing, roles, write authorization, invites, `functions/` |

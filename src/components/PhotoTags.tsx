@@ -1,8 +1,10 @@
 import { Badge, Group, Tooltip, UnstyledButton } from '@mantine/core';
 import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { TbCalendar, TbCloudRain, TbFlower, TbLeaf, TbPalette, TbPaw, TbSnowflake, TbSun, TbTag } from 'react-icons/tb';
 import { mergeTags } from '../services/mergeTags';
 import type { Swatch } from '../services/palette';
+import { colorSlug } from '../../shared/colors';
 import type { SerializedPhoto } from '../types/api';
 
 const SEASON_ICONS: Record<string, typeof TbSun> = {
@@ -100,16 +102,18 @@ const PhotoTags = ({ photo, palette }: { photo: SerializedPhoto; palette: Swatch
       {palette.length > 0 && (
         <Row icon={<TbPalette size={20} aria-hidden />} label="Colors">
           {palette.map((s) => (
-            <Tooltip key={s.hex} label={`${s.name} ${s.hex}`}>
-              <span
-                role="img"
-                aria-label={`${s.name}, ${s.hex}`}
+            <Tooltip key={s.name} label={`Search ${s.name} photos`}>
+              {/* A link, so a click searches this color and Back returns here. */}
+              <Link
+                to={`/search?colors=${colorSlug(s.name)}`}
+                aria-label={`Search ${s.name} photos (${s.share}%, ${s.hex})`}
                 style={{
                   width: 24,
                   height: 24,
                   borderRadius: '50%',
                   background: s.hex,
                   border: '1px solid var(--mantine-color-default-border)',
+                  display: 'inline-block',
                 }}
               />
             </Tooltip>
