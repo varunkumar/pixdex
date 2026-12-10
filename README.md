@@ -37,6 +37,8 @@ files stay on your disk or in Google Drive.
 | ![Photo page](docs/screenshots/photo.png) | ![People page](docs/screenshots/people.png) |
 | **Album page** | **On a phone** |
 | ![Album page](docs/screenshots/album.png) | <img src="docs/screenshots/mobile.png" alt="Album page on a phone" width="300"> |
+| **Journey editor** | |
+| ![Journey editor](docs/screenshots/journey-editor.png) | |
 
 ## Videos
 

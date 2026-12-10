@@ -7,6 +7,8 @@ Only you see your journeys. The details for developers are in [journey](agents/j
 
 ## Make a journey
 
+![Journey editor](screenshots/journey-editor.png)
+
 1. Open an album, select the slideshow icon, then **Journey video**. Or open **Journeys** and select an album.
 2. Under **Albums**, type a name to add an album. Each album shows as a chip. You can use 10 albums at most.
 3. Check the stops. An album with GPS photos gives a stop for each place. An album with no GPS gives one stop.
