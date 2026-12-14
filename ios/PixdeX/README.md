@@ -21,7 +21,18 @@ xcodebuild test -scheme PixdeX -destination 'platform=iOS Simulator,name=iPhone 
 - To list the simulators, run `xcrun simctl list devices available`. Use any iPhone name in the destination.
 - Do not commit the generated `.xcodeproj` or `Info.plist`.
 
-To run on a phone, open `PixdeX.xcodeproj` after `xcodegen generate` and run the app on the phone.
+## Install on a phone
+
+From the root of the repo:
+
+```
+scripts/install-ios.sh
+```
+
+- It builds the checked-out code and installs it on the one paired iPhone. Use `--device <udid>` if you have more.
+- It stops if PixdeX runs on the phone, because an install stops a sync. Use `--force` to install anyway.
+- For a short command, add this line to your shell aliases:
+  `alias pixdex-ios="$HOME/repos/pixdex/scripts/install-ios.sh"`
 
 ## Run the app
 
