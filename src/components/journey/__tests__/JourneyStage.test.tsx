@@ -9,6 +9,7 @@ import { CARD_MS } from '../../../mosaic/cards';
 import type { JourneyData } from '../../../journey/types';
 
 const maps = vi.hoisted(() => [] as { setStyle: ReturnType<typeof vi.fn>; jumpTo: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn> }[]);
+vi.mock('../../../map/maplibreWorker', () => ({}));
 vi.mock('maplibre-gl', () => {
   class Map {
     setStyle = vi.fn();
@@ -20,7 +21,7 @@ vi.mock('maplibre-gl', () => {
       maps.push(this);
     }
   }
-  return { default: { Map }, Map };
+  return { Map };
 });
 vi.mock('../../../journey/services', () => ({
   pickStyle: vi.fn(async () => ({ provider: 'openfreemap', style: { version: 8, sources: {}, layers: [] } })),

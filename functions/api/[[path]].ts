@@ -173,6 +173,9 @@ export const onRequestGet = async ({ request, env }: Context): Promise<Response>
   // the user's session cookie for this origin and make Access reject later calls.
   out.headers.delete('set-cookie');
   out.headers.set('Cache-Control', cacheControlFor(path, response.ok));
+  // Served files are on the app origin. A file that a browser opens as a page (an SVG original) must not run script.
+  out.headers.set('Content-Security-Policy', 'sandbox');
+  out.headers.set('X-Content-Type-Options', 'nosniff');
   return out;
 };
 

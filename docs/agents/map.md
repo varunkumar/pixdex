@@ -23,6 +23,7 @@ Read this note before you change the `/map` page, `GET /map/points`, `GET /map/p
 - The map has no date filter. Dates belong to the Timeline.
 - Pins show counts, not thumbnails. Thumbnails for a whole area would cost one request for each pin.
 - Load MapLibre only in lazy routes. The main chunk must not hold it.
+- MapLibre 6 is ESM only. Import `* as maplibregl`, and import `src/map/maplibreWorker.ts` before the first map.
 - `/map/points` and `/map/photos` are on the proxy allowlist with no edge cache. Points change with each ingest.
 - `hasGps` is optional in the frontend type. Pages and the Worker do not deploy at the same moment.
 

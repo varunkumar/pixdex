@@ -1,4 +1,5 @@
 import { exec } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -37,7 +38,7 @@ export interface StoredToken {
 
 export interface OAuthFlowDeps {
   openBrowser: (url: string) => void;
-  waitForAuthorizationCode: (redirectUri: string) => Promise<string>;
+  waitForAuthorizationCode: (redirectUri: string, state: string) => Promise<string>;
   readTokenFile: () => Promise<StoredToken | null>;
   writeTokenFile: (token: StoredToken) => Promise<void>;
 }
@@ -47,34 +48,42 @@ export function openBrowser(url: string): void {
   exec(`${opener} "${url}"`);
 }
 
+/**
+ * Waits for Google's redirect on a loopback server. A request without the `state` of this login is refused, and the
+ * wait continues: another page or computer cannot give this process its own code.
+ */
+export function waitForAuthorizationCode(redirectUri: string, state: string): Promise<string> {
+  const { port, hostname } = new URL(redirectUri);
+  return new Promise((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout>;
+    const settle = (fn: () => void) => {
+      clearTimeout(timer);
+      server.close();
+      fn();
+    };
+    const server = http.createServer((req, res) => {
+      const url = URL.parse(req.url ?? '', redirectUri);
+      if (url?.searchParams.get('state') !== state) {
+        res.writeHead(400).end('Unexpected request.');
+        return;
+      }
+      const code = url.searchParams.get('code');
+      res.end(code ? 'Authorization complete — you can close this tab.' : 'Missing authorization code.');
+      if (code) settle(() => resolve(code));
+      else settle(() => reject(new Error('No authorization code received')));
+    });
+    server.on('error', (err) => settle(() => reject(err)));
+    timer = setTimeout(
+      () => settle(() => reject(new Error('Timed out waiting for Google OAuth authorization'))),
+      AUTH_TIMEOUT_MS
+    );
+    server.listen(Number(port), hostname);
+  });
+}
+
 const browserDeps: Pick<OAuthFlowDeps, 'openBrowser' | 'waitForAuthorizationCode'> = {
   openBrowser,
-  waitForAuthorizationCode(redirectUri) {
-    const port = Number(new URL(redirectUri).port);
-    return new Promise((resolve, reject) => {
-      let timer: ReturnType<typeof setTimeout>;
-      const settle = (fn: () => void) => {
-        clearTimeout(timer);
-        fn();
-      };
-      const server = http.createServer((req, res) => {
-        const url = new URL(req.url ?? '', redirectUri);
-        const code = url.searchParams.get('code');
-        res.end(code ? 'Authorization complete — you can close this tab.' : 'Missing authorization code.');
-        server.close();
-        if (code) settle(() => resolve(code));
-        else settle(() => reject(new Error('No authorization code received')));
-      });
-      server.on('error', (err) => {
-        settle(() => reject(err));
-      });
-      timer = setTimeout(() => {
-        server.close();
-        reject(new Error('Timed out waiting for Google OAuth authorization'));
-      }, AUTH_TIMEOUT_MS);
-      server.listen(port);
-    });
-  },
+  waitForAuthorizationCode,
 };
 
 function tokenFileDeps(tokenPath: string): Pick<OAuthFlowDeps, 'readTokenFile' | 'writeTokenFile'> {
@@ -136,9 +145,10 @@ export async function getAuthorizedClient(
     return client;
   }
 
-  const authUrl = client.generateAuthUrl({ access_type: 'offline', prompt: 'consent', scope: profile.scopes });
+  const state = randomBytes(16).toString('hex');
+  const authUrl = client.generateAuthUrl({ access_type: 'offline', prompt: 'consent', scope: profile.scopes, state });
   openBrowser(authUrl);
-  const code = await waitForAuthorizationCode(REDIRECT_URI);
+  const code = await waitForAuthorizationCode(REDIRECT_URI, state);
   const { tokens } = await client.getToken(code);
   client.setCredentials(tokens);
   await writeTokenFile(tokens as StoredToken);

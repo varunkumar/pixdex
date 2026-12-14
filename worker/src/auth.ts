@@ -82,7 +82,7 @@ export async function requireProxyToken(
 ) {
   const token = bearerToken(c);
 
-  if (!token || token !== c.env.READ_TOKEN) {
+  if (!tokenMatches(token, c.env.READ_TOKEN)) {
     return c.text('Unauthorized', 401);
   }
 
@@ -99,7 +99,7 @@ export async function requireReadToken(
 ) {
   const token = bearerToken(c);
 
-  if (!token || token !== c.env.READ_TOKEN) {
+  if (!tokenMatches(token, c.env.READ_TOKEN)) {
     return c.text('Unauthorized', 401);
   }
 

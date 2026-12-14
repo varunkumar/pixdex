@@ -3,5 +3,5 @@ credentials-file: ~/.cloudflared/eb21d2c7-69c0-4ed2-a3f3-1b3aeaf009c0.json
 
 ingress:
   - hostname: pixdex-originals.varunkumar.dev
-    service: http://localhost:8787
+    service: http://127.0.0.1:8787
   - service: http_status:404

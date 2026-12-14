@@ -72,7 +72,8 @@ async function fetchOriginal(id: string): Promise<Picture | null> {
  * have the same size as on the stage.
  */
 async function offscreenMap(style: StyleSpecification, pixelRatio: number): Promise<VideoMap> {
-  const { default: maplibregl } = await import('maplibre-gl');
+  const maplibregl = await import('maplibre-gl');
+  await import('../map/maplibreWorker');
   const container = document.createElement('div');
   container.setAttribute('aria-hidden', 'true');
   Object.assign(container.style, { position: 'fixed', left: '-10000px', top: '0', width: `${STAGE.w}px`, height: `${STAGE.h}px` });

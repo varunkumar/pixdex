@@ -112,7 +112,7 @@ describe('query plans (no unbounded scans on the new owner paths)', () => {
     const s = scopeFor(U, 'ph.album');
     const p = await plan(togetherSql(s.sql), '2026-11-29', 'p1', 'p2', ...s.params);
     expect(p).toMatch(/SEARCH f USING INDEX idx_faces_person_(id|status_created) \(person_id=\?/);
-    expect(p).toMatch(/SEARCH g USING INDEX idx_faces_photo_id \(photo_id=\?\)/);
+    expect(p).toMatch(/SEARCH g (EXISTS )?USING INDEX idx_faces_photo_id \(photo_id=\?\)/);
     expect(p).toMatch(/SEARCH ph USING INDEX sqlite_autoindex_photos_1 \(id=\?\)/);
     expect(p).not.toMatch(/SCAN f\b|SCAN g\b|SCAN ph\b/);
   });
@@ -463,7 +463,7 @@ describe('search by color walks idx_photo_colors_color_share', () => {
     );
     expect(p).toMatch(/SEARCH pc0 USING (COVERING )?INDEX idx_photo_colors_color_share \(color=\?\)/);
     expect(p).toMatch(/SEARCH photos USING INDEX sqlite_autoindex_photos_\d \(id=\?\)/);
-    expect(p).toMatch(/SEARCH hc USING PRIMARY KEY \(photo_id=\? AND color=\?\)/);
+    expect(p).toMatch(/SEARCH hc (EXISTS )?USING PRIMARY KEY \(photo_id=\? AND color=\?\)/);
     expect(p).not.toMatch(/SCAN photos\b|SCAN pc0|TEMP B-TREE FOR ORDER BY/);
   });
 
@@ -476,7 +476,7 @@ describe('search by color walks idx_photo_colors_color_share', () => {
       'green',
       ...s.params
     );
-    expect(p).toMatch(/SEARCH hc USING PRIMARY KEY \(photo_id=\? AND color=\?\)/);
+    expect(p).toMatch(/SEARCH hc (EXISTS )?USING PRIMARY KEY \(photo_id=\? AND color=\?\)/);
     expect(p).not.toMatch(/idx_photo_colors_color_share|SCAN photo_colors/);
   });
 

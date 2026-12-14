@@ -20,6 +20,7 @@ type FakeMap = {
   remove: ReturnType<typeof vi.fn>;
 };
 const maps = vi.hoisted(() => [] as FakeMap[]);
+vi.mock('../../../map/maplibreWorker', () => ({}));
 vi.mock('maplibre-gl', () => {
   class Map {
     handlers = new globalThis.Map<string, Handler[]>();
@@ -52,7 +53,7 @@ vi.mock('maplibre-gl', () => {
       maps.push(this as unknown as FakeMap);
     }
   }
-  return { default: { Map }, Map };
+  return { Map };
 });
 vi.mock('../../../journey/services', () => ({
   pickStyle: vi.fn(async () => ({

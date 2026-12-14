@@ -26,8 +26,9 @@ export function runServeOriginals(config: AgentConfig, deps: RunServeOriginalsDe
   const { createServer = createOriginalsServer } = deps;
   const server = createServer(config);
 
-  server.listen(config.ORIGINALS_PORT, () => {
-    console.log(`Serving indexed local-disk originals on http://localhost:${config.ORIGINALS_PORT}`);
+  // Loopback only: the tunnel runs on this computer. Do not expose the server to the local network.
+  server.listen(config.ORIGINALS_PORT, '127.0.0.1', () => {
+    console.log(`Serving indexed local-disk originals on http://127.0.0.1:${config.ORIGINALS_PORT}`);
     console.log('Run "cloudflared tunnel --config agent/cloudflared/config.yml run pixdex-originals" separately to expose it.');
   });
 
