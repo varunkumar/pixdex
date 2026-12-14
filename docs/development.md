@@ -94,6 +94,7 @@ xcodebuild test -scheme PixdeX -destination 'platform=iOS Simulator,name=iPhone 
 
 - `xcodegen generate` makes the Xcode project from `project.yml`. Do not commit the project.
 - `Signing.xcconfig` holds your Apple team ID. It is not in git. Copy it from a local source, such as the spike.
+- To install on a phone, run `scripts/install-ios.sh` ([app README](../ios/PixdeX/README.md#install-on-a-phone)).
 - Use any installed simulator name in the destination.
 
 ## Pull requests
