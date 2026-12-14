@@ -40,6 +40,7 @@ A favourite never gives access to a photo. See [favourites](favourites.md).
 4. The Worker needs `READ_TOKEN` and `X-Viewer-Email` on each read and write, else 401.
 
 - The JWKS is cached in each isolate for 1 hour.
+- CSP `sandbox` on reads blocks SVG scripts.
 - No valid JWT gives 401. Without `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD`, each `/api` call gives 500.
 
 ### Roles

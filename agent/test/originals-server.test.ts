@@ -1,5 +1,6 @@
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { get } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -145,6 +146,20 @@ describe('originals server', () => {
     expect(await response.text()).toBe('fake jpeg bytes');
 
     await chmod(restrictedPath, 0o600);
+  });
+
+  it('answers a malformed request target with 404 and stays up', async () => {
+    await start({ fetchIndexedPhoto: vi.fn() });
+    const { port } = server.address() as AddressInfo;
+
+    const status = await new Promise<number>((resolve, reject) => {
+      get({ host: '127.0.0.1', port, path: '//[' }, (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      }).on('error', reject);
+    });
+
+    expect(status).toBe(404);
   });
 
   it('returns 404 for an unrecognized path shape', async () => {

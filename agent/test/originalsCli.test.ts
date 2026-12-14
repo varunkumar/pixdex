@@ -15,14 +15,14 @@ const baseConfig: AgentConfig = {
 
 describe('runServeOriginals', () => {
   it('starts the server on ORIGINALS_PORT and returns 0', () => {
-    const listen = vi.fn((_port: number, cb: () => void) => cb());
+    const listen = vi.fn((_port: number, _host: string, cb: () => void) => cb());
     const createServer = vi.fn().mockReturnValue({ listen });
 
     const code = runServeOriginals(baseConfig, { createServer });
 
     expect(code).toBe(0);
     expect(createServer).toHaveBeenCalledWith(baseConfig);
-    expect(listen).toHaveBeenCalledWith(8787, expect.any(Function));
+    expect(listen).toHaveBeenCalledWith(8787, '127.0.0.1', expect.any(Function));
   });
 
   it('returns 1 without starting a server when ORIGINALS_TOKEN is unset', () => {

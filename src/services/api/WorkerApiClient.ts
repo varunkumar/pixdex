@@ -106,7 +106,7 @@ export class WorkerApiClient {
       // unhelpful "Failed to fetch".
       response = await this.fetchFn(url, { redirect: 'manual' });
     } catch (err) {
-      throw new Error(`Request to ${path} failed: ${err instanceof Error ? err.message : 'network error'}`);
+      throw new Error(`Request to ${path} failed: ${err instanceof Error ? err.message : 'network error'}`, { cause: err });
     }
     if (response.type === 'opaqueredirect') {
       // Access also redirects live sessions in-origin to refresh them. Follow it: only a
@@ -231,7 +231,7 @@ export class WorkerApiClient {
         body: JSON.stringify({ album, photoId }),
       });
     } catch (err) {
-      throw new Error(`Could not set cover: ${err instanceof Error ? err.message : 'network error'}`);
+      throw new Error(`Could not set cover: ${err instanceof Error ? err.message : 'network error'}`, { cause: err });
     }
     if (!response.ok) throw new Error(`Could not set cover: ${response.status}`);
   }

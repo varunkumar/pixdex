@@ -25,7 +25,7 @@ vi.mock('googleapis', () => {
   return { google: { auth: { OAuth2: FakeOAuth2Client } } };
 });
 
-const { getAuthorizedClient, TOKEN_PATH, PHOTOS_PROFILE } = await import('../src/google/auth');
+const { getAuthorizedClient, waitForAuthorizationCode, TOKEN_PATH, PHOTOS_PROFILE } = await import('../src/google/auth');
 const path = await import('node:path');
 
 const config = {
@@ -193,5 +193,20 @@ describe('getAuthorizedClient', () => {
   it('keeps the photos token in its own file', () => {
     expect(PHOTOS_PROFILE.tokenPath).toBe(path.resolve(__dirname, '../.google-photos-token.json'));
     expect(PHOTOS_PROFILE.tokenPath).not.toBe(TOKEN_PATH);
+  });
+});
+
+describe('waitForAuthorizationCode', () => {
+  const uri = 'http://localhost:53699/oauth2callback';
+
+  it('ignores a callback with the wrong state and accepts the right one', async () => {
+    const code = waitForAuthorizationCode(uri, 'expected-state');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    const forged = await fetch(`${uri}?code=attacker-code&state=other`);
+    expect(forged.status).toBe(400);
+    await fetch(`${uri}?code=real-code&state=expected-state`);
+
+    await expect(code).resolves.toBe('real-code');
   });
 });

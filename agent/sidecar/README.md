@@ -3,6 +3,9 @@
 Two local Python services help the Node agent. Both listen on `127.0.0.1` only and use the standard library
 `http.server`. Use Python 3.11 or 3.12 with pip, and no virtualenv. The packages go into that Python.
 
+Both requirement files pin versions with no known advisories. After you pull a change to them, install them again with
+`pip install --upgrade -r <file>`.
+
 ## Face sidecar
 
 Detects faces and computes embeddings with InsightFace (`buffalo_l`).

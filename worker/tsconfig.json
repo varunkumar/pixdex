@@ -4,7 +4,7 @@
     "lib": ["ES2022"],
     "module": "ES2022",
     "moduleResolution": "Bundler",
-    "types": ["@cloudflare/workers-types", "vitest/globals", "@cloudflare/vitest-pool-workers/types"],
+    "types": ["@cloudflare/workers-types", "vitest/globals", "@cloudflare/vitest-plugin/types"],
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true

@@ -104,7 +104,7 @@ Never put the `VITE_` prefix on a server secret. [Deployment](deployment.md) tel
 | `OWNER_EMAIL` | Album owner. Necessary to index. Also the viewer for `serve-originals` and `index-status` |
 | `READ_TOKEN` | Read from the Worker |
 | `OLLAMA_*`, `GOOGLE_OAUTH_*` | Models, Google Drive and Google Photos |
-| `ORIGINALS_PORT`, `ORIGINALS_TOKEN` | Originals server |
+| `ORIGINALS_PORT`, `ORIGINALS_TOKEN` | Originals server. It and the Google OAuth callback listen on loopback only |
 | `FACE_SIDECAR_URL` | Without it, face scans are off |
 | `SPECIES_SIDECAR_URL` | Without it, species scans are off |
 

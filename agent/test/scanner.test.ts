@@ -14,6 +14,10 @@ describe('isImageFile', () => {
     expect(isImageFile('notes.txt')).toBe(false);
   });
 
+  it('rejects camera RAW files', () => {
+    expect(isImageFile('leopard.dng')).toBe(false);
+  });
+
   it('rejects macOS resource-fork files', () => {
     expect(isImageFile('._leopard.jpg')).toBe(false);
   });
