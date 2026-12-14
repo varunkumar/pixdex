@@ -1,0 +1,6 @@
+# Static files of the app. Pages does not apply this file to Function responses.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin

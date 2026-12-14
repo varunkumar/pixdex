@@ -4,6 +4,8 @@ The repository has three npm packages, each with its own `package-lock.json`: th
 `agent/`. Run `npm install` in each package that you change. For parts and folders, see
 [architecture](architecture.md).
 
+Use the Node version in `.node-version` (also in `worker/.node-version`). The Cloudflare builds read these files.
+
 ## Commands
 
 | Package | Dev | Test | Typecheck or lint | Build or deploy |

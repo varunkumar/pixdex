@@ -174,6 +174,12 @@ describe('/api proxy', () => {
       expect(res.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
     });
 
+    it('blocks scripts and type sniffing on served files', async () => {
+      const res = await call('/api/originals/p1');
+      expect(res.headers.get('Content-Security-Policy')).toBe('sandbox');
+      expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    });
+
     it('caches originals briefly', async () => {
       const res = await call('/api/originals/p1');
       expect(res.headers.get('cache-control')).toBe('private, max-age=3600');

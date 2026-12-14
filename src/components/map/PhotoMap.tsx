@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Box, Text } from '@mantine/core';
-import maplibregl, { type GeoJSONSource } from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
+import type { GeoJSONSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { pickStyle, type StyleProvider } from '../../journey/services';
 import { creditOf, plainStyle } from '../../journey/style';
+import '../../map/maplibreWorker';
 import { formatAt, PIN_ZOOM, toFeatureCollection, type Bounds, type MapPoint, type MapView } from '../../map/points';
 
 type Props = {
