@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import mime from 'mime-types';
+import { isRawFile } from './google/driveScan';
 
 export function isImageFile(filename: string): boolean {
   const basename = path.basename(filename);
@@ -8,7 +9,8 @@ export function isImageFile(filename: string): boolean {
     return false;
   }
   const mimeType = mime.lookup(filename);
-  return mimeType ? mimeType.startsWith('image/') : false;
+  // RAW files are not indexed. mime-types gives some of them an image/* type (.dng).
+  return mimeType ? mimeType.startsWith('image/') && !isRawFile(basename, mimeType) : false;
 }
 
 export async function scanDirectory(dir: string): Promise<string[]> {

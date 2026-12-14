@@ -69,7 +69,7 @@ token. For more data, see [Architecture](docs/architecture.md).
 
 ### Prerequisites
 
-- Node.js 18 or later
+- Node.js 22.19 or later (the Cloudflare builds use the version in `.node-version`)
 - A deployed `worker/` (see [Deployment](docs/deployment.md))
 - For indexing: [Ollama](https://ollama.com)
 - For the optional sidecars: Python 3.11 or 3.12

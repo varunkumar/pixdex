@@ -1,6 +1,7 @@
 import { Button, Checkbox, Group, Stack, Text, TextInput } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
+import '../../map/maplibreWorker';
 import { useEffect, useRef, useState } from 'react';
 import { parseLatLon, pickStyle, searchPlace } from '../../journey/services';
 import { ATTRIBUTION, plainStyle } from '../../journey/style';

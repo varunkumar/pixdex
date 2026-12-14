@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -36,6 +37,12 @@ const defaultDeps: OriginalsServerDeps = { fetchIndexedPhoto, openDriveFile: def
 
 const PATH_PATTERN = /^\/originals\/([^/]+)$/;
 
+/** Constant-time check of the Authorization header (hashes give equal lengths). */
+function authorized(header: string | undefined, token: string): boolean {
+  const hash = (value: string) => createHash('sha256').update(value).digest();
+  return timingSafeEqual(hash(header ?? ''), hash(`Bearer ${token}`));
+}
+
 export function createOriginalsServer(
   config: AgentConfig,
   deps: Partial<OriginalsServerDeps> = {}
@@ -43,15 +50,16 @@ export function createOriginalsServer(
   const { fetchIndexedPhoto: lookup, openDriveFile } = { ...defaultDeps, ...deps };
 
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
-    const url = new URL(req.url ?? '/', 'http://localhost');
-    const match = url.pathname.match(PATH_PATTERN);
+    // A malformed request target must not throw: this handler is async, so a throw stops the process.
+    const url = URL.parse(req.url ?? '/', 'http://localhost');
+    const match = url?.pathname.match(PATH_PATTERN);
 
     if (!match) {
       res.writeHead(404).end('Not Found');
       return;
     }
 
-    if (!config.ORIGINALS_TOKEN || req.headers.authorization !== `Bearer ${config.ORIGINALS_TOKEN}`) {
+    if (!config.ORIGINALS_TOKEN || !authorized(req.headers.authorization, config.ORIGINALS_TOKEN)) {
       res.writeHead(401).end('Unauthorized');
       return;
     }

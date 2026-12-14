@@ -1,7 +1,7 @@
-open_clip_torch==4.2.2
+open_clip_torch==4.3.0
 huggingface_hub
 numpy
-transformers==5.10.1
+transformers==5.27.1
 torch==2.15.0
 torchvision==0.29.2
-pillow
+pillow==13.0.0

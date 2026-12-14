@@ -6,7 +6,7 @@ import { ALBUM_OWNER_FIXTURE_SQL, REFERENCE_FIXTURE_SQL } from './helpers';
 
 beforeAll(async () => {
   // Execute migrations before tests run
-  // Workaround: vitest-pool-workers doesn't auto-apply migrations from migrations_dir during testing
+  // Workaround: the Cloudflare Vitest plugin doesn't auto-apply migrations from migrations_dir during testing
   // Migration statements are defined once in migrations/index.ts to avoid duplication
 
   for (const statement of PHOTOS_MIGRATION_STATEMENTS) {
