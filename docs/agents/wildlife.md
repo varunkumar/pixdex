@@ -3,6 +3,8 @@
 See the [guide](../wildlife.md). The page and game are in `src/components/wildlife/`.
 
 - Keep the partial index predicate in migration 0032 and the query in `worker/src/routes/wildlife.ts` identical.
+- The index starts at 90%. The browser filters each page at 95% before the gallery, picker and game use it.
+- Keep the cursor on empty pages. Do not fetch more pages automatically.
 - GET `/wildlife` uses the visible album list and two index ranges. The cursor has the last album and photo id.
 - An explicit album also gets an access check. An invisible album gives 404.
 - Return only game fields. The browser groups loaded photos by scientific name and sorts by combined rating.
@@ -17,7 +19,9 @@ The browser draws all the tiles. Each uncached original needs the [access check]
 Measure production CPU and rows with `wrangler tail` and `wrangler d1 insights`.
 
 Honeycomb and Journeys share `TimelineBar`. The player sets the time for the board and music.
-The highest clue seen sets the score. The full reveal ends guessing for that round.
+Render the game inside the Wildlife page. Keep the portal theme and navigation visible.
+Honeycomb supplies a slider to the shared bar. Each manual seek moves one clue. Journeys keeps continuous seeking.
+The full reveal ends guessing for that round, even if the viewer goes back.
 
 ## Video
 

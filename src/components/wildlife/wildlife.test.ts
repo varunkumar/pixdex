@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { groupSpecies, rounds, type Sighting } from './library';
+import { groupSpecies, visibleMatches, rounds, type Sighting } from './library';
 import { moment, sizes, STEP, REVEAL, TOTAL } from './timeline';
 const photo: Sighting = {
   id: '1',
@@ -36,4 +36,11 @@ it('chooses a full HD MP4 from the actual photo orientation', async () => {
   for (const width of [1200, 1800])
     expect(formats({ width, height: 1200 })).toMatchObject([{ width: 1920, height: 1080 }]);
   expect(VIDEO_MS).toBe(27000);
+});
+
+it('keeps only high confidence photos in the listing and preserves the page cursor', () => {
+  const next = { after: 'Forest', id: 'last' };
+  const photos = [0.9, 0.949, 0.95, 1, NaN].map((confidence) => ({ ...photo, confidence }));
+  expect(visibleMatches({ photos, next }).photos.map((p) => p.confidence)).toEqual([0.95, 1]);
+  expect(visibleMatches({ photos: photos.slice(0, 2), next })).toEqual({ photos: [], next });
 });

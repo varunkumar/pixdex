@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Loader, Modal, Select, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Button, Group, Loader, Modal, Paper, Select, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -6,7 +6,7 @@ import { useHistoryState } from '../../hooks/useHistoryState';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { workerApiClient as api } from '../../services/api/WorkerApiClient';
 import { getOriginalUrl } from '../../services/originals';
-import { type Cursor, type Sighting, groupSpecies, rounds } from './library';
+import { type Cursor, type Sighting, visibleMatches, MIN_CONFIDENCE, groupSpecies, rounds } from './library';
 import './wildlife.css';
 
 const Honeycomb = lazy(() => import('./Honeycomb'));
@@ -16,7 +16,7 @@ function usePhotos(album: string, enabled = true) {
     queryKey: ['wildlife', album],
     enabled,
     initialPageParam: null as Cursor | null,
-    queryFn: ({ pageParam }) => api.wildlife(album, pageParam),
+    queryFn: ({ pageParam }) => api.wildlife(album, pageParam).then(visibleMatches),
     getNextPageParam: (page) => page.next,
     staleTime: 300000,
   });
@@ -127,6 +127,12 @@ export default function Wildlife() {
   const [species, setSpecies] = useState('');
   const [game, setGame] = useState<ReturnType<typeof rounds>>([]);
   const list = groups.find((g) => g[0].scientific === species);
+  if (game.length)
+    return (
+      <Suspense fallback={<Loader />}>
+        <Honeycomb game={game} close={() => setGame([])} />
+      </Suspense>
+    );
   const picks = {
     picked,
     toggle: (p: Sighting) =>
@@ -165,8 +171,8 @@ export default function Wildlife() {
         </Alert>
       )}
       <Text size="sm" c="dimmed">
-        {groups.length} species in {photos.length} loaded photos. Matches are model suggestions with at least 90%
-        confidence.
+        {groups.length} species in {photos.length} loaded photos. Matches are model suggestions with at least{' '}
+        {MIN_CONFIDENCE * 100}% confidence.
       </Text>
       <div className="wild-grid">
         {groups.map((g) => {
@@ -185,17 +191,17 @@ export default function Wildlife() {
       </div>
       <Status query={query} empty={!groups.length} />
       {(picked.length > 0 || groups.length > 0) && (
-        <Group className="wild-bar" justify="space-between">
-          <span>{picked.length ? picked.length + ' selected' : 'Random species from these results'}</span>
-          {picked.length > 0 && (
-            <Button variant="subtle" color="white" onClick={() => setPicked([])}>
-              Clear picks
-            </Button>
-          )}
-          <Button color="yellow" autoContrast onClick={() => setGame(rounds(groups.flat(), picked, photos))}>
-            Play Honeycomb
-          </Button>
-        </Group>
+        <Paper className="wild-bar" withBorder shadow="sm" p="sm">
+          <Group justify="space-between">
+            <span>{picked.length ? picked.length + ' selected' : 'Random species from these results'}</span>
+            {picked.length > 0 && (
+              <Button variant="subtle" onClick={() => setPicked([])}>
+                Clear picks
+              </Button>
+            )}
+            <Button onClick={() => setGame(rounds(groups.flat(), picked, photos))}>Play Honeycomb</Button>
+          </Group>
+        </Paper>
       )}
       <Modal opened={picker} onClose={() => setPicker(false)} title="Choose photos" size="xl">
         {picker && <Picker albums={names.data ?? []} {...picks} />}
@@ -206,11 +212,6 @@ export default function Wildlife() {
       <Modal opened={!!list} onClose={() => setSpecies('')} size="xl" title={list && list[0].common + ' · ' + species}>
         {list && <Species list={list} {...picks} />}
       </Modal>
-      {game.length > 0 && (
-        <Suspense fallback={<Loader />}>
-          <Honeycomb game={game} close={() => setGame([])} />
-        </Suspense>
-      )}
     </Stack>
   );
 }
