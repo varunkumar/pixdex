@@ -4,6 +4,8 @@ Open **Wildlife** to compare photos of a species across albums.
 The list includes photos with one species match and at least 90% confidence.
 Check the label before you use a photo. The model can make mistakes.
 
+![Tiger in Explore](screenshots/wildlife.png)
+
 - Select **Load more wildlife** to include more photos in the search and counts.
 - Filter by album or type a common or scientific name.
 - Select a species to see the full photo. Select another thumbnail to compare photos.
@@ -17,6 +19,8 @@ The game uses a thumbnail if the original is unavailable.
 The timeline has ten clues and a final photo. Select Play or drag the timeline to a clue.
 Select the music icon to change the track or turn off the music.
 Each new clue costs 100 points. Going back does not restore points.
+
+[Watch a Honeycomb round with a generated tiger image](screenshots/honeycomb.mp4).
 
 ## Save a round
 
