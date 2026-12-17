@@ -29,3 +29,11 @@ it('gives ten ordered clues before the answer and supports backwards seeks', () 
   expect(moment(REVEAL - 1).level).toBe(9);
   sizes.forEach((_, i) => expect(moment(i * STEP + 500)).toEqual({ level: i, phase: 0.5 }));
 });
+
+it('chooses a full HD MP4 from the actual photo orientation', async () => {
+  const { formats, VIDEO_MS } = await import('./video');
+  expect(formats({ width: 800, height: 1200 })).toMatchObject([{ width: 1080, height: 1920 }]);
+  for (const width of [1200, 1800])
+    expect(formats({ width, height: 1200 })).toMatchObject([{ width: 1920, height: 1080 }]);
+  expect(VIDEO_MS).toBe(27000);
+});
