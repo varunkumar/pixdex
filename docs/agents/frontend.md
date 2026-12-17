@@ -45,7 +45,7 @@ AI Search and the timeline behaviour are in [search](search.md).
 
 ### UI patterns
 
-Use these. Do not add a second variant.
+Use these patterns.
 
 - Cover: `CoverBadge` (blue `#2563EB`) and `SetCoverButton`, on photo tiles and person tiles.
 - Photo page (`PhotoDetail`): the photo is sticky on the left above 860 px.
@@ -74,7 +74,7 @@ Use these. Do not add a second variant.
 - The timeline month rail is the one exception to that size.
 - Name each pagination control ("Previous page", "Page N"). Load list images lazily after the first four.
 - The closed phone drawer is `inert`. `Layout` starts with a skip link.
-- Hide controls that a user cannot use.
+- Hide unavailable controls. Use the pointer cursor for links and buttons.
 
 ### Dashboard insights
 

@@ -3,6 +3,10 @@ body {
   min-height: 100vh;
 }
 
+:where(a[href], button:enabled, [role='button'], [role='link']):where(:not(:disabled, [aria-disabled='true'], [data-disabled])) {
+  cursor: pointer;
+}
+
 /* Text colour for blue/violet/teal/gray text on the plain page or dropdown background (no tinted chip behind it).
    Mantine's *-light-color is near white in dark mode (it is meant for tinted backgrounds), and shade 7 is too dark
    on a dark dropdown, so dark mode uses shade 3 (at least 4.5:1 on the dark-6 and dark-7 backgrounds). */
