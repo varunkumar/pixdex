@@ -11,6 +11,10 @@ Check the label before you use a photo. The model can make mistakes.
 - Select a species to see the full photo. Select another thumbnail to compare photos.
 - Select **Add to game** or **Choose from albums** to pick photos from different albums.
 
+## Play Honeycomb
+
+![Honeycomb at clue seven with the timeline and Guess now button](screenshots/honeycomb.png)
+
 Select **Play Honeycomb**. Without picks, the game chooses up to ten species from the current results.
 The game opens inside Wildlife. Drag the tiles to turn the board.
 Select **Guess now** on the toolbar to choose an answer. With only one possible answer, guess aloud.

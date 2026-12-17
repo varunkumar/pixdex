@@ -19,6 +19,7 @@ const aurora: MantineColorsTuple = [
 export const HEADER_GRADIENT = 'linear-gradient(100deg, #0E8F9A, #2563EB 55%, #7C3AED)';
 
 export const theme = createTheme({
+  cursorType: 'pointer',
   primaryColor: 'aurora',
   colors: { aurora },
   fontFamily: "'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif",
