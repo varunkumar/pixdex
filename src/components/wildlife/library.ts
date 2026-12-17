@@ -17,6 +17,18 @@ export interface WildlifePage {
   next: Cursor | null;
 }
 
+export const MIN_CONFIDENCE = 0.95;
+
+// Keep the original cursor even when no photos on the page qualify.
+export function visibleMatches(page: WildlifePage): WildlifePage {
+  return {
+    ...page,
+    photos: page.photos.filter(
+      ({ confidence }) => Number.isFinite(confidence) && confidence >= MIN_CONFIDENCE && confidence <= 1
+    ),
+  };
+}
+
 export function groupSpecies(photos: Sighting[]) {
   const groups = new Map<string, Sighting[]>();
   for (const photo of photos) {

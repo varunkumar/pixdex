@@ -1,10 +1,10 @@
-import { MdMovie } from 'react-icons/md';
+import { MdMovie, MdArrowBack, MdQuiz } from 'react-icons/md';
 import { Control } from '../mosaic/MosaicControls';
 import { useShowExport } from '../mosaic/useShowExport';
 import LeaveDialog from '../mosaic/LeaveDialog';
 import VideoProgress from '../mosaic/VideoProgress';
 import { formats, videoFrames, VIDEO_MS } from './video';
-import { Button, Group, Loader, Modal } from '@mantine/core';
+import { Button, Group, Loader, Modal, Stack, Title, Text, Paper, Badge, Slider, Center } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { workerApiClient as api } from '../../services/api/WorkerApiClient';
@@ -52,6 +52,41 @@ function Stage({ image, player, level }: { image: HTMLImageElement; player: Play
   );
 }
 
+function LevelSeek({ level, seek }: { level: number; seek: (n: number) => void }) {
+  const start = useRef<number | null>(null);
+  return (
+    <div
+      className="pdx-mosaic-timeline"
+      onPointerDownCapture={() => {
+        start.current = level;
+      }}
+      onPointerCancelCapture={() => {
+        start.current = null;
+      }}
+    >
+      <Slider
+        w="100%"
+        min={0}
+        max={sizes.length}
+        step={1}
+        value={level}
+        marks={sizes.map((_, i) => ({ value: i + 1 }))}
+        label={null}
+        thumbLabel="Reveal level"
+        thumbValueText={level === sizes.length ? 'Answer' : 'Clue ' + (level + 1)}
+        onChangeEnd={() => {
+          start.current = null;
+        }}
+        onChange={(target) => {
+          const from = start.current ?? level;
+          const value = from + Math.sign(target - from);
+          if (value !== level) seek(value);
+        }}
+      />
+    </div>
+  );
+}
+
 function Round({
   game,
   index,
@@ -76,10 +111,9 @@ function Round({
     createPlayer({ faces: 1, t: 1400, paused: true, reduced: false, holds: [TOTAL - INTRO_MS] })
   );
   const level = useSyncExternalStore(player.subscribe, () => moment(player.get().t).level);
-  const [furthest, setFurthest] = useState(0);
-  if (level > furthest) setFurthest(level);
   const done = level === sizes.length;
-  const points = (sizes.length - furthest) * 100;
+  const [revealed, setRevealed] = useState(false);
+  if (done && !revealed) setRevealed(true);
   const sound = useRef<Soundtrack | null>(null);
   useEffect(() => {
     const music = createSoundtrack(player, { spans: () => slideSpans(TOTAL) });
@@ -147,73 +181,81 @@ function Round({
   const leave = () => output.guard.confirm(close);
   const nextLabel = upcoming ? 'Next photo →' : 'Back to Explore';
   return (
-    <Modal opened onClose={leave} fullScreen padding={0} withCloseButton={false} aria-label="Honeycomb">
-      <div className="honey">
-        <header>
-          <button onClick={leave}>‹ Explore</button>
-          <small>
-            ⬡ Honeycomb · {index + 1} / {game.length}
-          </small>
-        </header>
+    <Stack className="honey">
+      <Group justify="space-between">
+        <Title>Honeycomb</Title>
+        <Button variant="light" leftSection={<MdArrowBack />} onClick={leave}>
+          Explore
+        </Button>
+      </Group>
+      <Paper withBorder p="md">
         {error ? (
-          <div>
-            Could not load this photo. <button onClick={() => output.guard.confirm(next)}>{nextLabel}</button>
-          </div>
+          <Group>
+            Could not load this photo. <Button onClick={() => output.guard.confirm(next)}>{nextLabel}</Button>
+          </Group>
         ) : !image ? (
-          <Loader color="yellow" />
+          <Center h={320}>
+            <Loader />
+          </Center>
         ) : (
           <>
-            <section>
-              <article>
-                <small>{done ? answer || 'Sighting revealed' : 'Clue ' + (level + 1) + ' / ' + sizes.length}</small>
-                <h1>{done ? photo.common : 'Who’s hiding in the wild?'}</h1>
-                <p>
-                  {done
-                    ? photo.scientific + ' · ' + photo.album
-                    : 'Watch the cells turn. Guess the animal with as few clues as you can.'}
-                </p>
-                {!output.making && (
-                  <Group gap="xs">
-                    {!done && points > 0 && choices.length > 1 && (
-                      <button
-                        className="gold"
+            <Group justify="space-between" gap="sm">
+              <Stack gap={4}>
+                <Text size="sm" c="dimmed">
+                  Photo {index + 1} of {game.length}
+                </Text>
+                <Title order={2}>{done ? photo.common : 'Which animal is it?'}</Title>
+                {done && (
+                  <Text size="sm" c="dimmed">
+                    {photo.scientific} · {photo.album}
+                  </Text>
+                )}
+              </Stack>
+              <Group gap="xs" aria-live="polite">
+                <Badge size="lg" variant="light">
+                  {done ? answer || 'Answer' : 'Clue ' + (level + 1) + ' of ' + sizes.length}
+                </Badge>
+                {!revealed && choices.length === 1 && (
+                  <Text size="sm" fw={500}>
+                    Guess aloud
+                  </Text>
+                )}
+              </Group>
+            </Group>
+            <Stage image={image} player={player} level={level} />
+            {!output.making && (
+              <TimelineBar
+                timeline={
+                  <LevelSeek
+                    level={level}
+                    seek={(n) => {
+                      pause();
+                      player.seek(n * STEP + 1400, Date.now());
+                    }}
+                  />
+                }
+                player={player}
+                blocks={blocks}
+                onPlay={() => sound.current?.setTrack(track)}
+                actions={
+                  <>
+                    {!revealed && choices.length > 1 && (
+                      <Button
+                        size="sm"
+                        leftSection={<MdQuiz />}
                         onClick={() => {
                           pause();
                           setGuess(true);
                         }}
                       >
                         Guess now
-                      </button>
+                      </Button>
                     )}
-                    {done ? (
-                      <button className="gold" onClick={() => output.guard.confirm(next)}>
+                    {done && (
+                      <Button size="sm" onClick={() => output.guard.confirm(next)}>
                         {nextLabel}
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => {
-                          pause();
-                          player.seek((level + 1) * STEP + 1400, Date.now());
-                        }}
-                      >
-                        {level === sizes.length - 1 ? 'Show answer' : 'Reveal more →'}
-                      </button>
+                      </Button>
                     )}
-                  </Group>
-                )}
-                <p aria-live="polite">
-                  {!done && points > 0 ? (choices.length > 1 ? points + ' points available' : 'Guess aloud') : null}
-                </p>
-              </article>
-              <Stage image={image} player={player} level={level} />
-            </section>
-            {!output.making && (
-              <TimelineBar
-                player={player}
-                blocks={blocks}
-                onPlay={() => sound.current?.setTrack(track)}
-                actions={
-                  <>
                     <MusicPanel
                       track={track}
                       onChange={(id) => {
@@ -251,25 +293,25 @@ function Round({
             <LeaveDialog guard={output.guard} />
           </>
         )}
-        <Modal opened={guess} onClose={() => setGuess(false)} title="Which animal is it?" centered>
-          {choices.map((c) => (
-            <Button
-              key={c}
-              fullWidth
-              variant="light"
-              mb="xs"
-              onClick={() => {
-                setGuess(false);
-                setAnswer(c === photo.common ? 'Correct · ' + points + ' points' : 'Your guess · ' + c);
-                player.seek(REVEAL + 1400, Date.now());
-              }}
-            >
-              {c}
-            </Button>
-          ))}
-        </Modal>
-      </div>
-    </Modal>
+      </Paper>
+      <Modal opened={guess} onClose={() => setGuess(false)} title="Which animal is it?" centered>
+        {choices.map((c) => (
+          <Button
+            key={c}
+            fullWidth
+            variant="light"
+            mb="xs"
+            onClick={() => {
+              setGuess(false);
+              setAnswer(c === photo.common ? 'Correct' : 'Your guess · ' + c);
+              player.seek(REVEAL + 1400, Date.now());
+            }}
+          >
+            {c}
+          </Button>
+        ))}
+      </Modal>
+    </Stack>
   );
 }
 export default function Honeycomb({ game, close }: { game: Game; close: () => void }) {
