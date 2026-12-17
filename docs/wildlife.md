@@ -13,3 +13,7 @@ Select **Play Honeycomb**. Without picks, the game chooses up to ten species fro
 Drag the tiles to turn the board. Select **Reveal more** for a clearer view.
 Select **Guess now** to choose an answer. With only one possible answer, guess aloud.
 The game uses a thumbnail if the original is unavailable.
+
+The timeline has ten clues and a final photo. Select Play or drag the timeline to a clue.
+Select the music icon to change the track or turn off the music.
+Each new clue costs 100 points. Going back does not restore points.

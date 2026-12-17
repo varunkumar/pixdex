@@ -1,62 +1,113 @@
 import { Button, Group, Loader, Modal } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { workerApiClient as api } from '../../services/api/WorkerApiClient';
 import { getOriginalUrl } from '../../services/originals';
 import { board } from './board';
 import type { rounds } from './library';
+import { createPlayer, type Player } from '../../mosaic/player';
+import { INTRO_MS } from '../../mosaic/timeline';
+import { createSoundtrack, type Soundtrack } from '../../mosaic/music/soundtrack';
+import { TRACKS, type TrackId } from '../../mosaic/music/tracks';
+import { slideSpans } from '../../slideshow/timeline';
+import TimelineBar from '../mosaic/TimelineBar';
+import { MusicPanel } from '../mosaic/ShowControls';
+import { blocks, moment, REVEAL, sizes, STEP, TOTAL } from './timeline';
 
 type Game = ReturnType<typeof rounds>;
 
-function Stage({ image, level }: { image: HTMLImageElement; level: number }) {
+function Stage({ image, player, level }: { image: HTMLImageElement; player: Player; level: number }) {
   const stage = useRef<HTMLDivElement>(null);
-  const scene = useRef<ReturnType<typeof board> | null>(null);
   const reduced = useReducedMotion();
   const [fallback, setFallback] = useState(false);
   useEffect(() => {
     const el = stage.current!;
     try {
-      scene.current = board(el, image, reduced);
+      const scene = board(el, image, reduced);
+      const sync = () => scene.show(player.get().t);
+      sync();
+      const off = player.subscribe(sync);
+      return () => {
+        off();
+        scene.dispose();
+      };
     } catch {
-      // Some devices cannot create a WebGL context.
-      el.replaceChildren();
       queueMicrotask(() => setFallback(true));
     }
-    return () => {
-      scene.current?.dispose();
-      scene.current = null;
-    };
-  }, [image, reduced]);
-  useEffect(() => {
-    scene.current?.show(level);
-  }, [level, image, reduced]);
+  }, [image, reduced, player]);
   return (
     <div className="honey-stage" ref={stage}>
       {fallback ? (
-        <img alt="" src={image.src} style={{ filter: 'blur(' + [40, 30, 20, 12, 7, 3, 0][level] + 'px)' }} />
+        <img alt="" src={image.src} style={{ filter: 'blur(' + (sizes.length - level) * 4 + 'px)' }} />
       ) : (
-        level < 6 && <span>↔ Drag to rotate</span>
+        level < sizes.length && <span>↔ Drag to rotate</span>
       )}
     </div>
   );
 }
 
-function Round({ game, index, next, close }: { game: Game; index: number; next: () => void; close: () => void }) {
+function Round({
+  game,
+  index,
+  next,
+  close,
+  track,
+  setTrack,
+}: {
+  game: Game;
+  index: number;
+  next: () => void;
+  close: () => void;
+  track: TrackId | null;
+  setTrack: (id: TrackId | null) => void;
+}) {
   const { photo, choices } = game[index];
   const [image, setImage] = useState<HTMLImageElement>();
   const [error, setError] = useState(false);
-  const [level, setLevel] = useState(0);
   const [answer, setAnswer] = useState('');
-  const [auto, setAuto] = useState(false);
   const [guess, setGuess] = useState(false);
-  const done = level === 6;
-  const points = (6 - level) * 100;
+  const [player] = useState(() =>
+    createPlayer({ faces: 1, t: 1400, paused: true, reduced: false, holds: [TOTAL - INTRO_MS] })
+  );
+  const level = useSyncExternalStore(player.subscribe, () => moment(player.get().t).level);
+  const [furthest, setFurthest] = useState(0);
+  if (level > furthest) setFurthest(level);
+  const done = level === sizes.length;
+  const points = (sizes.length - furthest) * 100;
+  const sound = useRef<Soundtrack | null>(null);
+  useEffect(() => {
+    const music = createSoundtrack(player, { spans: () => slideSpans(TOTAL) });
+    sound.current = music;
+    player.start(Date.now());
+    let request = 0;
+    const tick = () => {
+      player.tick(Date.now());
+      schedule();
+    };
+    function schedule() {
+      cancelAnimationFrame(request);
+      if (player.running(Date.now())) request = requestAnimationFrame(tick);
+    }
+    const off = player.subscribe(schedule);
+    return () => {
+      off();
+      cancelAnimationFrame(request);
+      music.destroy();
+    };
+  }, [player]);
+  function pause() {
+    if (!player.get().paused) player.toggle(Date.now());
+  }
   useEffect(() => {
     let active = true;
     const pic = new Image();
     const thumb = api.thumbnailUrl(photo);
     const original = getOriginalUrl(photo);
+    const timeout = window.setTimeout(() => {
+      if (!pic.complete) pic.src = thumb;
+    }, 30000);
     pic.onload = () => {
+      clearTimeout(timeout);
       if (active) setImage(pic);
     };
     pic.onerror = () => {
@@ -67,6 +118,7 @@ function Round({ game, index, next, close }: { game: Game; index: number; next: 
     pic.src = original ?? thumb;
     return () => {
       active = false;
+      clearTimeout(timeout);
       pic.onload = pic.onerror = null;
     };
   }, [photo]);
@@ -77,118 +129,115 @@ function Round({ game, index, next, close }: { game: Game; index: number; next: 
     preload.src = getOriginalUrl(upcoming) ?? api.thumbnailUrl(upcoming);
     return () => preload.removeAttribute('src');
   }, [image, upcoming]);
-  useEffect(() => {
-    if (!auto || done) return;
-    const id = setTimeout(() => setLevel(level + 1), 2600);
-    return () => clearTimeout(id);
-  }, [auto, done, level]);
-  function replay() {
-    setLevel(0);
-    setAnswer('');
-    setAuto(false);
-  }
   const nextLabel = upcoming ? 'Next photo →' : 'Back to Explore';
   return (
-    <div className="honey">
-      <header>
-        <button onClick={close}>‹ Explore</button>
-        <small>
-          ⬡ Honeycomb · {index + 1} / {game.length}
-        </small>
-      </header>
-      {error ? (
-        <div>
-          Could not load this photo. <button onClick={next}>{nextLabel}</button>
-        </div>
-      ) : !image ? (
-        <Loader color="yellow" />
-      ) : (
-        <>
-          <section>
-            <article>
-              <small>{done ? answer || 'Sighting revealed' : 'Clue 0' + (level + 1) + ' / 06'}</small>
-              <h1>{done ? photo.common : 'Who’s hiding in the wild?'}</h1>
-              <p>
-                {done
-                  ? photo.scientific + ' · ' + photo.album
-                  : 'Watch the cells turn. Guess the animal with as few clues as you can.'}
-              </p>
-              <div className="honey-track">
-                {Array.from({ length: 6 }, (_, i) => (
-                  <span key={i} className={i <= level ? 'lit' : ''} />
-                ))}
-              </div>
-              <Group gap="xs">
-                {!done && choices.length > 1 && (
-                  <button
-                    className="gold"
-                    onClick={() => {
-                      setAuto(false);
-                      setGuess(true);
-                    }}
-                  >
-                    Guess now
-                  </button>
-                )}
-                {done ? (
-                  <button className="gold" onClick={next}>
-                    {nextLabel}
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => {
-                      setAuto(false);
-                      setLevel(level + 1);
-                    }}
-                  >
-                    {level === 5 ? 'Show answer' : 'Reveal more →'}
-                  </button>
-                )}
-              </Group>
-            </article>
-            <Stage level={level} image={image} />
-          </section>
-          <footer>
-            {!done && <button onClick={() => setAuto(!auto)}>{auto ? 'Ⅱ Pause' : '▷ Auto reveal'}</button>}
-            <span aria-live="polite">
-              {done ? answer || 'Round complete' : choices.length > 1 ? points + ' points available' : 'Guess aloud'}
-            </span>
-            <button onClick={replay}>↺ Replay</button>
-          </footer>
-        </>
-      )}
-      <Modal opened={guess} onClose={() => setGuess(false)} title="Which animal is it?" centered>
-        {choices.map((c) => (
-          <Button
-            key={c}
-            fullWidth
-            variant="light"
-            mb="xs"
-            onClick={() => {
-              setGuess(false);
-              setAnswer(c === photo.common ? 'Correct · ' + points + ' points' : 'Your guess · ' + c);
-              setLevel(6);
-            }}
-          >
-            {c}
-          </Button>
-        ))}
-      </Modal>
-    </div>
+    <Modal opened onClose={close} fullScreen padding={0} withCloseButton={false} aria-label="Honeycomb">
+      <div className="honey">
+        <header>
+          <button onClick={close}>‹ Explore</button>
+          <small>
+            ⬡ Honeycomb · {index + 1} / {game.length}
+          </small>
+        </header>
+        {error ? (
+          <div>
+            Could not load this photo. <button onClick={next}>{nextLabel}</button>
+          </div>
+        ) : !image ? (
+          <Loader color="yellow" />
+        ) : (
+          <>
+            <section>
+              <article>
+                <small>{done ? answer || 'Sighting revealed' : 'Clue ' + (level + 1) + ' / ' + sizes.length}</small>
+                <h1>{done ? photo.common : 'Who’s hiding in the wild?'}</h1>
+                <p>
+                  {done
+                    ? photo.scientific + ' · ' + photo.album
+                    : 'Watch the cells turn. Guess the animal with as few clues as you can.'}
+                </p>
+                <Group gap="xs">
+                  {!done && points > 0 && choices.length > 1 && (
+                    <button
+                      className="gold"
+                      onClick={() => {
+                        pause();
+                        setGuess(true);
+                      }}
+                    >
+                      Guess now
+                    </button>
+                  )}
+                  {done ? (
+                    <button className="gold" onClick={next}>
+                      {nextLabel}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        pause();
+                        player.seek((level + 1) * STEP + 1400, Date.now());
+                      }}
+                    >
+                      {level === sizes.length - 1 ? 'Show answer' : 'Reveal more →'}
+                    </button>
+                  )}
+                </Group>
+                <p aria-live="polite">
+                  {!done && points > 0 ? (choices.length > 1 ? points + ' points available' : 'Guess aloud') : null}
+                </p>
+              </article>
+              <Stage image={image} player={player} level={level} />
+            </section>
+            <TimelineBar
+              player={player}
+              blocks={blocks}
+              onPlay={() => sound.current?.setTrack(track)}
+              actions={
+                <MusicPanel
+                  track={track}
+                  onChange={(id) => {
+                    setTrack(id);
+                    sound.current?.setTrack(id);
+                  }}
+                />
+              }
+            />
+          </>
+        )}
+        <Modal opened={guess} onClose={() => setGuess(false)} title="Which animal is it?" centered>
+          {choices.map((c) => (
+            <Button
+              key={c}
+              fullWidth
+              variant="light"
+              mb="xs"
+              onClick={() => {
+                setGuess(false);
+                setAnswer(c === photo.common ? 'Correct · ' + points + ' points' : 'Your guess · ' + c);
+                player.seek(REVEAL + 1400, Date.now());
+              }}
+            >
+              {c}
+            </Button>
+          ))}
+        </Modal>
+      </div>
+    </Modal>
   );
 }
-
 export default function Honeycomb({ game, close }: { game: Game; close: () => void }) {
   const [index, setIndex] = useState(0);
+  const [track, setTrack] = useState<TrackId | null>(TRACKS[0].id);
   return (
-    <Modal opened onClose={close} fullScreen padding={0} withCloseButton={false} aria-label="Honeycomb">
-      <Round
-        key={index}
-        game={game}
-        index={index}
-        close={close}
-        next={() => (index + 1 < game.length ? setIndex(index + 1) : close())}
-      />
-    </Modal>
+    <Round
+      key={index}
+      game={game}
+      index={index}
+      track={track}
+      setTrack={setTrack}
+      close={close}
+      next={() => (index + 1 < game.length ? setIndex(index + 1) : close())}
+    />
   );
 }

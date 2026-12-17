@@ -91,14 +91,12 @@
     min-height: 100svh;
   }
   header,
-  footer,
   section {
     display: flex;
     align-items: center;
     justify-content: space-between;
   }
-  header,
-  footer {
+  header {
     margin: 0 5%;
     height: 10svh;
     color: #bbccc4;
@@ -107,20 +105,9 @@
   header {
     border-bottom: 1px solid #ffffff23;
   }
-  b {
-    font: bold 24px Georgia;
-    color: white;
-  }
-  i {
-    color: #ffca70;
-    font-style: normal;
-  }
-  main {
-    max-width: 1550px;
-    margin: auto;
-  }
   section {
-    min-height: 80svh;
+    min-height: calc(90svh - 110px);
+    padding-bottom: 14px;
     padding-left: 6%;
   }
   article {
@@ -129,7 +116,7 @@
   }
   .honey-stage {
     width: 68%;
-    height: 72svh;
+    height: min(70svh, calc(90svh - 124px));
     position: relative;
     touch-action: none;
     cursor: grab;
@@ -157,7 +144,8 @@
     max-width: 310px;
     line-height: 1.6;
   }
-  button {
+  header button,
+  article button {
     font: 600 14px system-ui;
     color: inherit;
     border: 1px solid #ffffff42;
@@ -173,34 +161,6 @@
     background: #ffca70;
     color: #20190e;
     border-color: transparent;
-  }
-  nav {
-    display: flex;
-    gap: 9px;
-    flex-wrap: wrap;
-  }
-  .honey-track {
-    display: flex;
-    gap: 6px;
-    margin: 32px 0 22px;
-    max-width: 320px;
-  }
-  .honey-track span {
-    height: 4px;
-    flex: 1;
-    border-radius: 4px;
-    background: #ffffff26;
-  }
-  .honey-track .lit {
-    background: #ffca70;
-  }
-  footer {
-    border-top: 1px solid #ffffff23;
-  }
-  footer button {
-    border: none;
-    background: none;
-    padding: 10px;
   }
   .honey-stage span {
     text-align: center;
@@ -218,7 +178,7 @@
       justify-content: center;
     }
     .honey-stage {
-      height: 43svh;
+      height: 36svh;
       width: 100%;
     }
     article {
@@ -230,18 +190,16 @@
       margin: 10px 0;
       font-size: 42px;
     }
-    p,
-    .honey-track {
+    p {
       margin: 14px auto;
     }
-    nav {
+    article .mantine-Group-root {
       justify-content: center;
     }
     .honey-stage span {
       bottom: 1%;
     }
-    header,
-    footer {
+    header {
       height: 9svh;
     }
     & {
@@ -256,4 +214,15 @@
   .honey-stage {
     overflow: hidden;
   }
+}
+
+.honey .pdx-journey-bar {
+  position: sticky;
+  left: auto;
+  transform: none;
+  margin: 0 auto;
+  bottom: 8px;
+}
+.honey {
+  padding-bottom: 12px;
 }

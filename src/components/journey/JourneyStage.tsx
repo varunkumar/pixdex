@@ -1,10 +1,10 @@
-import { Text } from '@mantine/core';
+import TimelineBar from '../mosaic/TimelineBar';
 import { CARD_MS } from '../../mosaic/cards';
 import * as maplibregl from 'maplibre-gl';
 import '../../map/maplibreWorker';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
-import { MdFullscreen, MdFullscreenExit, MdPause, MdPlayArrow } from 'react-icons/md';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { MdFullscreen, MdFullscreenExit } from 'react-icons/md';
 import { cameraAt, STAGE } from '../../journey/camera';
 import { journeyImages } from '../../journey/images';
 import { buildOverlay, drawOverlay, overlayText } from '../../journey/overlay';
@@ -14,8 +14,8 @@ import { barBlocks, buildTimeline, musicSpans } from '../../journey/timeline';
 import type { JourneyData, JourneyLook, LngLat, Pace } from '../../journey/types';
 import { createSoundtrack, type Soundtrack } from '../../mosaic/music/soundtrack';
 import type { TrackId } from '../../mosaic/music/tracks';
-import { createPlayer, type Player } from '../../mosaic/player';
-import { clock, INTRO_MS } from '../../mosaic/timeline';
+import { createPlayer } from '../../mosaic/player';
+import { INTRO_MS } from '../../mosaic/timeline';
 import { Control } from '../mosaic/MosaicControls';
 import { MusicPanel } from '../mosaic/ShowControls';
 import { useFullView } from '../mosaic/useFullView';
@@ -207,7 +207,7 @@ export function JourneyStage(props: Props) {
         <div ref={mapEl} style={{ position: 'absolute', inset: 0 }} />
         <canvas ref={canvasEl} style={{ position: 'absolute', inset: 0, width: STAGE.w, height: STAGE.h, pointerEvents: 'none' }} />
       </div>
-      <JourneyBar
+      <TimelineBar
         player={player}
         blocks={blocks}
         onPlay={props.onPlay}
@@ -238,55 +238,4 @@ export function JourneyStage(props: Props) {
 function mapLabel(title: string, data: JourneyData): string {
   const stops = data.stops.map((s, i) => `${i + 1} ${s.name}`).join(', ');
   return `Journey map: ${title}. Stops: ${stops}.`;
-}
-
-/** The show player bar of a journey: the timeline on its own row, then play, the time and the actions. */
-function JourneyBar(props: { player: Player; blocks: { start: number; ms: number; card: boolean }[]; onPlay?: () => void; actions: ReactNode }) {
-  const { player, blocks } = props;
-  const state = useSyncExternalStore(player.subscribe, player.get);
-  const total = blocks.reduce((sum, b) => sum + b.ms, 0);
-  const t = Math.min(state.t, total);
-  const scrub = (on: boolean) => () => player.setScrubbing(on, Date.now());
-  return (
-    <div className="pdx-mosaic-bar pdx-slideshow-bar pdx-journey-bar">
-      <div className="pdx-mosaic-timeline" style={{ '--played': `${total ? (t / total) * 100 : 0}%` } as CSSProperties}>
-        <div className="pdx-mosaic-blocks" aria-hidden>
-          {blocks.map((b) => (
-            <span key={b.start} data-card={b.card || undefined} style={{ flexGrow: b.ms }} />
-          ))}
-        </div>
-        <input
-          type="range"
-          aria-label="Timeline"
-          aria-valuetext={`${clock(t)} of ${clock(total)}`}
-          min={0}
-          max={total}
-          step={1}
-          value={Math.round(t)}
-          onChange={(event) => player.seek(Number(event.currentTarget.value), Date.now())}
-          onPointerDown={(event) => {
-            // The end of the drag comes here, also outside the timeline.
-            event.currentTarget.setPointerCapture?.(event.pointerId);
-            player.setScrubbing(true, Date.now());
-          }}
-          onPointerUp={scrub(false)}
-          onPointerCancel={scrub(false)}
-          onLostPointerCapture={scrub(false)}
-        />
-      </div>
-      <Control
-        label={state.paused ? 'Play' : 'Pause'}
-        onClick={() => {
-          if (state.paused) props.onPlay?.();
-          player.toggle(Date.now());
-        }}
-      >
-        {state.paused ? <MdPlayArrow size={26} /> : <MdPause size={26} />}
-      </Control>
-      <Text size="xs" c="gray.3" className="pdx-mosaic-time">
-        {clock(t)} / {clock(total)}
-      </Text>
-      <div className="pdx-mosaic-actions">{props.actions}</div>
-    </div>
-  );
 }

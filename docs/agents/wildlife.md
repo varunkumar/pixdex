@@ -15,3 +15,6 @@ The Worker serializes up to 160 small records. D1 extracts the species fields.
 Ingest maintains one extra index entry per qualifying photo. Migration 0032 builds the index once.
 The browser draws all the tiles. Each uncached original needs the [access check](access.md).
 Measure production CPU and rows with `wrangler tail` and `wrangler d1 insights`.
+
+Honeycomb and Journeys share `TimelineBar`. The player sets the time for the board and music.
+The highest clue seen sets the score. The full reveal ends guessing for that round.
