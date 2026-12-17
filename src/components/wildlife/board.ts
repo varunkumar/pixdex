@@ -1,9 +1,9 @@
+import { moment, sizes } from './timeline';
 import * as T from 'three';
 
-// The board uses six grids of instanced hexagonal prisms. Only two grids move at a time.
+// The board uses ten grids of instanced hexagonal prisms. Only two grids move at a time.
 export function board(stage: HTMLDivElement, pic: HTMLImageElement, reduced: boolean) {
-  let level = 0,
-    begin = performance.now(),
+  let time = 0,
     rx = 0.31,
     ry = -0.24,
     drag: number[] | null = null;
@@ -49,8 +49,7 @@ export function board(stage: HTMLDivElement, pic: HTMLImageElement, reduced: boo
 
   const scale = Math.min(1, pic.width / pic.height / 1.5);
   group.scale.set(scale, Math.min(1, (1.5 * pic.height) / pic.width), 1);
-  const sizes = [7, 11, 18, 32, 55, 90],
-    boards: { mesh: T.InstancedMesh; points: number[][] }[] = [];
+  const boards: { mesh: T.InstancedMesh; points: number[][] }[] = [];
   for (const n of sizes) {
     const r = 6 / (n * 1.732),
       points: number[][] = [];
@@ -95,16 +94,13 @@ export function board(stage: HTMLDivElement, pic: HTMLImageElement, reduced: boo
   group.add(photo);
   const obj = new T.Object3D();
 
-  function frame(t: number) {
-    const elapsed = reduced ? 2 : (t - begin) / 1000;
-    const x = level === 6 ? 0 : rx,
-      y = level === 6 ? 0 : ry;
-    if (!reduced && (elapsed < 1.6 || Math.abs(group.rotation.x - x) + Math.abs(group.rotation.y - y) > 0.0002))
-      invalidate();
-    if (reduced) group.rotation.set(x, y, 0);
-    group.rotation.x += (x - group.rotation.x) * 0.13;
-    group.rotation.y += (y - group.rotation.y) * 0.13;
-    photo.visible = level === 6;
+  function frame() {
+    const { level, phase } = moment(time);
+    const elapsed = reduced ? 2 : phase;
+    const face = level === sizes.length;
+    const tilt = face ? 1 - T.MathUtils.smoothstep(elapsed, 0, 0.8) : 1;
+    group.rotation.set(rx * tilt, ry * tilt, 0);
+    photo.visible = face;
     photo.material.opacity = T.MathUtils.smoothstep(elapsed, 0, 0.85);
     photo.position.z = 0.22;
     boards.forEach(({ mesh, points }, i) => {
@@ -125,9 +121,8 @@ export function board(stage: HTMLDivElement, pic: HTMLImageElement, reduced: boo
   }
 
   return {
-    show(n: number) {
-      level = n;
-      begin = performance.now();
+    show(t: number) {
+      time = t;
       invalidate();
     },
     dispose() {
