@@ -1,3 +1,9 @@
+import { MdMovie } from 'react-icons/md';
+import { Control } from '../mosaic/MosaicControls';
+import { useShowExport } from '../mosaic/useShowExport';
+import LeaveDialog from '../mosaic/LeaveDialog';
+import VideoProgress from '../mosaic/VideoProgress';
+import { formats, videoFrames, VIDEO_MS } from './video';
 import { Button, Group, Loader, Modal } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -129,19 +135,29 @@ function Round({
     preload.src = getOriginalUrl(upcoming) ?? api.thumbnailUrl(upcoming);
     return () => preload.removeAttribute('src');
   }, [image, upcoming]);
+  const output = useShowExport({
+    choices: formats(image ?? { width: 1, height: 1 }),
+    frames: (size) => (image ? videoFrames(size, image, photo) : null),
+    changes: track,
+    time: () => player.get().t,
+    video: () => ({ faces: 1, holds: [VIDEO_MS - INTRO_MS] }),
+    sound: track === null ? undefined : (composer) => composer.spans(track, slideSpans(VIDEO_MS), VIDEO_MS),
+    prefix: 'pixdex-honeycomb',
+  });
+  const leave = () => output.guard.confirm(close);
   const nextLabel = upcoming ? 'Next photo →' : 'Back to Explore';
   return (
-    <Modal opened onClose={close} fullScreen padding={0} withCloseButton={false} aria-label="Honeycomb">
+    <Modal opened onClose={leave} fullScreen padding={0} withCloseButton={false} aria-label="Honeycomb">
       <div className="honey">
         <header>
-          <button onClick={close}>‹ Explore</button>
+          <button onClick={leave}>‹ Explore</button>
           <small>
             ⬡ Honeycomb · {index + 1} / {game.length}
           </small>
         </header>
         {error ? (
           <div>
-            Could not load this photo. <button onClick={next}>{nextLabel}</button>
+            Could not load this photo. <button onClick={() => output.guard.confirm(next)}>{nextLabel}</button>
           </div>
         ) : !image ? (
           <Loader color="yellow" />
@@ -156,53 +172,83 @@ function Round({
                     ? photo.scientific + ' · ' + photo.album
                     : 'Watch the cells turn. Guess the animal with as few clues as you can.'}
                 </p>
-                <Group gap="xs">
-                  {!done && points > 0 && choices.length > 1 && (
-                    <button
-                      className="gold"
-                      onClick={() => {
-                        pause();
-                        setGuess(true);
-                      }}
-                    >
-                      Guess now
-                    </button>
-                  )}
-                  {done ? (
-                    <button className="gold" onClick={next}>
-                      {nextLabel}
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => {
-                        pause();
-                        player.seek((level + 1) * STEP + 1400, Date.now());
-                      }}
-                    >
-                      {level === sizes.length - 1 ? 'Show answer' : 'Reveal more →'}
-                    </button>
-                  )}
-                </Group>
+                {!output.making && (
+                  <Group gap="xs">
+                    {!done && points > 0 && choices.length > 1 && (
+                      <button
+                        className="gold"
+                        onClick={() => {
+                          pause();
+                          setGuess(true);
+                        }}
+                      >
+                        Guess now
+                      </button>
+                    )}
+                    {done ? (
+                      <button className="gold" onClick={() => output.guard.confirm(next)}>
+                        {nextLabel}
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          pause();
+                          player.seek((level + 1) * STEP + 1400, Date.now());
+                        }}
+                      >
+                        {level === sizes.length - 1 ? 'Show answer' : 'Reveal more →'}
+                      </button>
+                    )}
+                  </Group>
+                )}
                 <p aria-live="polite">
                   {!done && points > 0 ? (choices.length > 1 ? points + ' points available' : 'Guess aloud') : null}
                 </p>
               </article>
               <Stage image={image} player={player} level={level} />
             </section>
-            <TimelineBar
-              player={player}
-              blocks={blocks}
-              onPlay={() => sound.current?.setTrack(track)}
-              actions={
-                <MusicPanel
-                  track={track}
-                  onChange={(id) => {
-                    setTrack(id);
-                    sound.current?.setTrack(id);
-                  }}
-                />
-              }
-            />
+            {!output.making && (
+              <TimelineBar
+                player={player}
+                blocks={blocks}
+                onPlay={() => sound.current?.setTrack(track)}
+                actions={
+                  <>
+                    <MusicPanel
+                      track={track}
+                      onChange={(id) => {
+                        output.guard.confirm(() => {
+                          setTrack(id);
+                          sound.current?.setTrack(id);
+                        });
+                      }}
+                    />
+                    {output.choice && (
+                      <Control
+                        label="Download video"
+                        onClick={() => {
+                          pause();
+                          output.downloadVideo(output.choice!);
+                        }}
+                      >
+                        <MdMovie size={22} />
+                      </Control>
+                    )}
+                  </>
+                }
+              />
+            )}
+            {output.video && (
+              <VideoProgress
+                job={output.video}
+                onCancel={output.cancelVideo}
+                onClose={output.closeVideo}
+                onDownload={output.download}
+                onShare={output.share}
+              />
+            )}
+            {output.failed && <div role="alert">{output.failed}</div>}
+            <LeaveDialog guard={output.guard} />
           </>
         )}
         <Modal opened={guess} onClose={() => setGuess(false)} title="Which animal is it?" centered>

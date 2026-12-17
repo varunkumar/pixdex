@@ -18,3 +18,11 @@ Measure production CPU and rows with `wrangler tail` and `wrangler d1 insights`.
 
 Honeycomb and Journeys share `TimelineBar`. The player sets the time for the board and music.
 The highest clue seen sets the score. The full reveal ends guessing for that round.
+
+## Video
+
+- The player and MP4 use the same board and times. The encoder draws each frame directly.
+- Use [show export](shows.md) for both orientations, including music, progress, the leave dialog and PixdeX cards.
+- The video has 24 seconds of clues and answer, plus two cards of 1.5 seconds each.
+- The texture has at most 2048 pixels on its long side. Export uses the loaded image without another request.
+- The seek bar, soundtrack and export add no Worker CPU or D1 reads or writes.

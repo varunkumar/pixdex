@@ -2,7 +2,12 @@ import { moment, sizes } from './timeline';
 import * as T from 'three';
 
 // The board uses ten grids of instanced hexagonal prisms. Only two grids move at a time.
-export function board(stage: HTMLDivElement, pic: HTMLImageElement, reduced: boolean) {
+export function board(
+  stage: HTMLDivElement,
+  pic: HTMLImageElement,
+  reduced: boolean,
+  output?: { width: number; height: number }
+) {
   let time = 0,
     rx = 0.31,
     ry = -0.24,
@@ -16,18 +21,18 @@ export function board(stage: HTMLDivElement, pic: HTMLImageElement, reduced: boo
     scene = new T.Scene(),
     camera = new T.PerspectiveCamera(36, 1, 0.1, 80);
   stage.append(renderer.domElement);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(output ? 1 : Math.min(devicePixelRatio, 2));
   function resize() {
-    const w = stage.clientWidth,
-      h = stage.clientHeight;
+    const w = output?.width ?? stage.clientWidth,
+      h = output?.height ?? stage.clientHeight;
     renderer.setSize(w, h, false);
-    invalidate();
+    if (!output) invalidate();
     camera.aspect = w / h;
-    camera.position.z = Math.max(7.8, 11.5 / camera.aspect);
+    camera.position.z = Math.max(7.8, (pic.width < pic.height ? 7 : 11.5) / camera.aspect);
     camera.updateProjectionMatrix();
   }
   const observer = new ResizeObserver(resize);
-  observer.observe(stage);
+  if (!output) observer.observe(stage);
   resize();
   const group = new T.Group();
   scene.add(group, new T.HemisphereLight(0xffefcd, 0x542807, 1.5));
@@ -47,32 +52,38 @@ export function board(stage: HTMLDivElement, pic: HTMLImageElement, reduced: boo
   };
   stage.onlostpointercapture = () => (drag = null);
 
-  const scale = Math.min(1, pic.width / pic.height / 1.5);
-  group.scale.set(scale, Math.min(1, (1.5 * pic.height) / pic.width), 1);
+  // Change the grid bounds, not the proportions of each cell.
+  const ratio = pic.width / pic.height;
+  const width = Math.min(6, 4 * ratio);
+  const height = width / ratio;
+  const longest = Math.max(width, height);
   const boards: { mesh: T.InstancedMesh; points: number[][] }[] = [];
   for (const n of sizes) {
-    const r = 6 / (n * 1.732),
+    const r = longest / (n * Math.sqrt(3)),
       points: number[][] = [];
     for (let j = -n; j <= n; j++)
       for (let i = -n; i <= n; i++) {
-        const x = (i + 0.5 * (Math.abs(j) % 2)) * 1.732 * r,
+        const x = (i + 0.5 * (Math.abs(j) % 2)) * Math.sqrt(3) * r,
           y = j * 1.5 * r;
-        if (Math.abs(x) < 3 && Math.abs(y) < 2) points.push([x, y]);
+        if (Math.abs(x) < width / 2 && Math.abs(y) < height / 2) points.push([x, y]);
       }
     const geo = new T.CylinderGeometry(r * 0.966, r * 0.91, 0.12 + r * 0.65, 6).rotateX(Math.PI / 2);
     const side = new T.MeshStandardMaterial({ color: 0xad702e, metalness: 0.32, roughness: 0.53 });
     const face = new T.MeshBasicMaterial(),
       mesh = new T.InstancedMesh(geo, [side, face, side], points.length);
     const c = document.createElement('canvas');
-    c.width = n;
-    c.height = Math.round(n / 1.5);
+    c.width = Math.max(1, Math.round((n * width) / longest));
+    c.height = Math.max(1, Math.round((n * height) / longest));
     const ctx = c.getContext('2d')!;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(pic, 0, 0, n, c.height);
-    const pixels = ctx.getImageData(0, 0, n, c.height).data;
+    ctx.drawImage(pic, 0, 0, c.width, c.height);
+    const pixels = ctx.getImageData(0, 0, c.width, c.height).data;
     const col = new T.Color();
     points.forEach(([x, y], k) => {
-      const offset = 4 * (Math.floor((x / 6 + 0.5) * n) + n * Math.floor((0.5 - y / 4) * c.height));
+      const offset =
+        4 *
+        (Math.min(c.width - 1, Math.floor((x / width + 0.5) * c.width)) +
+          c.width * Math.min(c.height - 1, Math.floor((0.5 - y / height) * c.height)));
       const a = pixels[offset],
         b = pixels[offset + 1],
         d = pixels[offset + 2];
@@ -90,7 +101,10 @@ export function board(stage: HTMLDivElement, pic: HTMLImageElement, reduced: boo
   const tex = new T.CanvasTexture(image);
   tex.colorSpace = T.SRGBColorSpace;
   tex.needsUpdate = true;
-  const photo = new T.Mesh(new T.PlaneGeometry(6, 4), new T.MeshBasicMaterial({ map: tex, transparent: true }));
+  const photo = new T.Mesh(
+    new T.PlaneGeometry(width, height),
+    new T.MeshBasicMaterial({ map: tex, transparent: true })
+  );
   group.add(photo);
   const obj = new T.Object3D();
 
@@ -121,6 +135,11 @@ export function board(stage: HTMLDivElement, pic: HTMLImageElement, reduced: boo
   }
 
   return {
+    draw(t: number) {
+      time = t;
+      frame();
+      return renderer.domElement;
+    },
     show(t: number) {
       time = t;
       invalidate();
