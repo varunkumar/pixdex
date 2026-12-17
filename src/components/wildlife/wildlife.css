@@ -1,0 +1,228 @@
+.wild-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(235px, 100%), 1fr));
+  gap: 16px;
+}
+.wild-grid button,
+.wild-strip button {
+  cursor: pointer;
+  overflow: hidden;
+  color: inherit;
+  font: inherit;
+  background: var(--mantine-color-default);
+  border-radius: 16px;
+  border: 1px solid var(--mantine-color-default-border);
+  padding: 0 0 14px;
+  text-align: center;
+}
+.wild-grid img {
+  width: 100%;
+  aspect-ratio: 1.5;
+  object-fit: cover;
+  display: block;
+  margin-bottom: 12px;
+}
+.wild-grid strong,
+.wild-grid small {
+  display: block;
+  padding: 0 10px;
+}
+.wild-grid small {
+  color: var(--mantine-color-dimmed);
+}
+.wild-grid button:hover,
+.wild-strip button:hover {
+  border-color: var(--mantine-color-blue-5);
+}
+.wild-grid button[aria-pressed='true'],
+.wild-strip button[aria-pressed='true'] {
+  outline: 3px solid #e1a438;
+  outline-offset: -3px;
+}
+.wild-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px;
+}
+.wild-strip button {
+  padding: 4px;
+  flex: none;
+}
+.wild-strip img {
+  width: 112px;
+  height: 80px;
+  object-fit: cover;
+  border-radius: 12px;
+  display: block;
+}
+.wild-large {
+  width: 100%;
+  height: 50svh;
+  object-fit: contain;
+  background: #081912;
+  border-radius: 16px;
+}
+.wild-bar {
+  background: #112d27;
+  color: #faf6e9;
+  position: sticky;
+  bottom: 12px;
+  padding: 14px 20px;
+  border-radius: 18px;
+  box-shadow: 0 6px 28px #0003;
+}
+@media (max-width: 550px) {
+  .wild-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .wild-bar {
+    justify-content: center;
+    font-size: 14px;
+  }
+}
+.honey {
+  & {
+    margin: 0;
+    color: #faf6e9;
+    background: radial-gradient(ellipse at 73% 45%, #264942, #0c211e 48%, #071613 80%);
+    font: 16px system-ui;
+    min-height: 100svh;
+  }
+  header,
+  section {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  header {
+    margin: 0 5%;
+    height: 10svh;
+    color: #bbccc4;
+    font-size: 14px;
+  }
+  header {
+    border-bottom: 1px solid #ffffff23;
+  }
+  section {
+    min-height: calc(90svh - 110px);
+    padding-bottom: 14px;
+    padding-left: 6%;
+  }
+  article {
+    width: 32%;
+    z-index: 1;
+  }
+  .honey-stage {
+    width: 68%;
+    height: min(70svh, calc(90svh - 124px));
+    position: relative;
+    touch-action: none;
+    cursor: grab;
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+  }
+  small {
+    letter-spacing: 0.19em;
+    text-transform: uppercase;
+    color: #ffcb79;
+    font-weight: 600;
+    font-size: 12px;
+  }
+  h1 {
+    overflow-wrap: anywhere;
+    font: normal clamp(52px, 5.6vw, 108px)/1 Georgia;
+    letter-spacing: -0.05em;
+    margin: 26px 0;
+  }
+  p {
+    overflow-wrap: anywhere;
+    color: #bcd0c6;
+    max-width: 310px;
+    line-height: 1.6;
+  }
+  header button,
+  article button {
+    font: 600 14px system-ui;
+    color: inherit;
+    border: 1px solid #ffffff42;
+    background: #ffffff06;
+    border-radius: 30px;
+    padding: 14px 21px;
+    cursor: pointer;
+  }
+  button:hover {
+    border-color: #ffca70;
+  }
+  button.gold {
+    background: #ffca70;
+    color: #20190e;
+    border-color: transparent;
+  }
+  .honey-stage span {
+    text-align: center;
+    position: absolute;
+    bottom: 3%;
+    width: 100%;
+    font-size: 13px;
+    color: #bccec4;
+    pointer-events: none;
+  }
+  @media (max-width: 780px) {
+    section {
+      flex-direction: column-reverse;
+      padding: 0;
+      justify-content: center;
+    }
+    .honey-stage {
+      height: 36svh;
+      width: 100%;
+    }
+    article {
+      width: 90%;
+      text-align: center;
+    }
+    h1 {
+      overflow-wrap: anywhere;
+      margin: 10px 0;
+      font-size: 42px;
+    }
+    p {
+      margin: 14px auto;
+    }
+    article .mantine-Group-root {
+      justify-content: center;
+    }
+    .honey-stage span {
+      bottom: 1%;
+    }
+    header {
+      height: 9svh;
+    }
+    & {
+      background: radial-gradient(ellipse at 50% 30%, #264942, #071613 75%);
+    }
+  }
+  .honey-stage img {
+    height: 100%;
+    width: 100%;
+    object-fit: contain;
+  }
+  .honey-stage {
+    overflow: hidden;
+  }
+}
+
+.honey .pdx-journey-bar {
+  position: sticky;
+  left: auto;
+  transform: none;
+  margin: 0 auto;
+  bottom: 8px;
+}
+.honey {
+  padding-bottom: 12px;
+}

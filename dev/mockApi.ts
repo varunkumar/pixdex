@@ -907,6 +907,19 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
     const items = !named && mine.photoCount > 0 ? [mine, ...matching] : matching;
     return sendJson(res, 200, { albums: items.slice(offset, offset + limit), total: albums.length + (items.length - matching.length) });
   }
+  if (path === '/wildlife') {
+    const album = url.searchParams.get('album');
+    const photos = LIBRARY.flatMap(({ photo, species }) => {
+      const match = SPECIES.find(s => s.scientific === species[0]);
+      if (!match || (album && photo.album !== album)) return [];
+      return [{ ...match, album: photo.album, id: photo.id, source: 'local', thumbnailUrl: '/thumbnails/' + photo.id,
+        confidence: 0.98, rating: 8 }];
+    });
+    const offset = photos.findIndex(p => p.id === url.searchParams.get('id')) + 1;
+    const page = photos.slice(offset, offset + 160);
+    const last = page[page.length - 1];
+    return sendJson(res, 200, { photos: page, next: offset + page.length < photos.length ? { after: last.album, id: last.id } : null });
+  }
   if (path === '/albums/contents') {
     const asked = url.searchParams.get('name');
     const inAlbum = LIBRARY.filter((m) => (asked === FAVOURITES_ALBUM ? FAVORITES.has(m.photo.id) : m.photo.album === asked));
