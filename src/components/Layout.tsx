@@ -15,7 +15,7 @@ import {
 import { useDisclosure } from '@mantine/hooks';
 import { Fragment, useEffect, useRef } from 'react';
 import type { IconType } from 'react-icons';
-import { MdAdminPanelSettings, MdAlbum, MdArrowDropDown, MdArrowDropUp, MdDarkMode, MdHome, MdLightMode, MdLogout, MdMap, MdPeople, MdPhoto, MdPlace, MdSearch, MdTimeline } from 'react-icons/md';
+import { MdAdminPanelSettings, MdAlbum, MdArrowDropDown, MdArrowDropUp, MdDarkMode, MdHome, MdLightMode, MdLogout, MdMap, MdPets, MdPeople, MdPhoto, MdPlace, MdSearch, MdTimeline } from 'react-icons/md';
 import { Link, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import { useMe } from '../hooks/useMe';
 import { BRAND, HEADER_GRADIENT } from '../theme';
@@ -38,6 +38,7 @@ const LINKS: NavItem[] = [
   { to: '/search', label: 'Search', icon: MdSearch, end: false },
   { to: '/people', label: 'People', icon: MdPeople, end: false },
   { to: '/daily', label: 'Daily pick', icon: MdPhoto, end: false },
+  { to: '/wildlife', label: 'Wildlife', icon: MdPets, end: false },
   { to: '/journeys', label: 'Journeys', icon: MdMap, end: false },
 ];
 
@@ -120,7 +121,7 @@ const Layout = () => {
   return (
     <AppShell
       header={{ height: 60 }}
-      navbar={{ width: 260, breakpoint: 'sm', collapsed: { desktop: true, mobile: !opened } }}
+      navbar={{ width: 260, breakpoint: 'xl', collapsed: { desktop: true, mobile: !opened } }}
       padding="md"
     >
       <a
@@ -144,7 +145,7 @@ const Layout = () => {
                 albumBoxActions.close();
                 toggle();
               }}
-              hiddenFrom="sm"
+              hiddenFrom="xl"
               size="sm"
               color="white"
               aria-label="Toggle navigation"
@@ -163,7 +164,7 @@ const Layout = () => {
                 {BRAND}
               </Text>
             </Link>
-            <Group gap={4} visibleFrom="sm" wrap="nowrap">
+            <Group gap={4} visibleFrom="xl" wrap="nowrap">
               {links.map((item) =>
                 item.to === '/albums' ? (
                   <Group key={item.to} gap={0} wrap="nowrap">
@@ -214,7 +215,7 @@ const Layout = () => {
                 color="white"
                 size="compact-md"
                 leftSection={<MdLogout />}
-                visibleFrom="sm"
+                visibleFrom="xl"
               >
                 Log out
               </Button>

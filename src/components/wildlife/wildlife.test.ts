@@ -1,0 +1,39 @@
+import { it, expect } from 'vitest';
+import { groupSpecies, rounds, type Sighting } from './library';
+import { moment, sizes, STEP, REVEAL, TOTAL } from './timeline';
+const photo: Sighting = {
+  id: '1',
+  album: 'A',
+  common: 'Tiger',
+  scientific: 'Panthera tigris',
+  thumbnailUrl: '/thumbnails/1',
+  source: 'local',
+  confidence: 1,
+  rating: 7,
+};
+it('groups trips by scientific name and chooses the best rated photo', () => {
+  const best = { ...photo, id: '2', album: 'B', rating: 9 };
+  expect(groupSpecies([photo, best])).toEqual([[best, photo]]);
+  expect(rounds([photo, best], [])[0].photo).toEqual(best);
+});
+it('keeps the exact album pick and offers unique names', () => {
+  const other = { ...photo, id: '2', common: 'Leopard', scientific: 'Panthera pardus' };
+  const game = rounds([photo, other, other], [photo]);
+  expect(game).toHaveLength(1);
+  expect(game[0].choices.sort()).toEqual(['Leopard', 'Tiger']);
+  expect(game[0].photo).toBe(photo);
+});
+it('gives ten ordered clues before the answer and supports backwards seeks', () => {
+  expect(sizes).toHaveLength(10);
+  expect(moment(TOTAL).level).toBe(10);
+  expect(moment(REVEAL - 1).level).toBe(9);
+  sizes.forEach((_, i) => expect(moment(i * STEP + 500)).toEqual({ level: i, phase: 0.5 }));
+});
+
+it('chooses a full HD MP4 from the actual photo orientation', async () => {
+  const { formats, VIDEO_MS } = await import('./video');
+  expect(formats({ width: 800, height: 1200 })).toMatchObject([{ width: 1080, height: 1920 }]);
+  for (const width of [1200, 1800])
+    expect(formats({ width, height: 1200 })).toMatchObject([{ width: 1920, height: 1080 }]);
+  expect(VIDEO_MS).toBe(27000);
+});
