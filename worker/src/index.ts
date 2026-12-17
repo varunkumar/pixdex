@@ -1,3 +1,4 @@
+import { wildlifeRoute } from './routes/wildlife';
 import { Hono, type Context } from 'hono';
 import { requireIngestToken, requireProxyToken, requireReadToken } from './auth';
 import { approveRoute, denyRoute, enrollRoute, listRequestsRoute, revokeRoute } from './routes/access-requests';
@@ -156,6 +157,7 @@ app.get('/albums', getAlbumsRoute);
 
 app.use('/albums/contents', requireReadToken);
 app.get('/albums/contents', albumContentsRoute);
+app.get('/wildlife', requireReadToken, wildlifeRoute);
 
 
 app.use('/albums/carousel', requireReadToken);
