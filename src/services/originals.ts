@@ -13,7 +13,7 @@ export function isPixdexApp(userAgent: string = globalThis.navigator?.userAgent 
   return userAgent.includes(APP_USER_AGENT_TOKEN);
 }
 
-export function getOriginalUrl(photo: SerializedPhoto): string | null {
+export function getOriginalUrl<T extends Pick<SerializedPhoto, 'id' | 'source'>>(photo: T): string | null {
   if (photo.source === 'local' || photo.source === 'google_drive') {
     return originalPath(photo.id);
   }

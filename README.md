@@ -26,6 +26,7 @@ files stay on your disk or in Google Drive.
 - **Daily pick:** See one of your best nature or wildlife photos each day.
 - **Review:** Give 1 to 5 stars. Correct the title, species and tags.
 - **People:** Name face groups. PixdeX then finds more photos of each person.
+- **[Wildlife](docs/wildlife.md)** lets you compare species across albums and play Honeycomb.
 - **Shows:** People Galaxy, face mosaic and album slideshow, with music and video export.
 - **Sharing:** Give other people read access to an album.
 - **Details:** See camera data and GPS, and open the original file.

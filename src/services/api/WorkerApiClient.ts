@@ -1,3 +1,4 @@
+import type { Cursor, WildlifePage } from '../../components/wildlife/library';
 import type {
   AlbumContents,
   AlbumsPageResponse,
@@ -177,6 +178,12 @@ export class WorkerApiClient {
     if (p.known?.length) query.set('known', p.known.join(','));
     const suffix = query.toString() ? `?${query.toString()}` : '';
     return this.getJson<TimelineBucketsResponse>(`/timeline/buckets${suffix}`);
+  }
+
+  async wildlife(album: string, cursor: Cursor | null): Promise<WildlifePage> {
+    const params = new URLSearchParams(cursor ? { ...cursor } : {});
+    if (album) params.set('album', album);
+    return this.getJson<WildlifePage>(`/wildlife?${params}`);
   }
 
   /** The people, known personalities and species in one album (tiles for the album tabs). */

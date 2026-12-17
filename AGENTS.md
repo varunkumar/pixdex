@@ -45,6 +45,7 @@ touches two areas, read both.
 | [known](docs/agents/known.md) | Known personalities: gallery, agent commands, Worker routes, `known=` |
 | [indexing](docs/agents/indexing.md), [google-photos](docs/agents/google-photos.md) | Agent indexing, Google Drive and Photos, originals server, thumbnails, logs |
 | [species](docs/agents/species.md) | Species sidecar, backfill, species ingest and search text |
+| [wildlife](docs/agents/wildlife.md) | Wildlife, Honeycomb and `/wildlife` |
 | [favourites](docs/agents/favourites.md) | The favourite heart, the Favourites album, `favorites`, `@favourites` |
 | [insights](docs/agents/insights.md) | Dashboard facts, "On this day", `/insights/*`, their cache and camera time |
 
@@ -180,7 +181,6 @@ The pre-commit hook enforces the limit. Do not raise it, and do not join lines t
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
-
 When the user types `/graphify`, use the installed graphify skill or instructions before doing anything else.
 
 Rules:

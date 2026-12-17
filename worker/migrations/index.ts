@@ -270,6 +270,8 @@ BEGIN SELECT RAISE(ABORT, 'emails on access_requests must be lowercase'); END;`,
   'CREATE INDEX IF NOT EXISTS idx_journeys_owner ON journeys (owner_email, updated_at DESC);',
   // Mirrors 0031_photos_gps_idx.sql.
   'CREATE INDEX IF NOT EXISTS idx_photos_gps_album ON photos (album, latitude, longitude) WHERE latitude IS NOT NULL AND longitude IS NOT NULL AND NOT (latitude = 0 AND longitude = 0);',
+  // Mirrors 0032_wildlife.sql.
+  "CREATE INDEX IF NOT EXISTS idx_wildlife ON photos(album, id) WHERE content_hash > '' AND CASE WHEN json_valid(species) THEN json_array_length(species) = 1 AND json_extract(species, '$[0].score') >= 0.9 ELSE 0 END;",
 ];
 
 export const PHOTOS_MIGRATION_STATEMENTS = [...BASE_MIGRATION_STATEMENTS, ...EXIF_MIGRATION_STATEMENTS];
