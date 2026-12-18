@@ -33,13 +33,13 @@ it.each(['Tiger', 'Leopard'])('keeps the game inline and gives feedback without 
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.queryByText(/points|reveal more/i)).toBeNull();
   fireEvent.keyDown(slider, { key: 'End' });
-  expect(screen.getByText('Clue 2 of 10')).toBeInTheDocument();
+  expect(screen.getByText('Clue 2 of 16')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Guess now' }));
   fireEvent.click(within(screen.getByRole('dialog')).getByText(choice));
   expect(screen.getByText(choice === 'Tiger' ? 'Correct' : 'Your guess · Leopard')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Tiger' })).toBeInTheDocument();
   expect(screen.queryByText(/points/i)).toBeNull();
   fireEvent.keyDown(slider, { key: 'Home' });
-  expect(screen.getByText('Clue 10 of 10')).toBeInTheDocument();
+  expect(screen.getByText('Clue 16 of 16')).toBeInTheDocument();
   expect(screen.queryByText('Guess now')).toBeNull();
 });

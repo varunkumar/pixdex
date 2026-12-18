@@ -1,7 +1,7 @@
 import { moment, sizes } from './timeline';
 import * as T from 'three';
 
-// The board uses ten grids of instanced hexagonal prisms. Only two grids move at a time.
+// The board uses sixteen grids of instanced hexagonal prisms. Only two grids move at a time.
 export function board(
   stage: HTMLDivElement,
   pic: HTMLImageElement,
