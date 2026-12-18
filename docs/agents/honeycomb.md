@@ -24,6 +24,7 @@ Read this file before you change the Honeycomb game, its rounds route or its vid
 - Use theme colours and the shared controls. The video button is a themed `Button`.
   The overlay `Control` stays for dark shows.
 - `board()` takes a `scheme`. Light has neutral gray tiles. The video always uses the dark scheme.
+- Video text uses the app fonts: Bricolage Grotesque for headings, DM Sans for the rest. Do not use a serif font.
 - Load Three.js only when the game opens. Use one original and prefetch one more. Never include private photos in mocks.
 
 ## Behaviour
