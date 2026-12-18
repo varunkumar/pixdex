@@ -1,6 +1,16 @@
 /** On its own, so the person page can ask without loading the renderer. */
 export const hasWebGpu = (): boolean => 'gpu' in navigator;
 
+/** Honeycomb draws on a WebGL canvas. Tests whether the browser can make a context. */
+export const hasWebGl = (): boolean => {
+  if (typeof WebGLRenderingContext === 'undefined') return false;
+  try {
+    return document.createElement('canvas').getContext('webgl') != null;
+  } catch {
+    return false;
+  }
+};
+
 export interface VideoChoice {
   /** The size of the video, in pixels. */
   width: number;
