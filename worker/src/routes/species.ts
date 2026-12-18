@@ -5,7 +5,7 @@ import { userOf } from '../access';
 import { photoAccess, scopeFor } from '../db/visibility';
 import { COMBINED_SCORE_SQL } from '../db/rating';
 import { cachedText } from '../insights/common';
-import { effectiveSpecies } from '../db/species';
+import { effectiveSpecies, LIST_MIN_SCORE } from '../db/species';
 import { primaryTextForRow, searchTextForRow, type PhotoRow } from '../db/photos';
 
 const MAX_IDS = 200;
@@ -160,8 +160,6 @@ export async function suggestSpeciesRoute(c: Ctx) {
 // List, detail and cover
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The species list and its counts use only confident matches: the model's score is at least this (an override has 1). */
-export const LIST_MIN_SCORE = 0.9;
 /**
  * The full list of one viewer is cached in insights_cache (topic `species`) for this many seconds. The owner's own
  * species edits delete the rows at once; other viewers see a change within this time.

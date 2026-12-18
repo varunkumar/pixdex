@@ -130,6 +130,14 @@ describe('species_photos', () => {
     expect(results.map((r) => r.id)).toEqual(['p1']);
   });
 
+  it('leaves out low-score matches, like the species list count', async () => {
+    await insert('p1', [oriole]);
+    await insert('p2', [{ ...oriole, score: 0.5 }]);
+    const f = speciesFilterSql('Oriolus kundoo');
+    const { results } = await env.DB.prepare(`SELECT id FROM photos WHERE 1=1${f.sql}`).bind(...f.params).all();
+    expect(results.map((r) => r.id)).toEqual(['p1']);
+  });
+
   it('uses the species index for the filter, not a scan of photos', async () => {
     const f = speciesFilterSql('Oriolus kundoo');
     const { results } = await env.DB.prepare(`EXPLAIN QUERY PLAN SELECT id FROM photos WHERE 1=1${f.sql}`).bind(...f.params).all();
