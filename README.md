@@ -31,29 +31,41 @@ files stay on your disk or in Google Drive.
 - **Sharing:** Give other people read access to an album.
 - **Details:** See camera data and GPS, and open the original file.
 
-| Search | Albums |
+<details>
+<summary><b>Screenshots</b></summary>
+
+<br>
+
+| | |
 |---|---|
-| ![Search results](docs/screenshots/search.png) | ![Album grid](docs/screenshots/albums.png) |
-| **Photo page** | **People** |
-| ![Photo page](docs/screenshots/photo.png) | ![People page](docs/screenshots/people.png) |
-| **Album page** | **On a phone** |
-| ![Album page](docs/screenshots/album.png) | <img src="docs/screenshots/mobile.png" alt="Album page on a phone" width="300"> |
-| **Journey editor** | |
-| ![Journey editor](docs/screenshots/journey-editor.png) | |
+| **Search**<br>![Search results](docs/screenshots/search.png) | **Albums**<br>![Album grid](docs/screenshots/albums.png) |
+| **Album page**<br>![Album page](docs/screenshots/album.png) | **Photo page**<br>![Photo page](docs/screenshots/photo.png) |
+| **People**<br>![People page](docs/screenshots/people.png) | **Map**<br>![Photo map](docs/screenshots/map.png) |
+| **Journey editor**<br>![Journey editor](docs/screenshots/journey-editor.png) | **Honeycomb**<br>![Honeycomb game](docs/screenshots/honeycomb.png) |
+| **Species list**<br>![Species list](docs/screenshots/species-list.png) | **Species page**<br>![Species page](docs/screenshots/species-detail.png) |
 
-## Videos
+**On a phone**
 
-Select a preview to open the video with sound.
+<img src="docs/screenshots/mobile.png" alt="Album page on a phone" width="260">
 
-| People Galaxy | Album slideshow (16 photos) | Face mosaic (3 people) | Journey (5 stops) |
-|---|---|---|---|
-| [![People Galaxy video](docs/screenshots/galaxy.webp)](docs/screenshots/galaxy.mp4) | [![Album slideshow video](docs/screenshots/slideshow.webp)](docs/screenshots/slideshow.mp4) | [![Face mosaic video](docs/screenshots/mosaic.webp)](docs/screenshots/mosaic.mp4) | <a href="docs/screenshots/journey.mp4"><img src="docs/screenshots/journey.webp" alt="Journey video" width="150"></a> |
+</details>
 
-Guess the animal as the photo sharpens, with **Honeycomb**.
+<details>
+<summary><b>Videos</b> (select one to play with sound)</summary>
 
-[![Honeycomb video](docs/screenshots/honeycomb.webp)](docs/screenshots/honeycomb.mp4)
+<br>
+
+<p align="center">
+<a href="docs/screenshots/galaxy.mp4"><img src="docs/screenshots/galaxy.webp" alt="People Galaxy" title="People Galaxy" width="170"></a>
+<a href="docs/screenshots/slideshow.mp4"><img src="docs/screenshots/slideshow.webp" alt="Album slideshow" title="Album slideshow" width="170"></a>
+<a href="docs/screenshots/mosaic.mp4"><img src="docs/screenshots/mosaic.webp" alt="Face mosaic" title="Face mosaic" width="170"></a>
+<a href="docs/screenshots/journey.mp4"><img src="docs/screenshots/journey.webp" alt="Journey" title="Journey" width="170"></a>
+<a href="docs/screenshots/honeycomb.mp4"><img src="docs/screenshots/honeycomb.webp" alt="Honeycomb" title="Honeycomb" width="170"></a>
+</p>
 
 See [Shows](docs/shows.md), [Journeys](docs/journeys.md) and [Species](docs/species.md).
+
+</details>
 
 ## Architecture
 
