@@ -66,7 +66,9 @@ const router = createBrowserRouter([
       { path: '/daily', element: <DailySuggestion /> },
       { path: '/wildlife', element: <Navigate to="/species" replace /> },
       { path: '/species', lazy: async () => ({ Component: (await import('./components/species/Species')).default }) },
+      { path: '/species/honeycomb', lazy: async () => ({ Component: (await import('./components/honeycomb/HoneycombPage')).default }) },
       { path: '/species/:name', lazy: async () => ({ Component: (await import('./components/species/SpeciesPage')).default }) },
+      { path: '/species/:name/honeycomb', lazy: async () => ({ Component: (await import('./components/honeycomb/HoneycombPage')).default }) },
       // Their own chunk: only a user who opens a journey loads the map library.
       { path: '/journeys', lazy: async () => ({ Component: (await import('./components/journey/JourneysPage')).default }) },
       { path: '/journeys/:id', lazy: async () => ({ Component: (await import('./components/journey/JourneyEditor')).default }) },
