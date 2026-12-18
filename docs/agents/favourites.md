@@ -34,6 +34,7 @@ interface shows the label "Favourites". The album tables and their triggers do n
 
 - `GET /albums` lists the Favourites entry first when the user has a visible favourite. It takes one slot of page 1,
   so a page never holds more than `limit` items, and `total` counts it. Real albums on later pages start one earlier.
+  `sort=indexed` (the dashboard) leaves the entry out.
   `GET /albums?name=@favourites&limit=1` always returns the entry, so the page stays open at 0 photos.
 - The cover is the user's own pick in `favorite_prefs`. Without a pick, it is the newest visible favourite.
   The owner role applies, so the cover and framing controls show.
