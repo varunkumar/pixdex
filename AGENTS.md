@@ -44,8 +44,8 @@ touches two areas, read both.
 | [mosaic](docs/agents/mosaic.md) | Face mosaic show, `/people/mosaic`, its saved lists, rate limit and WebGPU renderer |
 | [known](docs/agents/known.md) | Known personalities: gallery, agent commands, Worker routes, `known=` |
 | [indexing](docs/agents/indexing.md), [google-photos](docs/agents/google-photos.md) | Agent indexing, Google Drive and Photos, originals server, thumbnails, logs |
-| [species](docs/agents/species.md) | Species sidecar, backfill, species ingest and search text |
-| [wildlife](docs/agents/wildlife.md) | Wildlife, Honeycomb and `/wildlife` |
+| [species](docs/agents/species.md) | Species sidecar, backfill, species ingest, the Species pages, the override and `species_photos` |
+| [honeycomb](docs/agents/honeycomb.md) | Honeycomb game, its rounds route, clue grids and video |
 | [favourites](docs/agents/favourites.md) | The favourite heart, the Favourites album, `favorites`, `@favourites` |
 | [insights](docs/agents/insights.md) | Dashboard facts, "On this day", `/insights/*`, their cache and camera time |
 

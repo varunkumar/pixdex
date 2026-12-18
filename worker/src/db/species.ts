@@ -1,13 +1,39 @@
-// Filter by species (`species=<scientific name>`): photos whose `species` JSON lists that scientific
-// name. The name is always bound. Malformed or NULL JSON and non-object elements never match (the CASE guards keep SQLite from raising).
+import type { SpeciesEntry } from './photos';
+
+// Filter by species (`species=<scientific name>`): photos whose effective species (the owner's override, else the model's)
+// include that scientific name. They come from species_photos, which triggers keep in step. The name is always bound.
 export const MAX_SPECIES_NAME = 200;
 
-/** AND clause on photos.species; empty when the name is undefined, blank or longer than 200 characters. */
+function parseList(text: string | null | undefined): unknown[] | null {
+  if (text == null) return null;
+  try {
+    const value = JSON.parse(text);
+    return Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The species a photo shows: the owner's `user_species` when set (an override has score 1; `[]` means "Not an animal"),
+ * else the model's `species`. A malformed value gives [].
+ */
+export function effectiveSpecies(row: { species?: string | null; user_species?: string | null }): SpeciesEntry[] {
+  const own = parseList(row.user_species);
+  if (own) {
+    return (own as Partial<SpeciesEntry>[])
+      .filter((e) => e && typeof e.scientific === 'string' && e.scientific)
+      .map((e) => ({ common: e.common || (e.scientific as string), scientific: e.scientific as string, score: 1 }));
+  }
+  return (parseList(row.species) ?? []) as SpeciesEntry[];
+}
+
+/** AND clause on species_photos; empty when the name is undefined, blank or longer than 200 characters. */
 export function speciesFilterSql(scientific: string | undefined): { sql: string; params: unknown[] } {
   const name = (scientific ?? '').trim();
   if (!name || name.length > MAX_SPECIES_NAME) return { sql: '', params: [] };
   return {
-    sql: ` AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(photos.species) THEN photos.species ELSE '[]' END) WHERE CASE WHEN type = 'object' THEN json_extract(value, '$.scientific') END = ?)`,
+    sql: ` AND photos.id IN (SELECT photo_id FROM species_photos WHERE scientific = ?)`,
     params: [name],
   };
 }

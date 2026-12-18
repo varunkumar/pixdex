@@ -37,9 +37,9 @@ const LINKS: NavItem[] = [
   { to: '/map', label: 'Map', icon: MdPlace, end: false },
   { to: '/search', label: 'Search', icon: MdSearch, end: false },
   { to: '/people', label: 'People', icon: MdPeople, end: false },
-  { to: '/daily', label: 'Daily pick', icon: MdPhoto, end: false },
-  { to: '/wildlife', label: 'Wildlife', icon: MdPets, end: false },
+  { to: '/species', label: 'Species', icon: MdPets, end: false },
   { to: '/journeys', label: 'Journeys', icon: MdMap, end: false },
+  { to: '/daily', label: 'Daily pick', icon: MdPhoto, end: false },
 ];
 
 /** Shown (never disabled) only to the admin. */

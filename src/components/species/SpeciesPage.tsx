@@ -1,0 +1,238 @@
+import { ActionIcon, Button, Group, Image, Paper, Stack, Text, Title, Tooltip } from '@mantine/core';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
+import type { IconType } from 'react-icons';
+import { MdQuiz } from 'react-icons/md';
+import { TbCalendar, TbStar } from 'react-icons/tb';
+import { Link, useParams } from 'react-router-dom';
+import { useHistoryState } from '../../hooks/useHistoryState';
+import { useLastAddress, useRememberAddress } from '../../hooks/useLastAddress';
+import { PAGE_SIZES, useListParams } from '../../hooks/useListParams';
+import { usePageTitle } from '../../hooks/usePageTitle';
+import { hasWebGl } from '../../mosaic/support';
+import { workerApiClient, type PhotoSort } from '../../services/api/WorkerApiClient';
+import { refreshSpecies, speciesError } from '../../services/speciesKeys';
+import { photoCaption } from '../../services/text';
+import type { SpeciesChoice } from '../../types/api';
+import BackLink from '../BackLink';
+import ColumnsToggle from '../ColumnsToggle';
+import CoverBadge from '../CoverBadge';
+import InlineConfirm from '../InlineConfirm';
+import ListPagination from '../ListPagination';
+import PageLoading from '../PageLoading';
+import PhotoGrid from '../PhotoGrid';
+import SetCoverButton from '../SetCoverButton';
+import SortIcons from '../SortIcons';
+import SpeciesPicker from './SpeciesPicker';
+
+const SORT_OPTIONS: { value: PhotoSort; label: string; icon?: IconType; text?: string }[] = [
+  { value: 'date', label: 'Newest first', icon: TbCalendar },
+  { value: 'rating', label: 'Best rated', icon: TbStar },
+  { value: 'name', label: 'Alphabetical', text: 'A-Z' },
+];
+
+/** The game needs photos from two albums, to have a choice of albums. */
+const GAME_MIN_ALBUMS = 2;
+
+/** One species: its cover, sorted photos, and for an album owner the bulk change of species. Like the person page. */
+const SpeciesPage = () => {
+  useRememberAddress();
+  const speciesList = useLastAddress('/species');
+  const { name = '' } = useParams();
+  const queryClient = useQueryClient();
+  const { params, page, size, offset, update } = useListParams();
+  const sort = SORT_OPTIONS.find((o) => o.value === params.get('sort'))?.value ?? 'date';
+  // Kept with the history entry, like the review ticks: opening a photo and going back keeps the selection.
+  const [selected, setSelected] = useHistoryState<string[]>(`species-selected:${name}`, []);
+  const [selecting, setSelecting] = useHistoryState<boolean>(`species-selecting:${name}`, false);
+  const [changing, setChanging] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+
+  const info = useQuery({
+    queryKey: ['species', 'one', name],
+    queryFn: () => workerApiClient.getSpecies(name),
+    enabled: name !== '',
+    retry: (count, err) => (err as { status?: number }).status !== 404 && count < 2,
+  });
+  const species = info.data;
+  usePageTitle(species?.common);
+  const notFound = (info.error as { status?: number } | null)?.status === 404;
+
+  const photoQuery = useQuery({
+    queryKey: ['species-photos', name, size, offset, sort],
+    queryFn: () => workerApiClient.searchPage({ species: name, sort, limit: size, offset }),
+    enabled: name !== '' && !notFound,
+    placeholderData: keepPreviousData,
+  });
+  const photos = photoQuery.data?.results;
+  const onPage = useCallback((p: number, replace?: boolean) => update({ page: p }, { replace }), [update]);
+
+  const setCover = useMutation({
+    mutationFn: (photoId: string) => workerApiClient.setSpeciesCover(name, photoId),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['species'] }),
+  });
+  const change = useMutation({
+    mutationFn: (to: SpeciesChoice | null) => workerApiClient.setPhotoSpecies(selected, to),
+    onSuccess: () => {
+      setSelected([]);
+      setChanging(false);
+      setConfirming(false);
+      refreshSpecies(queryClient);
+    },
+  });
+
+  const toggle = (id: string) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const stopSelecting = () => {
+    setSelecting(false);
+    setSelected([]);
+    setChanging(false);
+    setConfirming(false);
+    change.reset();
+  };
+
+  return (
+    <Stack gap="lg">
+      <BackLink to={speciesList}>All species</BackLink>
+      {notFound && (
+        <Title order={1} fz="md" fw={400} c="dimmed">
+          This species was not found.
+        </Title>
+      )}
+      {info.isError && !notFound && <Text c="red">Could not load this species.</Text>}
+      {species && (
+        <Group justify="space-between" align="center">
+          <Group gap="md" wrap="nowrap">
+            <Image src={workerApiClient.thumbnailUrl(species.cover)} alt="" w={72} h={72} radius="md" fit="cover" />
+            <Stack gap={0}>
+              <Title order={1} size="h2">
+                {species.common}
+              </Title>
+              <Text size="sm" c="dimmed">
+                <i>{species.scientific}</i>
+                {' · '}
+                {species.photoCount} {species.photoCount === 1 ? 'photo' : 'photos'}
+              </Text>
+            </Stack>
+          </Group>
+          <Group gap="xs" ml="auto" wrap="nowrap">
+            {species.albumCount >= GAME_MIN_ALBUMS && hasWebGl() && (
+              <Tooltip label="Play Honeycomb">
+                <ActionIcon
+                  component={Link}
+                  to={`/species/${encodeURIComponent(species.scientific)}/honeycomb`}
+                  state={{ fromApp: true }}
+                  size="lg"
+                  variant="light"
+                  aria-label="Play Honeycomb"
+                >
+                  <MdQuiz size={20} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+            {species.canEdit && !selecting && (
+              <Button size="xs" variant="light" onClick={() => setSelecting(true)}>
+                Select photos
+              </Button>
+            )}
+          </Group>
+        </Group>
+      )}
+
+      {species?.canEdit && selecting && (
+        <Paper withBorder p="sm">
+          <Stack gap="xs">
+            <Group gap="xs">
+              <Text size="sm">{selected.length} selected</Text>
+              <Button size="xs" variant="light" disabled={selected.length === 0 || change.isPending} onClick={() => setChanging((v) => !v)}>
+                Change species
+              </Button>
+              <Button
+                size="xs"
+                variant="light"
+                color="red"
+                disabled={selected.length === 0 || change.isPending}
+                onClick={() => setConfirming(true)}
+              >
+                Not an animal
+              </Button>
+              <Button size="xs" variant="subtle" onClick={stopSelecting}>
+                Done
+              </Button>
+            </Group>
+            {changing && <SpeciesPicker disabled={change.isPending} onPick={(s) => change.mutate(s)} />}
+            {confirming && (
+              <InlineConfirm
+                message={`Mark ${selected.length} ${selected.length === 1 ? 'photo' : 'photos'} as not an animal?`}
+                confirmLabel="Confirm"
+                loading={change.isPending}
+                onConfirm={() => change.mutate(null)}
+                onCancel={() => setConfirming(false)}
+              />
+            )}
+            {change.error != null && (
+              <Text size="xs" c="red" role="alert">
+                {speciesError(change.error)}
+              </Text>
+            )}
+          </Stack>
+        </Paper>
+      )}
+
+      {photoQuery.error && <Text c="red">Could not load photos.</Text>}
+      {!photos && !photoQuery.error && !notFound && <PageLoading label="Loading photos" />}
+      {photos && photos.length === 0 && <Text c="dimmed">No photos for this species.</Text>}
+      {species && (
+        <Group gap="xs" justify="flex-end">
+          <SortIcons
+            label="Sort photos"
+            options={SORT_OPTIONS}
+            value={sort}
+            onChange={(value) => update({ sort: value === 'date' ? null : value }, { resetPage: true })}
+          />
+          <ColumnsToggle />
+        </Group>
+      )}
+      {photos && photos.length > 0 && (
+        <PhotoGrid
+          photos={photos}
+          showAlbum
+          badges={(photo) => (species?.cover.photoId === photo.id ? <CoverBadge /> : null)}
+          actions={(photo) =>
+            !selecting && species?.cover.photoId !== photo.id ? (
+              <SetCoverButton
+                label={photoCaption(photo)}
+                loading={setCover.isPending && setCover.variables === photo.id}
+                onClick={() => setCover.mutate(photo.id)}
+              />
+            ) : null
+          }
+          picking={
+            selecting
+              ? (photo) =>
+                  photo.canEdit
+                    ? {
+                        number: selected.includes(photo.id) ? selected.indexOf(photo.id) + 1 : null,
+                        full: false,
+                        onToggle: () => toggle(photo.id),
+                      }
+                    : undefined
+              : undefined
+          }
+        />
+      )}
+      {photoQuery.data && (
+        <ListPagination
+          page={page}
+          size={size}
+          total={photoQuery.data.total}
+          settled={!photoQuery.isPlaceholderData}
+          sizes={PAGE_SIZES}
+          onPage={onPage}
+          onSize={(s) => update({ size: s }, { resetPage: true })}
+        />
+      )}
+    </Stack>
+  );
+};
+
+export default SpeciesPage;

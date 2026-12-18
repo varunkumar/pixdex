@@ -1,6 +1,7 @@
 import * as z from 'zod/mini';
 import { combinedScore } from './rating';
 import { paletteSchema } from './colors';
+import { effectiveSpecies } from './species';
 
 // Standard camera/EXIF details, stored as first-class columns.
 export const exifFieldsSchema = z.object({
@@ -120,6 +121,7 @@ export interface PhotoRow {
   user_rating?: number | null;
   user_caption?: string | null;
   user_subjects?: string | null;
+  user_species?: string | null;
   user_tags?: string | null;
   [key: string]: unknown;
 }
@@ -177,7 +179,7 @@ export interface SerializedPhoto {
   /** Whether the signed-in user may edit this photo (owns its album). */
   canEdit: boolean;
   /** What the owner changed. A null field is not overridden; subjects/tags/shortCaption above hold the effective values. */
-  overrides: { shortCaption: string | null; subjects: unknown[] | null; tags: unknown[] | null };
+  overrides: { shortCaption: string | null; subjects: unknown[] | null; species: unknown[] | null; tags: unknown[] | null };
 }
 
 function parseJsonArray(value: string | undefined | null): unknown[] {
@@ -238,7 +240,7 @@ export function primaryTextForRow(row: PhotoRow): string {
     tags: eff.tags,
     colors: parseJsonArray(row.colors) as string[],
     shortCaption: eff.shortCaption ?? undefined,
-    species: speciesWords(parseJsonArray(row.species), row.user_subjects),
+    species: speciesWords(effectiveSpecies(row), row.user_species != null ? null : row.user_subjects),
   });
 }
 
@@ -258,7 +260,7 @@ export function searchTextForRow(row: PhotoRow): string {
     cameraMake: row.camera_make ?? undefined,
     cameraModel: row.camera_model ?? undefined,
     lensModel: row.lens_model ?? undefined,
-    species: speciesWords(parseJsonArray(row.species), row.user_subjects),
+    species: speciesWords(effectiveSpecies(row), row.user_species != null ? null : row.user_subjects),
   });
 }
 
@@ -312,13 +314,14 @@ export function serializePhoto(row: PhotoRow, canEdit: boolean, favorite?: boole
     hasWatermark: row.has_watermark == null ? null : row.has_watermark === 1,
     aestheticScore: row.aesthetic_score ?? null,
     shortCaption: eff.shortCaption,
-    species: parseJsonArray(row.species),
+    species: effectiveSpecies(row),
     userRating: row.user_rating ?? null,
     combinedScore: combinedScore(row),
     canEdit,
     overrides: {
       shortCaption: row.user_caption ?? null,
       subjects: parseOverrideArray(row.user_subjects),
+      species: parseOverrideArray(row.user_species),
       tags: parseOverrideArray(row.user_tags),
     },
   };

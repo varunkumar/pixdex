@@ -1,4 +1,3 @@
-import { wildlifeRoute } from './routes/wildlife';
 import { Hono, type Context } from 'hono';
 import { requireIngestToken, requireProxyToken, requireReadToken } from './auth';
 import { approveRoute, denyRoute, enrollRoute, listRequestsRoute, revokeRoute } from './routes/access-requests';
@@ -21,6 +20,7 @@ import { ingestRelocateRoute } from './routes/ingest-relocate';
 import { getIngestThumbnailRoute, getThumbnailRoute, putThumbnailRoute } from './routes/ingest-thumbnail';
 import { colorsSummaryRoute, pendingColorsRoute, setColorsRoute } from './routes/ingest-colors';
 import { albumContentsRoute } from './routes/album-contents';
+import { putSpeciesRoute, deleteSpeciesRoute, suggestSpeciesRoute, listSpeciesRoute, honeycombRoute, getSpeciesRoute, putSpeciesCoverRoute } from './routes/species';
 import { getAlbumsRoute, getPhotoRoute, patchPhotoRoute, putAlbumCoverRoute } from './routes/photos';
 import { assignFaceRoute, faceCropRoute, personFacesRoute, photoFacesRoute, rejectFaceRoute, unassignFaceRoute, ignoreFacesRoute, restoreFacesRoute } from './routes/faces';
 import {
@@ -117,6 +117,8 @@ app.get('/map/points', mapPointsRoute);
 app.get('/map/photos', mapPhotosRoute);
 
 app.use('/photos/*', requireReadToken);
+guardedWrite('PUT', '/photos/species', putSpeciesRoute);
+guardedWrite('DELETE', '/photos/species', deleteSpeciesRoute);
 app.get('/photos/:id', getPhotoRoute);
 app.get('/photos/:id/faces', photoFacesRoute);
 guardedWrite('PATCH', '/photos/:id', patchPhotoRoute);
@@ -157,7 +159,11 @@ app.get('/albums', getAlbumsRoute);
 
 app.use('/albums/contents', requireReadToken);
 app.get('/albums/contents', albumContentsRoute);
-app.get('/wildlife', requireReadToken, wildlifeRoute);
+app.get('/species', requireReadToken, listSpeciesRoute);
+app.get('/species/suggest', requireReadToken, suggestSpeciesRoute);
+app.get('/species/honeycomb', requireReadToken, honeycombRoute);
+app.get('/species/:name', requireReadToken, getSpeciesRoute);
+guardedWrite('PUT', '/species/:name/cover', putSpeciesCoverRoute);
 
 
 app.use('/albums/carousel', requireReadToken);

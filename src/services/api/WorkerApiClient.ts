@@ -1,4 +1,3 @@
-import type { Cursor, WildlifePage } from '../../components/wildlife/library';
 import type {
   AlbumContents,
   AlbumsPageResponse,
@@ -27,6 +26,10 @@ import type {
   GalaxyData,
   TogetherData,
   AlbumPlace,
+  SpeciesSummary,
+  SpeciesDetail,
+  SpeciesChoice,
+  HoneycombRound,
 } from '../../types/api';
 import type { Journey, JourneyAlbumPhotos, JourneyBody, JourneySummary } from '../../journey/types';
 import type { Framing } from '../framing';
@@ -180,10 +183,43 @@ export class WorkerApiClient {
     return this.getJson<TimelineBucketsResponse>(`/timeline/buckets${suffix}`);
   }
 
-  async wildlife(album: string, cursor: Cursor | null): Promise<WildlifePage> {
-    const params = new URLSearchParams(cursor ? { ...cursor } : {});
-    if (album) params.set('album', album);
-    return this.getJson<WildlifePage>(`/wildlife?${params}`);
+  /** The species of the visible photos: one page, with the total for the paging bar. */
+  async listSpecies(p: { sort: 'name' | 'count'; q: string; limit: number; offset: number }): Promise<{ species: SpeciesSummary[]; total: number }> {
+    const params = new URLSearchParams({ sort: p.sort, q: p.q, limit: String(p.limit), offset: String(p.offset) });
+    return this.getJson(`/species?${params}`);
+  }
+
+  /** One species by scientific name. Rejects with 404 when the viewer sees no photo of it. */
+  async getSpecies(scientific: string): Promise<SpeciesDetail> {
+    return this.getJson<SpeciesDetail>(`/species/${encodeURIComponent(scientific)}`);
+  }
+
+  /** The viewer's own cover for a species. */
+  async setSpeciesCover(scientific: string, photoId: string): Promise<void> {
+    await this.sendJson('PUT', `/species/${encodeURIComponent(scientific)}/cover`, { photoId });
+  }
+
+  /** Sets the species of photos (album owner only), or marks them "Not an animal" with null. Returns how many changed. */
+  async setPhotoSpecies(photoIds: string[], species: SpeciesChoice | null): Promise<number> {
+    const response = await this.sendJson('PUT', '/photos/species', { photoIds, species });
+    return ((await response.json()) as { updated: number }).updated;
+  }
+
+  /** Clears the override of photos, so the model species show again. Returns how many changed. */
+  async resetPhotoSpecies(photoIds: string[]): Promise<number> {
+    const response = await this.sendJson('DELETE', '/photos/species', { photoIds });
+    return ((await response.json()) as { updated: number }).updated;
+  }
+
+  /** Species names for the picker. */
+  async suggestSpecies(q: string): Promise<SpeciesChoice[]> {
+    return (await this.getJson<{ species: SpeciesChoice[] }>(`/species/suggest?q=${encodeURIComponent(q)}`)).species;
+  }
+
+  /** Up to 10 random Honeycomb rounds. With a species the player guesses the album of its photos. */
+  async honeycombRounds(species?: string): Promise<HoneycombRound[]> {
+    const suffix = species === undefined ? '' : `?species=${encodeURIComponent(species)}`;
+    return (await this.getJson<{ rounds: HoneycombRound[] }>(`/species/honeycomb${suffix}`)).rounds;
   }
 
   /** The people, known personalities and species in one album (tiles for the album tabs). */

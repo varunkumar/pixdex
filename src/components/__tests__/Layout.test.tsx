@@ -27,6 +27,16 @@ describe('Layout', () => {
     expect(brand).toHaveAttribute('href', '/');
   });
 
+  it('lists the pages in order, with Species before Journeys and Daily pick last', () => {
+    renderWithProviders(<Layout />);
+    const nav = document.querySelector('.mantine-AppShell-navbar')!;
+    const labels = Array.from(nav.querySelectorAll('a')).map((a) => a.textContent?.trim());
+    expect(labels.slice(0, 9)).toEqual([
+      'Dashboard', 'Albums', 'Timeline', 'Map', 'Search', 'People', 'Species', 'Journeys', 'Daily pick',
+    ]);
+    expect(labels).not.toContain('Wildlife');
+  });
+
   it('shows the PixdeX version in the account menu', async () => {
     renderWithProviders(<Layout />);
     fireEvent.click(await screen.findByRole('button', { name: 'Account menu for u@example.com' }));
