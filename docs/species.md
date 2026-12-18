@@ -4,15 +4,19 @@ Open **Species** (next to People) to browse the animals in your photos. Each car
 name and the photo count. The list includes species with at least 90% model confidence.
 Check the label before you use a photo. The model can make mistakes.
 
+![The Species list](screenshots/species-list.png)
+
 - Type in the search box to find a common or scientific name.
 - Sort by **Alphabetical** or **Most photos**.
 - Select a species to see its photos. A species page works like a person page.
 
 ## Species page
 
+![A species page in select mode](screenshots/species-detail.png)
+
 - Sort the photos by **Newest first**, **Best rated** or **Alphabetical**. Change the columns and the page size.
 - Select **Set as cover** on a photo to choose the cover. Each person chooses their own cover.
-- Select **Play Honeycomb** to guess the album of a random photo of this species.
+- Select the hexagon icon (**Play Honeycomb**) to guess the album of a random photo of this species.
 - Select **Select photos** (album owners only), then **Select all**, **Change species** or **Not an animal**.
 - Select **Remove species** to mark all photos of this species as not an animal. Only your own albums change.
 
@@ -30,7 +34,7 @@ Search finds the corrected name, not the model's name.
 
 ![Honeycomb at clue one in the light theme](screenshots/honeycomb.png)
 
-Select the game icon next to the page title. The game starts at once with up to ten random species.
+Select the hexagon icon next to the page title. The game starts at once with up to ten random species.
 Drag the tiles to turn the board. Select **Guess now** to choose an answer.
 The photo sharpens in sixteen steps. Move the slider or press an arrow key to go one clue forward or back.
 Select the music icon to change the track or turn off the music.
@@ -41,7 +45,8 @@ At the end, select **Play again** or **Back to Species**.
 ## Save a round
 
 Select the download icon in the player bar. The MP4 contains all clues and the answer, even if you guessed early.
-It includes the PixdeX opening and closing cards. It does not show the album name.
+It includes the PixdeX opening and closing cards. The answer card shows the species name and the album name.
+In album mode it shows only the album name.
 
 Portrait photos use 1080 × 1920. Landscape and square photos use 1920 × 1080.
 The control appears only if the browser can encode that format.
