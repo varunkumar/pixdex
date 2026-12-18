@@ -13,6 +13,9 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md).
 | `agent/src/species/identify.ts` | `identifySpecies`, shared by indexing and backfill |
 | `agent/src/species/driveReader.ts` | Reads Drive originals for the backfill |
 | Migration `0020_species.sql` | `photos.species`, `photos.species_model` |
+| Migration `0033_species.sql` | `photos.user_species`, `species_photos`, `species_covers`, their triggers |
+| `worker/src/db/species.ts`, `worker/src/routes/species.ts` | Effective species, filter SQL, the routes below |
+| `src/components/species/` | List, detail page, `SpeciesPicker`, `SpeciesEditor` (in `PhotoTags`) |
 
 ## Rules
 
@@ -21,6 +24,13 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md).
 - Do not index species names when the owner has set `user_subjects`. The owner's words win. Species stay stored.
 - Species routes need the ingest token and stay out of the proxy allowlist.
 - Only region names go to GBIF. Species lists stay local.
+- `photos.user_species` is the owner's override: NULL is no override, `'[]'` is "Not an animal". Only
+  `PUT` and `DELETE /photos/species` write it. The agent and ingest never do.
+- `species_photos` is derived. Only triggers write it. The override wins over `photos.species` and has score 1.
+- Read species through `effectiveSpecies` (`serializePhoto`) and `species_photos`.
+  Do not read `photos.species` for a page.
+- The species cover is per viewer (`species_covers`). It is a display choice, so it needs no owner check.
+- A batch change of species is one `guardedWrite`. A photo that the viewer does not own gives 403 for the whole batch.
 
 ## Behaviour
 
@@ -65,6 +75,23 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md).
 - It writes in batches of 25.
 - A missing file, or a Drive photo without a login, stays pending. Five failures in a row stop the run.
 
+### Pages and routes
+
+| Route | Contents |
+|---|---|
+| `GET /species` | List: `sort` (`name`, `count`), `q`, `limit` (48 at most), `offset`. Score 0.9 or more. Cached 120 s for each viewer |
+| `GET /species/:name` | One species by scientific name, with `canEdit`. 404 if the viewer sees no photo of it |
+| `PUT /species/:name/cover` | The viewer's cover. The photo must be visible and have this species |
+| `PUT`, `DELETE /photos/species` | Set or reset the override for up to 200 photos the viewer owns |
+| `GET /species/suggest?q=` | Names for the picker, from `species_photos` |
+| `GET /species/honeycomb` | Rounds for the game. See [honeycomb](honeycomb.md) |
+
+- The list cache is `insights_cache` topic `species`. The owner's own species write drops it. Other viewers see the
+  change after 120 s.
+- The list `common` name is the name on the best rated photo of that species.
+- `/wildlife` redirects to `/species`. Migration 0033 drops `idx_wildlife`, which the old page used.
+- Species pages need the signed-in viewer's access scope on each read. An invisible album gives no rows.
+
 ## Costs
 
 - Worker CPU: a short JSON parse and string build per photo. No embeddings, no loops over table size.
@@ -74,3 +101,7 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md).
 - Search and timeline queries are unchanged. `search_text` and `search_primary` are slightly longer.
 - Agent time: about 3 to 5 s per photo.
 - First run: use `--limit 200`, then check `wrangler d1 insights` before you scale up.
+- `GET /species`: about 1 `species_photos` row and 1 photos probe for each visible species photo, once for each viewer
+  in 120 s. A species write adds 1 `photos` update and the trigger rewrites that photo's `species_photos` rows.
+- `GET /species/suggest`: a LIKE scan of `species_photos`, because no index serves a substring match.
+- Production CPU is not measured. Use `wrangler tail` and `wrangler d1 insights`.
