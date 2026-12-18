@@ -65,7 +65,7 @@ const router = createBrowserRouter([
       { path: '/people/:id/mosaic', lazy: async () => ({ Component: (await import('./components/mosaic/MosaicPage')).default }) },
       { path: '/daily', element: <DailySuggestion /> },
       { path: '/wildlife', element: <Navigate to="/species" replace /> },
-      { path: '/species', lazy: async () => ({ Component: (await import('./components/wildlife/Wildlife')).default }) },
+      { path: '/species', lazy: async () => ({ Component: (await import('./components/species/Species')).default }) },
       // Their own chunk: only a user who opens a journey loads the map library.
       { path: '/journeys', lazy: async () => ({ Component: (await import('./components/journey/JourneysPage')).default }) },
       { path: '/journeys/:id', lazy: async () => ({ Component: (await import('./components/journey/JourneyEditor')).default }) },
