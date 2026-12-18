@@ -240,7 +240,7 @@ export function primaryTextForRow(row: PhotoRow): string {
     tags: eff.tags,
     colors: parseJsonArray(row.colors) as string[],
     shortCaption: eff.shortCaption ?? undefined,
-    species: speciesWords(effectiveSpecies(row), row.user_subjects),
+    species: speciesWords(effectiveSpecies(row), row.user_species != null ? null : row.user_subjects),
   });
 }
 
@@ -260,7 +260,7 @@ export function searchTextForRow(row: PhotoRow): string {
     cameraMake: row.camera_make ?? undefined,
     cameraModel: row.camera_model ?? undefined,
     lensModel: row.lens_model ?? undefined,
-    species: speciesWords(effectiveSpecies(row), row.user_subjects),
+    species: speciesWords(effectiveSpecies(row), row.user_species != null ? null : row.user_subjects),
   });
 }
 
