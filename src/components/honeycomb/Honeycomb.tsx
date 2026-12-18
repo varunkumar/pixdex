@@ -1,5 +1,6 @@
 import './honeycomb.css';
-import { MdDownload, MdQuiz } from 'react-icons/md';
+import { MdDownload } from 'react-icons/md';
+import { TbHexagons } from 'react-icons/tb';
 import { Link } from 'react-router-dom';
 import BackLink from '../BackLink';
 import { useShowExport } from '../mosaic/useShowExport';
@@ -263,7 +264,7 @@ function Round({
                           setGuess(true);
                         }}
                       >
-                        <MdQuiz size={24} />
+                        <TbHexagons size={24} />
                       </Control>
                     )}
                     {done && (
