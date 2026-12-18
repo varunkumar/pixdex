@@ -255,3 +255,120 @@ export async function putSpeciesCoverRoute(c: Ctx) {
     .run();
   return c.json({ scientific: name, photoId: parsed.data.photoId });
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Honeycomb rounds
+// ---------------------------------------------------------------------------------------------------------------------
+
+const ROUNDS = 10;
+const PROBES = 40;
+/** In the random game a photo must have exactly one species with at least this score (an override has 1). */
+export const HONEYCOMB_MIN_SCORE = 0.95;
+
+interface Round {
+  photo: { id: string; album: string; source: string; thumbnailUrl: string; rating: number | null };
+  answer: string;
+  choices: string[];
+}
+
+function shuffle<T>(items: T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+interface Hit {
+  scientific: string;
+  common: string;
+  score: number;
+  cnt: number;
+  id: string;
+  album: string;
+  source: string;
+  content_hash: string;
+  rating: number | null;
+}
+
+const photoOf = (h: Pick<Hit, 'id' | 'album' | 'source' | 'content_hash' | 'rating'>) => ({
+  id: h.id,
+  album: h.album,
+  source: h.source,
+  thumbnailUrl: `/thumbnails/${h.content_hash}`,
+  rating: h.rating,
+});
+
+/**
+ * `GET /species/honeycomb[?species=<scientific>]`: up to 10 rounds. Without `species`: one photo for each of random
+ * species, and the player names the species. With it: random photos of that species, and the player names the album.
+ *
+ * Random picks use at most 40 single-row probes in one batch (a random rowid, then the next qualifying row), never
+ * ORDER BY random() over a table. Cost: one MAX(rowid), then at most 40 probes of about 1 species_photos row, 1 photos
+ * row and 1 albums row each, plus one albums read in album mode.
+ */
+export async function honeycombRoute(c: Ctx) {
+  const user = userOf(c);
+  const access = photoAccess(user, 'p');
+  const species = c.req.query('species');
+  const select = `p.id AS id, p.album AS album, p.source AS source, p.content_hash AS content_hash, ${COMBINED_SCORE_SQL} AS rating`;
+
+  if (species !== undefined) {
+    const sql = `SELECT ${select} FROM species_photos sp JOIN photos p ON p.id = sp.photo_id${access.join}
+      WHERE sp.scientific = ? AND sp.photo_id >= ? AND p.content_hash > ''${access.where} ORDER BY sp.photo_id LIMIT 1`;
+    const probes = Array.from({ length: PROBES }, (_, i) =>
+      c.env.DB.prepare(sql).bind(species, i === 0 ? '' : crypto.randomUUID(), ...access.params)
+    );
+    const visible = scopeFor(user, 'name');
+    const [albums, ...answers] = await c.env.DB.batch<Record<string, unknown>>([
+      c.env.DB.prepare(`SELECT name FROM albums WHERE 1 = 1${visible.sql}`).bind(...visible.params),
+      ...probes,
+    ]);
+    const names = (albums.results as { name: string }[]).map((r) => r.name);
+    const seen = new Map<string, Hit>();
+    for (const a of answers) {
+      const h = a.results[0] as unknown as Hit | undefined;
+      if (h) seen.set(h.id, h);
+    }
+    const hits = shuffle([...seen.values()]);
+    // One round for each album first, so the answers differ, then the rest.
+    const firstOfAlbum = new Set<string>();
+    const ordered = [...hits.filter((h) => !firstOfAlbum.has(h.album) && firstOfAlbum.add(h.album)), ...hits.filter((h) => !firstOfAlbum.has(h.id))];
+    const picked = [...new Map(ordered.map((h) => [h.id, h])).values()].slice(0, ROUNDS);
+    if (names.length < 2) return c.json({ rounds: [] });
+    const inSpecies = new Set(hits.map((h) => h.album));
+    const rounds: Round[] = picked.map((h) => {
+      const others = names.filter((n) => n !== h.album);
+      const near = shuffle(others.filter((n) => inSpecies.has(n)));
+      const far = shuffle(others.filter((n) => !inSpecies.has(n)));
+      const choices = shuffle([h.album, ...[...near, ...far].slice(0, 3)]);
+      return { photo: photoOf(h), answer: h.album, choices };
+    });
+    return c.json({ rounds });
+  }
+
+  const max = await c.env.DB.prepare('SELECT MAX(rowid) AS m FROM species_photos').first<{ m: number | null }>();
+  if (!max?.m) return c.json({ rounds: [] });
+  const sql = `SELECT sp.scientific AS scientific, sp.common AS common, sp.score AS score,
+      (SELECT COUNT(*) FROM species_photos x WHERE x.photo_id = sp.photo_id) AS cnt, ${select}
+    FROM species_photos sp JOIN photos p ON p.id = sp.photo_id${access.join}
+    WHERE sp.rowid >= ? AND p.content_hash > ''${access.where} LIMIT 1`;
+  const answers = await c.env.DB.batch<Record<string, unknown>>(
+    Array.from({ length: PROBES }, () => c.env.DB.prepare(sql).bind(1 + Math.floor(Math.random() * max.m!), ...access.params))
+  );
+  const hits = answers.map((a) => a.results[0] as unknown as Hit | undefined).filter((h): h is Hit => !!h);
+  // Every species seen is a possible wrong choice. The answers need a confident photo with that one species only.
+  const pool = [...new Set(hits.map((h) => h.common))];
+  const bySpecies = new Map<string, Hit>();
+  for (const h of shuffle(hits)) {
+    if (h.cnt === 1 && h.score >= HONEYCOMB_MIN_SCORE && !bySpecies.has(h.scientific)) bySpecies.set(h.scientific, h);
+  }
+  if (pool.length < 4) return c.json({ rounds: [] });
+  const rounds: Round[] = [...bySpecies.values()].slice(0, ROUNDS).map((h) => ({
+    photo: photoOf(h),
+    answer: h.common,
+    choices: shuffle([h.common, ...shuffle(pool.filter((n) => n !== h.common)).slice(0, 3)]),
+  }));
+  return c.json({ rounds });
+}

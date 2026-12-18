@@ -42,7 +42,8 @@ const ALLOWED_PATHS = [
   /^timeline$/,
   /^timeline\/buckets$/,
   /^albums$/,
-  /^wildlife$/,
+  // Random Honeycomb rounds.
+  /^species\/honeycomb$/,
   // Species names for the species picker.
   /^species\/suggest$/,
   // The species list and one species by scientific name (URL-encoded).
