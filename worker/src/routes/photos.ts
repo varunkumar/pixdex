@@ -163,8 +163,7 @@ export async function getAlbumsRoute(c: Context<{ Bindings: Env }>) {
   // it takes one slot of page 1, and `total` counts it. Every page then needs to know that, so the summary runs on each
   // list page (+1 statement, bounded by the favourites cap; see favouritesSummary). The real albums are read from
   // offset-1 with one extra row, and the page is cut to `limit` below.
-  // Favourites has no index time, so the "indexed" sort leaves it out of the list.
-  const wantsFavourites = isFavouritesAlbum(only) || (!only && c.req.query('sort') !== 'indexed');
+  const wantsFavourites = !only || isFavouritesAlbum(only);
   const realOffset = only ? offset : Math.max(offset - 1, 0);
   const realLimit = only ? limit : limit + 1;
   const [rows, totalRow, favourites] = await Promise.all([
