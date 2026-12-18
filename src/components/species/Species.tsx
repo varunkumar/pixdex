@@ -1,8 +1,7 @@
 import { ActionIcon, Button, Group, SimpleGrid, Stack, Text, TextInput, Title, Tooltip } from '@mantine/core';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import { MdQuiz } from 'react-icons/md';
-import { TbPhoto } from 'react-icons/tb';
+import { TbHexagons, TbPhoto } from 'react-icons/tb';
 import { Link } from 'react-router-dom';
 import { useRememberAddress } from '../../hooks/useLastAddress';
 import { PAGE_SIZES, useListParams } from '../../hooks/useListParams';
@@ -64,7 +63,7 @@ const Species = () => {
               variant="light"
               aria-label="Play Honeycomb"
             >
-              <MdQuiz size={20} />
+              <TbHexagons size={20} />
             </ActionIcon>
           </Tooltip>
         )}

@@ -30,6 +30,13 @@ describe('WorkerApiClient species methods', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/species/Panthera%20tigris/cover', { method: 'PUT', headers: json, body: '{"photoId":"p1"}' });
   });
 
+  it('removeSpecies DELETEs the encoded name until nothing remains and adds up the counts', async () => {
+    fetchMock.mockResolvedValueOnce(ok({ updated: 200, remaining: true })).mockResolvedValueOnce(ok({ updated: 5, remaining: false }));
+    expect(await client.removeSpecies('Axis axis')).toBe(205);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledWith('/api/species/Axis%20axis', { method: 'DELETE', headers: json, body: '{}' });
+  });
+
   it('setPhotoSpecies PUTs the ids and the species, or null for "Not an animal"', async () => {
     fetchMock.mockResolvedValue(ok({ updated: 2 }));
     expect(await client.setPhotoSpecies(['a', 'b'], { common: 'Tiger', scientific: 'Panthera tigris' })).toBe(2);

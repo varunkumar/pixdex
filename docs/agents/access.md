@@ -84,7 +84,7 @@ Only these routes go through. `/ingest/*` is never reachable. `GET access/photo/
 | GET | `admin/requests`, `journeys`, `journeys/:id` (also `journeys/photos`) |
 | PUT | `photos/species`, `species/:name/cover`, `albums/cover`, `albums/shares`, `albums/framing`, `albums/place`, `people/:id/label`, `journeys/:id` |
 | PATCH | `photos/:id`, `people/:id` |
-| DELETE | `photos/species`, `people/:id`, `people/:id/label`, `journeys/:id` |
+| DELETE | `photos/species`, `species/:name`, `people/:id`, `people/:id/label`, `journeys/:id` |
 | POST | `journeys`, `people`, `people/:id/faces`, `people/:id/match`, `people/:id/cover`, `people/:id/auto-faces/review` |
 | POST | `faces/:id/assign`, `faces/:id/reject`, `faces/:id/unassign`, `faces/ignore`, `faces/restore` |
 | POST | `admin/requests/:id/approve`, `deny`, `revoke` |

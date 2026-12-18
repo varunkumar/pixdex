@@ -82,6 +82,7 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md).
 | `GET /species` | List: `sort` (`name`, `count`), `q`, `limit` (48 at most), `offset`. Score 0.9 or more. Cached 120 s for each viewer |
 | `GET /species/:name` | One species by scientific name, with `canEdit`. 404 if the viewer sees no photo of it |
 | `PUT /species/:name/cover` | The viewer's cover. The photo must be visible and have this species |
+| `DELETE /species/:name` | Mark the viewer's photos of one species as "Not an animal", 200 for each call; the client loops while `remaining`. 404 unseen, 403 for a non-owner |
 | `PUT`, `DELETE /photos/species` | Set or reset the override for up to 200 photos the viewer owns |
 | `GET /species/suggest?q=` | Names for the picker, from `species_photos` |
 | `GET /species/honeycomb` | Rounds for the game. See [honeycomb](honeycomb.md) |

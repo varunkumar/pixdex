@@ -18,6 +18,7 @@ import { INTRO_MS } from '../../mosaic/timeline';
 import { createSoundtrack, type Soundtrack } from '../../mosaic/music/soundtrack';
 import { TRACKS, type TrackId } from '../../mosaic/music/tracks';
 import { slideSpans } from '../../slideshow/timeline';
+import { Control } from '../mosaic/MosaicControls';
 import TimelineBar from '../mosaic/TimelineBar';
 import { MusicPanel } from '../mosaic/ShowControls';
 import { blocks, moment, REVEAL, sizes, STEP, TOTAL } from './timeline';
@@ -255,16 +256,15 @@ function Round({
                 actions={
                   <>
                     {!revealed && choices.length > 1 && (
-                      <Button
-                        size="sm"
-                        leftSection={<MdQuiz />}
+                      <Control
+                        label="Guess now"
                         onClick={() => {
                           pause();
                           setGuess(true);
                         }}
                       >
-                        Guess now
-                      </Button>
+                        <MdQuiz size={24} />
+                      </Control>
                     )}
                     {done && (
                       <Button size="sm" onClick={() => output.guard.confirm(next)}>
@@ -281,17 +281,15 @@ function Round({
                       }}
                     />
                     {output.choice && (
-                      <Button
-                        size="sm"
-                        variant="light"
-                        leftSection={<MdDownload size={16} />}
+                      <Control
+                        label="Download video"
                         onClick={() => {
                           pause();
                           output.downloadVideo(output.choice!);
                         }}
                       >
-                        Download video
-                      </Button>
+                        <MdDownload size={24} />
+                      </Control>
                     )}
                   </>
                 }
