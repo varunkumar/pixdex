@@ -35,7 +35,7 @@ import type { Journey, JourneyAlbumPhotos, JourneyBody, JourneySummary } from '.
 import type { Framing } from '../framing';
 
 export type PhotoSort = 'date' | 'name' | 'rating';
-export type AlbumSort = 'date' | 'name' | 'count' | 'rating' | 'indexed';
+export type AlbumSort = 'date' | 'name' | 'count' | 'rating';
 
 export interface SearchParams {
   q?: string;
