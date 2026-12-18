@@ -2,7 +2,9 @@ import type { Context } from 'hono';
 import * as z from 'zod/mini';
 import type { Env } from '../types';
 import { userOf } from '../access';
-import { scopeFor } from '../db/visibility';
+import { photoAccess, scopeFor } from '../db/visibility';
+import { COMBINED_SCORE_SQL } from '../db/rating';
+import { cachedText } from '../insights/common';
 import { primaryTextForRow, searchTextForRow, type PhotoRow } from '../db/photos';
 
 const MAX_IDS = 200;
@@ -63,6 +65,8 @@ async function writeOverride(c: Ctx, ids: string[], value: string | null) {
       row.id
     );
   });
+  // The owner's own cached species list is stale now: drop it so the next read builds it again.
+  statements.push(c.env.DB.prepare("DELETE FROM insights_cache WHERE topic = 'species'"));
   await c.env.DB.batch(statements);
   return c.json({ updated: owned.rows.length });
 }
@@ -104,4 +108,150 @@ export async function suggestSpeciesRoute(c: Ctx) {
     .bind(prefix, prefix, like, like, ...scope.params)
     .all<{ scientific: string; common: string }>();
   return c.json({ species: result.results.map((r) => ({ common: r.common, scientific: r.scientific })) });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// List, detail and cover
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The species list and its counts use only confident matches: the model's score is at least this (an override has 1). */
+export const LIST_MIN_SCORE = 0.9;
+/**
+ * The full list of one viewer is cached in insights_cache (topic `species`) for this many seconds. The owner's own
+ * species edits delete the rows at once; other viewers see a change within this time.
+ */
+export const LIST_TTL_SECONDS = 120;
+const LIST_VERSION = 1;
+
+interface Summary {
+  scientific: string;
+  common: string;
+  photoCount: number;
+  albumCount: number;
+  cover: { photoId: string; thumbnailUrl: string };
+}
+
+/**
+ * Every species the viewer can see, built by two grouped reads over species_photos joined to photos: counts, and the
+ * best photo (combined rating) with its common name. Reads about one row for each visible photo that has a species.
+ */
+async function buildList(c: Ctx): Promise<Summary[]> {
+  const scope = scopeFor(userOf(c), 'p.album');
+  const [counts, tops] = await c.env.DB.batch<Record<string, unknown>>([
+    c.env.DB.prepare(
+      `SELECT sp.scientific AS scientific, COUNT(*) AS n, COUNT(DISTINCT p.album) AS albums
+       FROM species_photos sp JOIN photos p ON p.id = sp.photo_id
+       WHERE sp.score >= ${LIST_MIN_SCORE} AND p.content_hash > ''${scope.sql} GROUP BY sp.scientific`
+    ).bind(...scope.params),
+    c.env.DB.prepare(
+      `SELECT scientific, common, id, content_hash FROM (
+         SELECT sp.scientific AS scientific, sp.common AS common, p.id AS id, p.content_hash AS content_hash,
+                ROW_NUMBER() OVER (PARTITION BY sp.scientific ORDER BY ${COMBINED_SCORE_SQL} DESC, p.id) AS rn
+         FROM species_photos sp JOIN photos p ON p.id = sp.photo_id
+         WHERE sp.score >= ${LIST_MIN_SCORE} AND p.content_hash > ''${scope.sql})
+       WHERE rn = 1`
+    ).bind(...scope.params),
+  ]);
+  const top = new Map((tops.results as { scientific: string; common: string; id: string; content_hash: string }[]).map((r) => [r.scientific, r]));
+  const out: Summary[] = [];
+  for (const r of counts.results as { scientific: string; n: number; albums: number }[]) {
+    const t = top.get(r.scientific);
+    if (!t) continue;
+    out.push({
+      scientific: r.scientific,
+      common: t.common,
+      photoCount: r.n,
+      albumCount: r.albums,
+      cover: { photoId: t.id, thumbnailUrl: `/thumbnails/${t.content_hash}` },
+    });
+  }
+  return out;
+}
+
+/** The viewer's own covers for these species, kept only when the photo is visible and still has the species. */
+async function viewerCovers(c: Ctx, names: string[]): Promise<Map<string, { photoId: string; thumbnailUrl: string }>> {
+  if (names.length === 0) return new Map();
+  const user = userOf(c);
+  const scope = scopeFor(user, 'p.album');
+  const { results } = await c.env.DB.prepare(
+    `SELECT sc.scientific AS scientific, p.id AS id, p.content_hash AS content_hash
+     FROM species_covers sc
+     JOIN species_photos sp ON sp.photo_id = sc.photo_id AND sp.scientific = sc.scientific
+     JOIN photos p ON p.id = sc.photo_id
+     WHERE sc.user_email = ? AND sc.scientific IN (SELECT value FROM json_each(?)) AND p.content_hash > ''${scope.sql}`
+  )
+    .bind(user.email, JSON.stringify(names), ...scope.params)
+    .all<{ scientific: string; id: string; content_hash: string }>();
+  return new Map(results.map((r) => [r.scientific, { photoId: r.id, thumbnailUrl: `/thumbnails/${r.content_hash}` }]));
+}
+
+/** `GET /species?sort=name|count&q=&limit=&offset=`: the species of the visible photos, a page of at most 48. */
+export async function listSpeciesRoute(c: Ctx) {
+  const sort = c.req.query('sort') === 'count' ? 'count' : 'name';
+  const q = (c.req.query('q') ?? '').trim().toLowerCase().slice(0, 80);
+  const limit = Math.min(Math.max(Math.floor(Number(c.req.query('limit'))) || 24, 1), 48);
+  const offset = Math.max(Math.floor(Number(c.req.query('offset'))) || 0, 0);
+  const user = userOf(c);
+  const bucket = String(Math.floor(Date.now() / (LIST_TTL_SECONDS * 1000)));
+  const text = await cachedText(c.env.DB, user.email, 'species', bucket, LIST_VERSION, async () => JSON.stringify(await buildList(c)));
+  let all = JSON.parse(text) as Summary[];
+  if (q) all = all.filter((s) => s.common.toLowerCase().includes(q) || s.scientific.toLowerCase().includes(q));
+  const byName = (a: Summary, b: Summary) => a.common.localeCompare(b.common, 'en', { sensitivity: 'base' }) || a.scientific.localeCompare(b.scientific);
+  all.sort(sort === 'count' ? (a, b) => b.photoCount - a.photoCount || byName(a, b) : byName);
+  const page = all.slice(offset, offset + limit);
+  const covers = await viewerCovers(c, page.map((s) => s.scientific));
+  return c.json({ species: page.map((s) => ({ ...s, cover: covers.get(s.scientific) ?? s.cover })), total: all.length });
+}
+
+/** `GET /species/:name`: one species with counts, the viewer's cover and canEdit. 404 when the viewer sees no photo. */
+export async function getSpeciesRoute(c: Ctx) {
+  const name = c.req.param('name') ?? '';
+  const user = userOf(c);
+  const access = photoAccess(user, 'p');
+  const base = `FROM species_photos sp JOIN photos p ON p.id = sp.photo_id${access.join} WHERE sp.scientific = ? AND p.content_hash > ''${access.where}`;
+  const [stats, top] = await c.env.DB.batch<Record<string, unknown>>([
+    c.env.DB.prepare(
+      `SELECT COUNT(*) AS n, COUNT(DISTINCT p.album) AS albums, COALESCE(MAX(va.owner_email = ?), 0) AS can_edit ${base} AND sp.score >= ${LIST_MIN_SCORE}`
+    ).bind(user.email, name, ...access.params),
+    c.env.DB.prepare(
+      `SELECT sp.common AS common, p.id AS id, p.content_hash AS content_hash ${base} AND sp.score >= ${LIST_MIN_SCORE}
+       ORDER BY ${COMBINED_SCORE_SQL} DESC, p.id LIMIT 1`
+    ).bind(name, ...access.params),
+  ]);
+  const s = stats.results[0] as { n: number; albums: number; can_edit: number };
+  const t = top.results[0] as { common: string; id: string; content_hash: string } | undefined;
+  if (!s || s.n === 0 || !t) return c.text('Not Found', 404);
+  const own = (await viewerCovers(c, [name])).get(name);
+  return c.json({
+    scientific: name,
+    common: t.common,
+    photoCount: s.n,
+    albumCount: s.albums,
+    cover: own ?? { photoId: t.id, thumbnailUrl: `/thumbnails/${t.content_hash}` },
+    canEdit: s.can_edit === 1,
+  });
+}
+
+const coverBody = z.object({ photoId: z.string().check(z.minLength(1), z.maxLength(128)) });
+
+/** `PUT /species/:name/cover`: the viewer's own cover. Any viewer may set it: it is a display choice, like the favourites cover. */
+export async function putSpeciesCoverRoute(c: Ctx) {
+  const parsed = coverBody.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: z.flattenError(parsed.error) }, 400);
+  const name = c.req.param('name') ?? '';
+  const user = userOf(c);
+  const access = photoAccess(user, 'p');
+  const found = await c.env.DB.prepare(
+    `SELECT 1 AS ok FROM species_photos sp JOIN photos p ON p.id = sp.photo_id${access.join} WHERE sp.photo_id = ? AND sp.scientific = ?${access.where}`
+  )
+    .bind(parsed.data.photoId, name, ...access.params)
+    .first();
+  if (!found) return c.text('Not Found', 404);
+  await c.env.DB.prepare(
+    `INSERT INTO species_covers (user_email, scientific, photo_id) VALUES (?, ?, ?)
+     ON CONFLICT(user_email, scientific) DO UPDATE SET photo_id = excluded.photo_id`
+  )
+    .bind(user.email, name, parsed.data.photoId)
+    .run();
+  return c.json({ scientific: name, photoId: parsed.data.photoId });
 }
