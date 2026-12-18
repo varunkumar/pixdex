@@ -32,10 +32,12 @@ export function videoFrames(
   bg.addColorStop(1, '#071613');
   const center = tall ? width / 2 : width * 0.19;
   const max = tall ? width * 0.9 : width * 0.33;
-  function text(value: string, y: number, size: number, color: string) {
+  function text(value: string, y: number, size: number, color: string, heading = false) {
     ctx.textAlign = 'center';
     ctx.fillStyle = color;
-    ctx.font = size + 'px Georgia, serif';
+    ctx.font = heading
+      ? `700 ${size}px 'Bricolage Grotesque', system-ui, sans-serif`
+      : `500 ${size}px 'DM Sans', system-ui, sans-serif`;
     ctx.fillText(value, center, y * height, max);
   }
   let held = -1;
@@ -48,8 +50,8 @@ export function videoFrames(
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(scene.draw(t), width - w, (height - h) / 2);
-    text(answer ? 'SIGHTING REVEALED' : 'HONEYCOMB', tall ? 0.095 : 0.36, 36, '#ffca70');
-    text(answer ? round.answer : round.mode === 'album' ? 'Guess the album' : 'Guess the animal', tall ? 0.15 : 0.48, tall ? 82 : 70, '#faf6e9');
+    text(answer ? 'SIGHTING REVEALED' : 'HONEYCOMB', tall ? 0.095 : 0.36, 36, '#ffca70', true);
+    text(answer ? round.answer : round.mode === 'album' ? 'Guess the album' : 'Guess the animal', tall ? 0.15 : 0.48, tall ? 82 : 70, '#faf6e9', true);
     text(
       answer
         ? round.mode === 'album'
