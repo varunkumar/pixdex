@@ -1,7 +1,7 @@
 import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createBrowserRouter, RouterProvider, ScrollRestoration } from 'react-router-dom';
+import { createBrowserRouter, Navigate, RouterProvider, ScrollRestoration } from 'react-router-dom';
 import AdminAccess from './components/AdminAccess';
 import AlbumPhotos from './components/AlbumPhotos';
 import Albums from './components/Albums';
@@ -64,7 +64,8 @@ const router = createBrowserRouter([
       // Its own chunk: only a viewer who opens the mosaic loads the renderer.
       { path: '/people/:id/mosaic', lazy: async () => ({ Component: (await import('./components/mosaic/MosaicPage')).default }) },
       { path: '/daily', element: <DailySuggestion /> },
-      { path: '/wildlife', lazy: async () => ({ Component: (await import('./components/wildlife/Wildlife')).default }) },
+      { path: '/wildlife', element: <Navigate to="/species" replace /> },
+      { path: '/species', lazy: async () => ({ Component: (await import('./components/wildlife/Wildlife')).default }) },
       // Their own chunk: only a user who opens a journey loads the map library.
       { path: '/journeys', lazy: async () => ({ Component: (await import('./components/journey/JourneysPage')).default }) },
       { path: '/journeys/:id', lazy: async () => ({ Component: (await import('./components/journey/JourneyEditor')).default }) },
