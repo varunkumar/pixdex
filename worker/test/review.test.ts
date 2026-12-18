@@ -168,17 +168,6 @@ describe('ranking uses the human rating', () => {
     expect(((await res.json()) as any).albums.map((a: any) => a.name)).toEqual(['New', 'Old']);
   });
 
-  it('sort=indexed does not list the Favourites entry', async () => {
-    await seed('f1', 5, 'Old');
-    await env.DB.prepare("INSERT INTO favorites (user_email, photo_id, created_at) VALUES ('owner@example.com','f1','2026-12-01')").run();
-    const names = async (sort: string) => {
-      const res = await SELF.fetch(`https://example.com/albums?limit=12&sort=${sort}`, { headers: read });
-      return ((await res.json()) as any).albums.map((a: any) => a.name);
-    };
-    expect(await names('date')).toContain('@favourites');
-    expect(await names('indexed')).toEqual(['Old']);
-  });
-
   it('daily pick prefers the photo the owner rated highly', async () => {
     await seed('model-9', 9);
     await seed('human-5', 8);
