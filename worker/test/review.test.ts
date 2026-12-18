@@ -160,6 +160,14 @@ describe('ranking uses the human rating', () => {
     expect(((await res.json()) as any).albums.map((a: any) => a.name)).toEqual(['High', 'Low']);
   });
 
+  it('sort=indexed puts the album with the newest indexed photo first', async () => {
+    await seed('o1', 5, 'Old');
+    await seed('n1', 5, 'New');
+    await env.DB.prepare("UPDATE photos SET last_indexed = '2026-12-01T00:00:00.000Z' WHERE id = 'n1'").run();
+    const res = await SELF.fetch('https://example.com/albums?limit=12&sort=indexed', { headers: read });
+    expect(((await res.json()) as any).albums.map((a: any) => a.name)).toEqual(['New', 'Old']);
+  });
+
   it('daily pick prefers the photo the owner rated highly', async () => {
     await seed('model-9', 9);
     await seed('human-5', 8);
