@@ -255,6 +255,31 @@ export interface MatchResponse {
 }
 
 /** Dashboard insights. The fact types mirror worker/src/insights/types.ts: change both together. */
+/** A species name pair: the scientific name is the key (`species=`, the route and the cover). */
+export interface SpeciesChoice {
+  common: string;
+  scientific: string;
+}
+
+/** One card of the Species page. */
+export interface SpeciesSummary extends SpeciesChoice {
+  photoCount: number;
+  albumCount: number;
+  cover: { photoId: string; thumbnailUrl: string };
+}
+
+/** The page of one species; `canEdit` is true when the viewer owns an album that holds it. */
+export interface SpeciesDetail extends SpeciesSummary {
+  canEdit: boolean;
+}
+
+/** One Honeycomb round: guess `answer` among `choices`. The answer is a common name, or an album name on a species page. */
+export interface HoneycombRound {
+  photo: { id: string; album: string; source: string; thumbnailUrl: string; rating: number | null };
+  answer: string;
+  choices: string[];
+}
+
 export type InsightTopic = 'time' | 'gear' | 'wildlife' | 'people' | 'places';
 
 /** A span of years and its busiest month (1 to 12). */
