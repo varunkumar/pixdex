@@ -7,7 +7,7 @@ export function board(
   pic: HTMLImageElement,
   reduced: boolean,
   output?: { width: number; height: number },
-  /** The page theme. The video is always drawn on a dark background. */
+  /** The page theme. The video uses the theme of the page that exports it. */
   scheme: 'light' | 'dark' = 'dark'
 ) {
   const dark = scheme === 'dark';

@@ -24,7 +24,8 @@ Read this file before you change the Honeycomb game, its rounds route or its vid
 - Keep 16 grids. A step is at most 1.35 times the one before it. The test fails on a bigger jump.
 - Use theme colours and the shared controls. The video button is a themed `Button`.
   The overlay `Control` stays for dark shows.
-- `board()` takes a `scheme`. Light has neutral gray tiles. The video always uses the dark scheme.
+- `board()` takes a `scheme`. Light has neutral gray tiles.
+  The video uses the page theme: body, stage, text and accent (`LOOK` in `video.ts`). The two cards stay dark.
 - Video text uses the app fonts: Bricolage Grotesque for headings, DM Sans for the rest. Do not use a serif font.
 - Load Three.js only when the game opens. Use one original and prefetch one more. Never include private photos in mocks.
 
