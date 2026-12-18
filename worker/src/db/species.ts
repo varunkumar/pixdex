@@ -3,6 +3,8 @@ import type { SpeciesEntry } from './photos';
 // Filter by species (`species=<scientific name>`): photos whose effective species (the owner's override, else the model's)
 // include that scientific name. They come from species_photos, which triggers keep in step. The name is always bound.
 export const MAX_SPECIES_NAME = 200;
+/** The species list, its counts and the `species=` filter use only confident matches: score at least this (an override has 1). */
+export const LIST_MIN_SCORE = 0.9;
 
 function parseList(text: string | null | undefined): unknown[] | null {
   if (text == null) return null;
@@ -33,7 +35,7 @@ export function speciesFilterSql(scientific: string | undefined): { sql: string;
   const name = (scientific ?? '').trim();
   if (!name || name.length > MAX_SPECIES_NAME) return { sql: '', params: [] };
   return {
-    sql: ` AND photos.id IN (SELECT photo_id FROM species_photos WHERE scientific = ?)`,
+    sql: ` AND photos.id IN (SELECT photo_id FROM species_photos WHERE scientific = ? AND score >= ${LIST_MIN_SCORE})`,
     params: [name],
   };
 }
