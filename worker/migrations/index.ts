@@ -272,6 +272,16 @@ BEGIN SELECT RAISE(ABORT, 'emails on access_requests must be lowercase'); END;`,
   'CREATE INDEX IF NOT EXISTS idx_photos_gps_album ON photos (album, latitude, longitude) WHERE latitude IS NOT NULL AND longitude IS NOT NULL AND NOT (latitude = 0 AND longitude = 0);',
   // Mirrors 0032_wildlife.sql.
   "CREATE INDEX IF NOT EXISTS idx_wildlife ON photos(album, id) WHERE content_hash > '' AND CASE WHEN json_valid(species) THEN json_array_length(species) = 1 AND json_extract(species, '$[0].score') >= 0.9 ELSE 0 END;",
+  // Mirrors 0033_species.sql.
+  `ALTER TABLE photos ADD COLUMN user_species TEXT;`,
+  `CREATE TABLE IF NOT EXISTS species_photos ( photo_id TEXT NOT NULL, scientific TEXT NOT NULL, common TEXT NOT NULL, score REAL NOT NULL );`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_species_photos_photo ON species_photos (photo_id, scientific);`,
+  `CREATE INDEX IF NOT EXISTS idx_species_photos ON species_photos (scientific, photo_id);`,
+  `CREATE TABLE IF NOT EXISTS species_covers ( user_email TEXT NOT NULL, scientific TEXT NOT NULL, photo_id TEXT NOT NULL, PRIMARY KEY (user_email, scientific) ) WITHOUT ROWID;`,
+  `INSERT OR IGNORE INTO species_photos (photo_id, scientific, common, score) SELECT photos.id, json_extract(value, '$.scientific'), COALESCE(json_extract(value, '$.common'), json_extract(value, '$.scientific')), CASE WHEN photos.user_species IS NOT NULL THEN 1 ELSE COALESCE(json_extract(value, '$.score'), 0) END FROM photos, json_each(CASE WHEN photos.user_species IS NOT NULL AND json_valid(photos.user_species) THEN photos.user_species WHEN json_valid(photos.species) THEN photos.species ELSE '[]' END) WHERE type = 'object' AND json_extract(value, '$.scientific') IS NOT NULL;`,
+  `CREATE TRIGGER IF NOT EXISTS species_photos_insert AFTER INSERT ON photos BEGIN INSERT OR IGNORE INTO species_photos (photo_id, scientific, common, score) SELECT new.id, json_extract(value, '$.scientific'), COALESCE(json_extract(value, '$.common'), json_extract(value, '$.scientific')), CASE WHEN new.user_species IS NOT NULL THEN 1 ELSE COALESCE(json_extract(value, '$.score'), 0) END FROM json_each(CASE WHEN new.user_species IS NOT NULL AND json_valid(new.user_species) THEN new.user_species WHEN json_valid(new.species) THEN new.species ELSE '[]' END) WHERE type = 'object' AND json_extract(value, '$.scientific') IS NOT NULL; END;`,
+  `CREATE TRIGGER IF NOT EXISTS species_photos_update AFTER UPDATE OF species, user_species ON photos BEGIN DELETE FROM species_photos WHERE photo_id = old.id; INSERT OR IGNORE INTO species_photos (photo_id, scientific, common, score) SELECT new.id, json_extract(value, '$.scientific'), COALESCE(json_extract(value, '$.common'), json_extract(value, '$.scientific')), CASE WHEN new.user_species IS NOT NULL THEN 1 ELSE COALESCE(json_extract(value, '$.score'), 0) END FROM json_each(CASE WHEN new.user_species IS NOT NULL AND json_valid(new.user_species) THEN new.user_species WHEN json_valid(new.species) THEN new.species ELSE '[]' END) WHERE type = 'object' AND json_extract(value, '$.scientific') IS NOT NULL; END;`,
+  `CREATE TRIGGER IF NOT EXISTS species_photos_delete AFTER DELETE ON photos BEGIN DELETE FROM species_photos WHERE photo_id = old.id; END;`,
 ];
 
 export const PHOTOS_MIGRATION_STATEMENTS = [...BASE_MIGRATION_STATEMENTS, ...EXIF_MIGRATION_STATEMENTS];

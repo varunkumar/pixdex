@@ -5,6 +5,7 @@ import { isPhoneCaller } from '../auth';
 import { cameraTime } from '../db/cameraTime';
 import { isFavouritesAlbum } from '../db/favorites';
 import { replacePalettesStatements } from '../db/colors';
+import { effectiveSpecies } from '../db/species';
 import { buildPrimaryText, buildSearchText, effectiveText, ingestPhotoSchema, speciesWords, type PhotoRow } from '../db/photos';
 
 export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
@@ -38,7 +39,7 @@ export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
   }
   // A re-index must not undo the owner's edits, so index their versions when set.
   const edits = await c.env.DB.prepare(
-    'SELECT source, user_caption, user_subjects, user_tags, short_caption, subjects, tags, species, species_model FROM photos WHERE id = ?'
+    'SELECT source, user_caption, user_subjects, user_species, user_tags, short_caption, subjects, tags, species, species_model FROM photos WHERE id = ?'
   )
     .bind(p.id)
     .first<PhotoRow>();
@@ -50,7 +51,10 @@ export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
   // Species the agent sent now replace the stored ones; none sent keeps them (a re-index without the species model must not erase them).
   const species: unknown[] = p.species ?? (edits?.species ? JSON.parse(edits.species) : []);
   const speciesModel = p.speciesModel ?? edits?.species_model ?? null;
-  const speciesIndexed = speciesWords(species, edits?.user_subjects);
+  const speciesIndexed = speciesWords(
+    edits?.user_species != null ? effectiveSpecies({ species: JSON.stringify(species), user_species: edits.user_species }) : species,
+    edits?.user_subjects
+  );
   const searchText = buildSearchText(
     eff ? { ...p, subjects: eff.subjects, tags: eff.tags, shortCaption: eff.shortCaption ?? undefined, species: speciesIndexed } : { ...p, species: speciesIndexed }
   );
