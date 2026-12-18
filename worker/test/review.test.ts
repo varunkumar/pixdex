@@ -67,7 +67,7 @@ describe('PATCH /photos/:id', () => {
     expect(body.shortCaption).toBe('Crested hawk-eagle');
     expect(body.subjects).toEqual(['crested hawk-eagle']);
     expect(body.tags).toEqual(['raptor']);
-    expect(body.overrides).toEqual({ shortCaption: 'Crested hawk-eagle', subjects: ['crested hawk-eagle'], tags: null });
+    expect(body.overrides).toEqual({ shortCaption: 'Crested hawk-eagle', subjects: ['crested hawk-eagle'], species: null, tags: null });
     expect(body.combinedScore).toBeCloseTo(0.7 * 10 + 0.3 * 6);
   });
 
