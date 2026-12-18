@@ -131,6 +131,7 @@ Returns `{ total, photos: [{ id, hash }], next }`: 500 photos at most, for an al
 
 - The name is bound, 200 characters at most. A blank value is ignored.
 - It reads `species_photos` (the effective species, with the owner's override), not the JSON.
+  It keeps only score 0.9 or more (`LIST_MIN_SCORE`), so the photos match the species count.
 - It combines with `album` and other filters with AND, and counts as a filter for the unfiltered-total shortcut.
 
 ## Costs
