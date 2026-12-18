@@ -26,7 +26,7 @@ files stay on your disk or in Google Drive.
 - **Daily pick:** See one of your best nature or wildlife photos each day.
 - **Review:** Give 1 to 5 stars. Correct the title, species and tags.
 - **People:** Name face groups. PixdeX then finds more photos of each person.
-- Compare photos of a species across albums in **[Wildlife](docs/wildlife.md)**. Play Honeycomb.
+- **Species:** Browse the animals in your photos, correct wrong species and play Honeycomb. See [Species](docs/species.md).
 - **Shows:** People Galaxy, face mosaic and album slideshow, with music and video export.
 - **Sharing:** Give other people read access to an album.
 - **Details:** See camera data and GPS, and open the original file.
@@ -49,11 +49,11 @@ Select a preview to open the video with sound.
 |---|---|---|---|
 | [![People Galaxy video](docs/screenshots/galaxy.webp)](docs/screenshots/galaxy.mp4) | [![Album slideshow video](docs/screenshots/slideshow.webp)](docs/screenshots/slideshow.mp4) | [![Face mosaic video](docs/screenshots/mosaic.webp)](docs/screenshots/mosaic.mp4) | <a href="docs/screenshots/journey.mp4"><img src="docs/screenshots/journey.webp" alt="Journey video" width="150"></a> |
 
-Guess the animal in ten steps with **Honeycomb**.
+Guess the animal as the photo sharpens, with **Honeycomb**.
 
 [![Honeycomb video](docs/screenshots/honeycomb.webp)](docs/screenshots/honeycomb.mp4)
 
-See [Shows](docs/shows.md), [Journeys](docs/journeys.md) and [Wildlife](docs/wildlife.md).
+See [Shows](docs/shows.md), [Journeys](docs/journeys.md) and [Species](docs/species.md).
 
 ## Architecture
 

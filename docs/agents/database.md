@@ -52,6 +52,7 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the 
 - `albums` has one row per album: `photo_count`, cover photo and thumbnail hash, `latest_date`, `newest_indexed`,
   `avg_score`.
 - `counters` holds the `photos` total.
+- `species_photos` (migration 0033) has one row for each effective species of a photo. See [species](species.md).
 - `GET /albums`, the album name list and the unfiltered search total read these rows.
 - A write that changes album, date, `last_indexed` or a score recalculates only that album.
 - Relocate (path only) and face scan updates do not fire the triggers.

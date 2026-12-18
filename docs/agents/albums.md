@@ -130,7 +130,7 @@ Returns `{ total, photos: [{ id, hash }], next }`: 500 photos at most, for an al
 ### `species=<scientific name>`
 
 - The name is bound, 200 characters at most. A blank value is ignored.
-- Malformed `species` JSON never matches and never fails (`json_valid`).
+- It reads `species_photos` (the effective species, with the owner's override), not the JSON.
 - It combines with `album` and other filters with AND, and counts as a filter for the unfiltered-total shortcut.
 
 ## Costs
@@ -145,13 +145,11 @@ Not measured on real D1. Measure with `wrangler tail` and `wrangler d1 insights`
 | Save framing | 1 `albums` primary-key read, 1 row written |
 | `/albums/contents` | One `DB.batch` of 7 statements, 0 written, cached 5 minutes in the browser |
 | `/albums/carousel` page | 1 album row and about 1,500 rows read (16,000 photos, local D1), 0 written |
-| `species=` filter | Reads the album's photo rows 2 times (rows and `COUNT`), `json_each` for each photo, in D1 |
+| `species=` filter | One `species_photos` index range plus the album's photo rows (rows and `COUNT`) |
 
 - `/albums/contents` reads the album's photos (`idx_photos_album_cover`) and its faces about 4 times
   (`idx_faces_photo_id`), plus one pass over photo rows for species.
 - The label probe runs once for each people row and cover (400 at most), not once for each face.
 - `worker/test/query-plans.test.ts` shows no scan of `photos` or `faces`.
 - Worker CPU maps at most 200 tiles for each list and 400 cover rows.
-- Worst cases to measure: an album with thousands of faces, and species filtering in a large album.
-- If large albums are slow, add a `photo_species (photo_id, scientific, common, score)` table. See
-  [the design](../superpowers/specs/2026-11-20-album-people-species-design.md).
+- Worst case to measure: an album with thousands of faces.
