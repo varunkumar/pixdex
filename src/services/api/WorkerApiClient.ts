@@ -211,6 +211,17 @@ export class WorkerApiClient {
     return ((await response.json()) as { updated: number }).updated;
   }
 
+  /** Removes a species from all photos in albums the viewer owns, 200 photos for each call. Returns how many changed. */
+  async removeSpecies(scientific: string): Promise<number> {
+    let total = 0;
+    for (;;) {
+      const response = await this.sendJson('DELETE', `/species/${encodeURIComponent(scientific)}`, {});
+      const body = (await response.json()) as { updated: number; remaining: boolean };
+      total += body.updated;
+      if (!body.remaining || body.updated === 0) return total;
+    }
+  }
+
   /** Species names for the picker. */
   async suggestSpecies(q: string): Promise<SpeciesChoice[]> {
     return (await this.getJson<{ species: SpeciesChoice[] }>(`/species/suggest?q=${encodeURIComponent(q)}`)).species;

@@ -2,9 +2,8 @@ import { ActionIcon, Button, Group, Image, Paper, Stack, Text, Title, Tooltip } 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import type { IconType } from 'react-icons';
-import { MdQuiz } from 'react-icons/md';
-import { TbCalendar, TbStar } from 'react-icons/tb';
-import { Link, useParams } from 'react-router-dom';
+import { TbCalendar, TbHexagons, TbStar } from 'react-icons/tb';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useHistoryState } from '../../hooks/useHistoryState';
 import { useLastAddress, useRememberAddress } from '../../hooks/useLastAddress';
 import { PAGE_SIZES, useListParams } from '../../hooks/useListParams';
@@ -47,6 +46,8 @@ const SpeciesPage = () => {
   const [selecting, setSelecting] = useHistoryState<boolean>(`species-selecting:${name}`, false);
   const [changing, setChanging] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const navigate = useNavigate();
 
   const info = useQuery({
     queryKey: ['species', 'one', name],
@@ -78,6 +79,14 @@ const SpeciesPage = () => {
       setChanging(false);
       setConfirming(false);
       refreshSpecies(queryClient);
+    },
+  });
+
+  const remove = useMutation({
+    mutationFn: () => workerApiClient.removeSpecies(name),
+    onSuccess: () => {
+      refreshSpecies(queryClient);
+      navigate(speciesList);
     },
   });
 
@@ -125,7 +134,7 @@ const SpeciesPage = () => {
                   variant="light"
                   aria-label="Play Honeycomb"
                 >
-                  <MdQuiz size={20} />
+                  <TbHexagons size={20} />
                 </ActionIcon>
               </Tooltip>
             )}
@@ -134,8 +143,33 @@ const SpeciesPage = () => {
                 Select photos
               </Button>
             )}
+            {species.canEdit && !selecting && !removing && (
+              <Button size="xs" variant="light" color="red" onClick={() => setRemoving(true)}>
+                Remove species
+              </Button>
+            )}
           </Group>
         </Group>
+      )}
+
+      {species?.canEdit && removing && (
+        <Paper withBorder p="sm">
+          <InlineConfirm
+            message={`Mark all ${species.photoCount} ${species.photoCount === 1 ? 'photo' : 'photos'} of this species as not an animal?`}
+            confirmLabel="Confirm"
+            loading={remove.isPending}
+            onConfirm={() => remove.mutate()}
+            onCancel={() => {
+              setRemoving(false);
+              remove.reset();
+            }}
+          />
+          {remove.error != null && (
+            <Text size="xs" c="red" role="alert">
+              {speciesError(remove.error)}
+            </Text>
+          )}
+        </Paper>
       )}
 
       {species?.canEdit && selecting && (
@@ -143,6 +177,14 @@ const SpeciesPage = () => {
           <Stack gap="xs">
             <Group gap="xs">
               <Text size="sm">{selected.length} selected</Text>
+              <Button
+                size="xs"
+                variant="light"
+                disabled={!photos || photos.length === 0 || change.isPending}
+                onClick={() => setSelected(photos?.map((p) => p.id) ?? [])}
+              >
+                Select all
+              </Button>
               <Button size="xs" variant="light" disabled={selected.length === 0 || change.isPending} onClick={() => setChanging((v) => !v)}>
                 Change species
               </Button>

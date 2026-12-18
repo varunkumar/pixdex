@@ -13,7 +13,8 @@ Check the label before you use a photo. The model can make mistakes.
 - Sort the photos by **Newest first**, **Best rated** or **Alphabetical**. Change the columns and the page size.
 - Select **Set as cover** on a photo to choose the cover. Each person chooses their own cover.
 - Select **Play Honeycomb** to guess the album of a random photo of this species.
-- Select **Select photos** (album owners only), then **Change species** or **Not an animal** for many photos at once.
+- Select **Select photos** (album owners only), then **Select all**, **Change species** or **Not an animal**.
+- Select **Remove species** to mark all photos of this species as not an animal. Only your own albums change.
 
 ## Correct a species
 
@@ -39,7 +40,7 @@ At the end, select **Play again** or **Back to Species**.
 
 ## Save a round
 
-Select **Download video** in the player bar. The MP4 contains all clues and the answer, even if you guessed early.
+Select the download icon in the player bar. The MP4 contains all clues and the answer, even if you guessed early.
 It includes the PixdeX opening and closing cards. It does not show the album name.
 
 Portrait photos use 1080 × 1920. Landscape and square photos use 1920 × 1080.

@@ -813,6 +813,19 @@ function speciesRoutes(req: IncomingMessage, res: ServerResponse, path: string, 
       }
       sendJson(res, 200, { updated: ids.length });
     });
+  const gone = path.match(/^\/species\/([^/]+)$/);
+  if (method === 'DELETE' && gone) {
+    const sci = decodeURIComponent(gone[1]);
+    let updated = 0;
+    for (const m of LIBRARY) {
+      const rest = speciesOf(m).filter((x) => x.scientific !== sci);
+      if (rest.length !== speciesOf(m).length) {
+        SPECIES_OVERRIDE.set(m.photo.id, rest[0] ?? null);
+        updated++;
+      }
+    }
+    return sendJson(res, 200, { updated, remaining: false });
+  }
   if (method === 'GET' && path === '/species/suggest') {
     const q = (url.searchParams.get('q') ?? '').toLowerCase();
     const list = SPECIES.filter((s) => s.common.toLowerCase().includes(q) || s.scientific.toLowerCase().includes(q));

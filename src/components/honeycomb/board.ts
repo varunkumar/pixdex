@@ -71,7 +71,9 @@ export function board(
         if (Math.abs(x) < width / 2 && Math.abs(y) < height / 2) points.push([x, y]);
       }
     const geo = new T.CylinderGeometry(r * 0.966, r * 0.91, 0.12 + r * 0.65, 6).rotateX(Math.PI / 2);
-    const side = new T.MeshStandardMaterial({ color: dark ? 0xad702e : 0xaab1bd, metalness: 0.32, roughness: 0.53 });
+    const side = new T.MeshStandardMaterial(
+      dark ? { color: 0xad702e, metalness: 0.32, roughness: 0.53 } : { color: 0xe3e7ee, metalness: 0, roughness: 0.85 }
+    );
     const face = new T.MeshBasicMaterial(),
       mesh = new T.InstancedMesh(geo, [side, face, side], points.length);
     const c = document.createElement('canvas');

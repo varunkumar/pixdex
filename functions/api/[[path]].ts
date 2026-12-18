@@ -217,7 +217,7 @@ const WRITE_PATHS: Record<'PUT' | 'POST' | 'PATCH' | 'DELETE', RegExp[]> = {
   // Human review of one photo (rating, title, subjects, tags); renaming a person.
   PATCH: [/^photos\/[^/]+$/, /^people\/[^/]+$/],
   // Deleting a person (owner-only); clearing a viewer's own name for a person; removing the viewer's own favourite.
-  DELETE: [/^photos\/species$/, /^people\/[^/]+$/, /^people\/[^/]+\/label$/, /^favorites\/[^/]+$/, /^journeys\/[^/]+$/],
+  DELETE: [/^photos\/species$/, /^species\/[^/]+$/, /^people\/[^/]+$/, /^people\/[^/]+\/label$/, /^favorites\/[^/]+$/, /^journeys\/[^/]+$/],
 };
 
 // Forward one allowed browser write to the Worker with the server-side token.
