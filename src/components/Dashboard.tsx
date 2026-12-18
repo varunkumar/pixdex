@@ -5,9 +5,11 @@ import { Link } from 'react-router-dom';
 import { workerApiClient } from '../services/api/WorkerApiClient';
 import { shortDescription } from '../services/text';
 import { BRAND } from '../theme';
+import AlbumCard from './AlbumCard';
 import InsightsSection from './insights/InsightsSection';
 
 const RECENT_COUNT = 12;
+const RECENT_ALBUMS = 6;
 /** Photos that load at once; the rest wait until they come near the viewport. */
 const EAGER_PHOTOS = 4;
 
@@ -35,6 +37,11 @@ const Dashboard = () => {
     queryFn: () => workerApiClient.searchPage({ limit: RECENT_COUNT }),
   });
 
+  const { data: recentAlbums } = useQuery({
+    queryKey: ['albums-page', 'indexed', RECENT_ALBUMS],
+    queryFn: () => workerApiClient.getAlbumsPage({ limit: RECENT_ALBUMS, sort: 'indexed' }),
+  });
+
   return (
     <Stack gap="lg">
       <Group justify="space-between" align="baseline">
@@ -48,6 +55,19 @@ const Dashboard = () => {
       </Group>
 
       <InsightsSection />
+
+      {recentAlbums && recentAlbums.albums.length > 0 && (
+        <Card withBorder>
+          <Title order={2} size="h4" mb="md">
+            Recently indexed albums
+          </Title>
+          <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="sm">
+            {recentAlbums.albums.map((album, i) => (
+              <AlbumCard key={album.name} album={album} eager={i < EAGER_PHOTOS} />
+            ))}
+          </SimpleGrid>
+        </Card>
+      )}
 
       {recent && recent.results.length > 0 && (
         <Card withBorder>

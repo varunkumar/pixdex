@@ -48,6 +48,7 @@ const ALBUM_ORDER: Record<string, string> = {
   date: 'COALESCE(latest_date, newest_indexed) DESC, name',
   name: 'name COLLATE NOCASE, name',
   count: 'photo_count DESC, name COLLATE NOCASE',
+  indexed: 'newest_indexed DESC, name',
   rating: 'avg_score IS NULL, avg_score DESC, name COLLATE NOCASE',
 };
 
