@@ -142,3 +142,37 @@ describe('GET /species/suggest', () => {
     expect(body.species.length).toBe(10);
   });
 });
+
+describe('DELETE /species/:name', () => {
+  const remove = (name: string, as = OWNER) =>
+    SELF.fetch(`https://example.com/species/${encodeURIComponent(name)}`, {
+      method: 'DELETE',
+      headers: { ...readHeaders(as), 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+
+  it('marks the photos of the owner "not an animal" and keeps the photos of other owners', async () => {
+    const res = await remove('Oriolus kundoo');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ updated: 2, remaining: false });
+    expect(await userSpecies('p1')).toBe('[]');
+    expect(await userSpecies('p2')).toBe('[]');
+    expect(await userSpecies('p3')).toBeNull();
+    expect(await ids('species=' + encodeURIComponent('Oriolus kundoo'))).toEqual(['p3']);
+  });
+
+  it('keeps the other species of a photo', async () => {
+    await run('UPDATE photos SET species = ? WHERE id = ?', JSON.stringify([...oriole, { common: 'Tiger', scientific: 'Panthera tigris', score: 0.99 }]), 'p1');
+    await remove('Oriolus kundoo');
+    expect(JSON.parse((await userSpecies('p1'))!)).toEqual([TIGER]);
+  });
+
+  it('gives 403 to a viewer who owns no album with the species', async () => {
+    expect((await remove('Oriolus kundoo', VIEWER)).status).toBe(403);
+    expect(await userSpecies('p1')).toBeNull();
+  });
+
+  it('gives 404 to a viewer who sees no photo with the species', async () => {
+    expect((await remove('Oriolus kundoo', STRANGER)).status).toBe(404);
+  });
+});

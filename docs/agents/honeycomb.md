@@ -15,6 +15,7 @@ Read this file before you change the Honeycomb game, its rounds route or its vid
 ## Rules
 
 - There is no setup screen. `/species/honeycomb` is always random. `/species/:name/honeycomb` guesses the album.
+- Player controls are icons (`Control`), like the other shows. The light stage has pale tile sides.
 - A random round needs one species with a score of at least 0.95 (an override counts as 1).
   The route gives up to 10 rounds.
 - Return only game fields: photo id, album, source, thumbnail, rating, the answer and the choices.
