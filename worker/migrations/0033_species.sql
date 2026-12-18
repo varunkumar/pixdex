@@ -51,3 +51,6 @@ CREATE TRIGGER IF NOT EXISTS species_photos_delete AFTER DELETE ON photos
 BEGIN
   DELETE FROM species_photos WHERE photo_id = old.id;
 END;
+
+-- The old Wildlife page paged photos through this partial index. The page is gone (species_photos replaces it).
+DROP INDEX IF EXISTS idx_wildlife;
