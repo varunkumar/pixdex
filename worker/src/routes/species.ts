@@ -5,6 +5,7 @@ import { userOf } from '../access';
 import { photoAccess, scopeFor } from '../db/visibility';
 import { COMBINED_SCORE_SQL } from '../db/rating';
 import { cachedText } from '../insights/common';
+import { effectiveSpecies } from '../db/species';
 import { primaryTextForRow, searchTextForRow, type PhotoRow } from '../db/photos';
 
 const MAX_IDS = 200;
@@ -84,6 +85,51 @@ export async function deleteSpeciesRoute(c: Ctx) {
   const parsed = deleteBody.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: z.flattenError(parsed.error) }, 400);
   return writeOverride(c, parsed.data.photoIds, null);
+}
+
+/**
+ * `DELETE /species/:name`: removes one species from the photos in the albums the caller owns. A photo with other
+ * species keeps them. A photo with only this species becomes "Not an animal". It handles 200 photos at most, so the
+ * client calls it again while `remaining` is true. Each call reads at most 200 photo rows and writes the same number.
+ */
+export async function deleteSpeciesNameRoute(c: Ctx) {
+  const name = c.req.param('name') ?? '';
+  const user = userOf(c);
+  const access = photoAccess(user, 'p');
+  const visible = await c.env.DB.prepare(
+    `SELECT COALESCE(MAX(va.owner_email = ?), 0) AS owner, COUNT(*) AS n FROM species_photos sp JOIN photos p ON p.id = sp.photo_id${access.join}
+     WHERE sp.scientific = ?${access.where}`
+  )
+    .bind(user.email, name, ...access.params)
+    .first<{ owner: number; n: number }>();
+  if (!visible || visible.n === 0) {
+    // Everything already removed: the same call is done, not an error, for the owner who repeats it.
+    const mine = await c.env.DB.prepare('SELECT 1 AS ok FROM albums WHERE owner_email = ? LIMIT 1').bind(user.email).first();
+    return mine ? c.json({ updated: 0, remaining: false }) : c.text('Not Found', 404);
+  }
+  if (!visible.owner) return c.text('Forbidden', 403);
+  const found = await c.env.DB.prepare(
+    `SELECT p.* FROM species_photos sp JOIN photos p ON p.id = sp.photo_id JOIN albums va ON va.name = p.album
+     WHERE sp.scientific = ? AND va.owner_email = ? ORDER BY sp.photo_id LIMIT ${MAX_IDS + 1}`
+  )
+    .bind(name, user.email)
+    .all<PhotoRow>();
+  const rows = found.results.slice(0, MAX_IDS);
+  const statements = rows.map((row) => {
+    const rest = effectiveSpecies(row)
+      .filter((e) => e.scientific !== name)
+      .map((e) => ({ common: e.common, scientific: e.scientific }));
+    row.user_species = JSON.stringify(rest);
+    return c.env.DB.prepare('UPDATE photos SET user_species = ?, search_text = ?, search_primary = ? WHERE id = ?').bind(
+      row.user_species,
+      searchTextForRow(row),
+      primaryTextForRow(row),
+      row.id
+    );
+  });
+  statements.push(c.env.DB.prepare("DELETE FROM insights_cache WHERE topic = 'species'"));
+  await c.env.DB.batch(statements);
+  return c.json({ updated: rows.length, remaining: found.results.length > MAX_IDS });
 }
 
 const likeEscape = (text: string) => text.replace(/[\\%_]/g, (m) => '\\' + m);

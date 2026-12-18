@@ -12,6 +12,7 @@ vi.mock('../../../services/api/WorkerApiClient', () => ({
     searchPage: vi.fn(),
     setSpeciesCover: vi.fn(),
     setPhotoSpecies: vi.fn(),
+    removeSpecies: vi.fn(),
     suggestSpecies: vi.fn(),
     thumbnailUrl: vi.fn((f: { thumbnailUrl: string }) => `/api${f.thumbnailUrl}`),
   },
@@ -96,6 +97,31 @@ describe('SpeciesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Not an animal' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(workerApiClient.setPhotoSpecies).toHaveBeenCalledWith(['p1', 'p2'], null));
+  });
+
+  it('selects every photo of the page at once', async () => {
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Select photos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+  });
+
+  it('removes the species from all photos after a confirm and goes back to the list', async () => {
+    vi.mocked(workerApiClient.removeSpecies).mockResolvedValue(2);
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove species' }));
+    expect(screen.getByText('Mark all 2 photos of this species as not an animal?')).toBeInTheDocument();
+    expect(workerApiClient.removeSpecies).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(workerApiClient.removeSpecies).toHaveBeenCalledWith('Panthera pardus'));
+    expect(await screen.findByText('species list')).toBeInTheDocument();
+  });
+
+  it('gives a viewer no way to remove the species', async () => {
+    vi.mocked(workerApiClient.getSpecies).mockResolvedValue(detail({ canEdit: false }));
+    show();
+    await screen.findByRole('heading', { name: 'Leopard' });
+    expect(screen.queryByRole('button', { name: 'Remove species' })).toBeNull();
   });
 
   it('changes the species of the selected photos', async () => {
