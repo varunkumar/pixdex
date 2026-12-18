@@ -21,6 +21,7 @@ import { ingestRelocateRoute } from './routes/ingest-relocate';
 import { getIngestThumbnailRoute, getThumbnailRoute, putThumbnailRoute } from './routes/ingest-thumbnail';
 import { colorsSummaryRoute, pendingColorsRoute, setColorsRoute } from './routes/ingest-colors';
 import { albumContentsRoute } from './routes/album-contents';
+import { putSpeciesRoute, deleteSpeciesRoute, suggestSpeciesRoute } from './routes/species';
 import { getAlbumsRoute, getPhotoRoute, patchPhotoRoute, putAlbumCoverRoute } from './routes/photos';
 import { assignFaceRoute, faceCropRoute, personFacesRoute, photoFacesRoute, rejectFaceRoute, unassignFaceRoute, ignoreFacesRoute, restoreFacesRoute } from './routes/faces';
 import {
@@ -117,6 +118,8 @@ app.get('/map/points', mapPointsRoute);
 app.get('/map/photos', mapPhotosRoute);
 
 app.use('/photos/*', requireReadToken);
+guardedWrite('PUT', '/photos/species', putSpeciesRoute);
+guardedWrite('DELETE', '/photos/species', deleteSpeciesRoute);
 app.get('/photos/:id', getPhotoRoute);
 app.get('/photos/:id/faces', photoFacesRoute);
 guardedWrite('PATCH', '/photos/:id', patchPhotoRoute);
@@ -158,6 +161,7 @@ app.get('/albums', getAlbumsRoute);
 app.use('/albums/contents', requireReadToken);
 app.get('/albums/contents', albumContentsRoute);
 app.get('/wildlife', requireReadToken, wildlifeRoute);
+app.get('/species/suggest', requireReadToken, suggestSpeciesRoute);
 
 
 app.use('/albums/carousel', requireReadToken);
