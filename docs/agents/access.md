@@ -18,8 +18,7 @@ A favourite never gives access to a photo. See [favourites](favourites.md).
 ## Rules
 
 - The Cloudflare Access group `pixdex-approved` is the only login gate. Sharing an album does not give login.
-- There is no application allowlist check. It would cost one D1 read for each call.
-- There is no default owner and no special user.
+- There is no application allowlist check (one D1 read for each call). There is no default owner or special user.
 - Store emails in lowercase and compare them exactly. Do not wrap them in `lower()`.
 - Migration 0016 triggers stop any other write. `shared_with` is valid JSON or NULL.
 - Scope every read to the viewer (`scopeFor`, `photoAccess`, `canEditFor`). There is no unscoped fast path.
@@ -81,11 +80,11 @@ Only these routes go through. `/ingest/*` is never reachable. `GET access/photo/
 | GET | `search`, `timeline`, `timeline/buckets`, `albums`, `albums/contents`, `daily-pick`, `insights/:name`, `me` |
 | GET | `photos/:id`, `photos/:id/faces`, `thumbnails/:hash`, `faces/:id/crop`, `originals/:id` (through the tunnel) |
 | GET | `people`, `people/groups`, `people/ignored`, `people/review-queue`, `people/known`, `people/mosaic` |
-| GET | `people/galaxy`, `people/together`, `people/:id/faces`, `people/:id/auto-faces`, `albums/carousel`, `wildlife` |
+| GET | `people/galaxy`, `people/together`, `people/:id/faces`, `people/:id/auto-faces`, `albums/carousel`, `species`, `species/*` |
 | GET | `admin/requests`, `journeys`, `journeys/:id` (also `journeys/photos`) |
-| PUT | `albums/cover`, `albums/shares`, `albums/framing`, `albums/place`, `people/:id/label`, `journeys/:id` |
+| PUT | `photos/species`, `species/:name/cover`, `albums/cover`, `albums/shares`, `albums/framing`, `albums/place`, `people/:id/label`, `journeys/:id` |
 | PATCH | `photos/:id`, `people/:id` |
-| DELETE | `people/:id`, `people/:id/label`, `journeys/:id` |
+| DELETE | `photos/species`, `people/:id`, `people/:id/label`, `journeys/:id` |
 | POST | `journeys`, `people`, `people/:id/faces`, `people/:id/match`, `people/:id/cover`, `people/:id/auto-faces/review` |
 | POST | `faces/:id/assign`, `faces/:id/reject`, `faces/:id/unassign`, `faces/ignore`, `faces/restore` |
 | POST | `admin/requests/:id/approve`, `deny`, `revoke` |

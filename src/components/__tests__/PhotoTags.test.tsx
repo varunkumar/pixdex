@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { makePhoto } from '../../test/fixtures';
@@ -7,11 +8,13 @@ import PhotoTags from '../PhotoTags';
 
 const show = (overrides = {}, palette: { hex: string; name: string; share: number }[] = []) =>
   render(
-    <MemoryRouter>
-      <MantineProvider>
-        <PhotoTags photo={makePhoto({ subjects: [], tags: [], patterns: [], ...overrides })} palette={palette as never} />
-      </MantineProvider>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <MantineProvider>
+          <PhotoTags photo={makePhoto({ subjects: [], tags: [], patterns: [], ...overrides })} palette={palette as never} />
+        </MantineProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 
 describe('PhotoTags', () => {
@@ -60,5 +63,29 @@ describe('PhotoTags', () => {
     show({ season: 'winter', environment: 'Dry deciduous forest.' });
     expect(screen.getByText(/winter/i)).toBeInTheDocument();
     expect(screen.queryByText('Dry deciduous forest.')).toBeNull();
+  });
+
+  it('shows an edit button on the species row for an owner, not for a viewer', () => {
+    const species = [{ common: 'Tiger', scientific: 'Panthera tigris', score: 0.9 }];
+    const { unmount } = show({ species, canEdit: true });
+    expect(screen.getByRole('button', { name: 'Edit species' })).toBeInTheDocument();
+    unmount();
+    show({ species, canEdit: false });
+    expect(screen.queryByRole('button', { name: 'Edit species' })).toBeNull();
+  });
+
+  it('shows an owner species as edited, with no percentage', () => {
+    show({
+      species: [{ common: 'Tiger', scientific: 'Panthera tigris', score: 1 }],
+      overrides: { shortCaption: null, subjects: null, tags: null, species: [{ common: 'Tiger', scientific: 'Panthera tigris', score: 1 }] },
+    });
+    expect(screen.getByText('edited')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tiger · Panthera tigris')).toBeInTheDocument();
+  });
+
+  it('keeps the species row for a photo marked "Not an animal", so the owner can reset it', () => {
+    show({ species: [], overrides: { shortCaption: null, subjects: null, tags: null, species: [] } });
+    expect(screen.getByLabelText('Species')).toHaveTextContent('Not an animal');
+    expect(screen.getByRole('button', { name: 'Edit species' })).toBeInTheDocument();
   });
 });

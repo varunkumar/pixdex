@@ -374,7 +374,7 @@ function search(params: URLSearchParams): { results: SerializedPhoto[]; total: n
     if (album === FAVOURITES_ALBUM ? !FAVORITES.has(p.id) : album && p.album !== album) return false;
     if (!people.every((id) => m.people.includes(id))) return false;
     if (!known.every((id) => m.known.includes(id))) return false;
-    if (species && !m.species.includes(species)) return false;
+    if (species && !speciesOf(m).some((s) => s.scientific === species)) return false;
     if (!colors.every((c) => m.palette.some((p) => p.name === c))) return false;
     if (from && (!date || date < from)) return false;
     if (to && (!date || date > to)) return false;
@@ -750,6 +750,102 @@ function journeyRoutes(req: IncomingMessage, res: ServerResponse, path: string, 
   return false;
 }
 
+/** Species the owner set by hand (photo id to a name, or null for "Not an animal"). Kept until the dev server restarts. */
+const SPECIES_OVERRIDE = new Map<string, SpeciesName | null>();
+const SPECIES_COVER = new Map<string, string>();
+interface SpeciesName {
+  common: string;
+  scientific: string;
+}
+
+/** The effective species of a mock photo: the override wins. */
+function speciesOf(m: MockPhoto): SpeciesName[] {
+  if (SPECIES_OVERRIDE.has(m.photo.id)) {
+    const o = SPECIES_OVERRIDE.get(m.photo.id);
+    return o ? [o] : [];
+  }
+  return m.species.flatMap((sci) => SPECIES.filter((s) => s.scientific === sci));
+}
+
+function speciesCard(s: SpeciesName) {
+  const have = LIBRARY.filter((m) => speciesOf(m).some((x) => x.scientific === s.scientific));
+  if (have.length === 0) return null;
+  const coverId = SPECIES_COVER.get(s.scientific);
+  const cover = have.find((m) => m.photo.id === coverId) ?? have.reduce((a, b) => ((b.photo.combinedScore ?? 0) > (a.photo.combinedScore ?? 0) ? b : a));
+  return {
+    ...s,
+    photoCount: have.length,
+    albumCount: new Set(have.map((m) => m.photo.album)).size,
+    cover: { photoId: cover.photo.id, thumbnailUrl: `/thumbnails/${cover.photo.id}` },
+  };
+}
+
+function shuffled<T>(xs: T[]): T[] {
+  return xs.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+}
+
+function honeycombRounds(species: string | null) {
+  const album = !!species;
+  const all = LIBRARY.flatMap((m) => speciesOf(m).map((s) => ({ m, s }))).filter((x) => !species || x.s.scientific === species);
+  const names = [...new Set((album ? LIBRARY.map((m) => m.photo.album) : SPECIES.map((s) => s.common)))];
+  return shuffled(all)
+    .slice(0, 10)
+    .map(({ m, s }) => {
+      const answer = album ? m.photo.album : s.common;
+      const choices = shuffled([answer, ...shuffled(names.filter((n) => n !== answer)).slice(0, 3)]);
+      return {
+        photo: { id: m.photo.id, album: m.photo.album, source: 'local', thumbnailUrl: `/thumbnails/${m.photo.id}`, rating: m.photo.combinedScore ?? null },
+        answer,
+        choices,
+      };
+    });
+}
+
+/** The species routes, answering like the Worker. Returns false for other paths. */
+function speciesRoutes(req: IncomingMessage, res: ServerResponse, path: string, url: URL, method: string): boolean {
+  if (path === '/photos/species' && (method === 'PUT' || method === 'DELETE'))
+    return readJson(req, ({ photoIds, species }) => {
+      const ids = Array.isArray(photoIds) ? (photoIds as string[]) : [];
+      if (ids.length === 0 || ids.some((id) => !LIBRARY.some((m) => m.photo.id === id))) return sendJson(res, 404, { error: 'Not found' });
+      for (const id of ids) {
+        if (method === 'DELETE') SPECIES_OVERRIDE.delete(id);
+        else SPECIES_OVERRIDE.set(id, (species as SpeciesName | null) ?? null);
+      }
+      sendJson(res, 200, { updated: ids.length });
+    });
+  if (method === 'GET' && path === '/species/suggest') {
+    const q = (url.searchParams.get('q') ?? '').toLowerCase();
+    const list = SPECIES.filter((s) => s.common.toLowerCase().includes(q) || s.scientific.toLowerCase().includes(q));
+    return sendJson(res, 200, { species: list.slice(0, 10) });
+  }
+  if (method === 'GET' && path === '/species/honeycomb') return sendJson(res, 200, { rounds: honeycombRounds(url.searchParams.get('species')) });
+  if (method === 'GET' && path === '/species') {
+    const q = (url.searchParams.get('q') ?? '').toLowerCase();
+    const limit = Number(url.searchParams.get('limit') ?? 24);
+    const offset = Number(url.searchParams.get('offset') ?? 0);
+    const list = SPECIES.flatMap((s) => {
+      const c = speciesCard(s);
+      return c && (c.common.toLowerCase().includes(q) || c.scientific.toLowerCase().includes(q)) ? [c] : [];
+    }).sort((a, b) => (url.searchParams.get('sort') === 'count' ? b.photoCount - a.photoCount : 0) || a.common.localeCompare(b.common));
+    return sendJson(res, 200, { species: list.slice(offset, offset + limit), total: list.length });
+  }
+  const one = /^\/species\/([^/]+)(\/cover)?$/.exec(path);
+  if (!one) return false;
+  const sci = decodeURIComponent(one[1]);
+  const known = SPECIES.find((s) => s.scientific === sci);
+  const card = known ? speciesCard(known) : null;
+  if (!card) return sendJson(res, 404, { error: 'Not found' });
+  if (method === 'GET' && !one[2]) return sendJson(res, 200, { ...card, canEdit: true });
+  if (method === 'PUT' && one[2])
+    return readJson(req, ({ photoId }) => {
+      const ok = LIBRARY.some((m) => m.photo.id === photoId && speciesOf(m).some((x) => x.scientific === sci));
+      if (!ok) return sendJson(res, 404, { error: 'Not found' });
+      SPECIES_COVER.set(sci, photoId as string);
+      sendJson(res, 200, { photoId });
+    });
+  return false;
+}
+
 /** Answers one `/api/*` request; returns false only for paths outside `/api`. */
 export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
   const url = new URL(req.url ?? '/', 'http://mock.local');
@@ -799,9 +895,12 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
     });
     return true;
   }
+  if (path.startsWith('/species') || path === '/photos/species') {
+    if (speciesRoutes(req, res, path, url, method)) return true;
+  }
   if (method !== 'GET')
     return sendJson(res, 405, {
-      error: 'The dev mock is read-only apart from admin decisions, cover framing, album places, journeys, ignoring faces and face review',
+      error: 'The dev mock is read-only apart from admin decisions, cover framing, album places, journeys, ignoring faces, face review and species',
     });
   if (path === '/people/review-queue') {
     const people = OWN.map((p) => ({ id: p.id, count: autoFacesOf(p.id).filter((f) => !REVIEWED.has(f.id)).length }))
@@ -906,19 +1005,6 @@ export function handleMock(req: IncomingMessage, res: ServerResponse): boolean {
     if (named === FAVOURITES_ALBUM) return sendJson(res, 200, { albums: [mine], total: albums.length });
     const items = !named && mine.photoCount > 0 ? [mine, ...matching] : matching;
     return sendJson(res, 200, { albums: items.slice(offset, offset + limit), total: albums.length + (items.length - matching.length) });
-  }
-  if (path === '/wildlife') {
-    const album = url.searchParams.get('album');
-    const photos = LIBRARY.flatMap(({ photo, species }) => {
-      const match = SPECIES.find(s => s.scientific === species[0]);
-      if (!match || (album && photo.album !== album)) return [];
-      return [{ ...match, album: photo.album, id: photo.id, source: 'local', thumbnailUrl: '/thumbnails/' + photo.id,
-        confidence: 0.98, rating: 8 }];
-    });
-    const offset = photos.findIndex(p => p.id === url.searchParams.get('id')) + 1;
-    const page = photos.slice(offset, offset + 160);
-    const last = page[page.length - 1];
-    return sendJson(res, 200, { photos: page, next: offset + page.length < photos.length ? { after: last.album, id: last.id } : null });
   }
   if (path === '/albums/contents') {
     const asked = url.searchParams.get('name');

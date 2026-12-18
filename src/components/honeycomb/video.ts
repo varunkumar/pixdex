@@ -2,7 +2,6 @@ import { withCards, CARD_MS } from '../../mosaic/cards';
 import { TALL_CHOICES, WIDE_CHOICES } from '../../mosaic/support';
 import { board } from './board';
 import { TOTAL, REVEAL, moment, sizes } from './timeline';
-import type { Sighting } from './library';
 
 export const VIDEO_MS = TOTAL + 2 * CARD_MS;
 const landscape = WIDE_CHOICES.filter((c) => c.height === 1080);
@@ -13,7 +12,7 @@ export const formats = (image: { width: number; height: number }) =>
 export function videoFrames(
   { width, height }: { width: number; height: number },
   image: HTMLImageElement,
-  photo: Sighting
+  round: { mode: 'species' | 'album'; answer: string; album: string }
 ) {
   const canvas = new OffscreenCanvas(width, height);
   const ctx = canvas.getContext('2d')!;
@@ -50,10 +49,12 @@ export function videoFrames(
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(scene.draw(t), width - w, (height - h) / 2);
     text(answer ? 'SIGHTING REVEALED' : 'HONEYCOMB', tall ? 0.095 : 0.36, 36, '#ffca70');
-    text(answer ? photo.common : 'Guess the animal', tall ? 0.15 : 0.48, tall ? 82 : 70, '#faf6e9');
+    text(answer ? round.answer : round.mode === 'album' ? 'Guess the album' : 'Guess the animal', tall ? 0.15 : 0.48, tall ? 82 : 70, '#faf6e9');
     text(
       answer
-        ? photo.scientific
+        ? round.mode === 'album'
+          ? ''
+          : round.album
         : level === sizes.length - 1
           ? 'Last chance!'
           : 'Clue ' + (level + 1) + ' of ' + sizes.length,

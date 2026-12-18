@@ -6,6 +6,7 @@ import { mergeTags } from '../services/mergeTags';
 import type { Swatch } from '../services/palette';
 import { colorSlug } from '../../shared/colors';
 import type { SerializedPhoto } from '../types/api';
+import SpeciesEditor from './species/SpeciesEditor';
 
 const SEASON_ICONS: Record<string, typeof TbSun> = {
   summer: TbSun,
@@ -56,6 +57,7 @@ const PhotoTags = ({ photo, palette }: { photo: SerializedPhoto; palette: Swatch
   const SeasonIcon = photo.season ? (SEASON_ICONS[photo.season.toLowerCase()] ?? TbCalendar) : null;
   const tags = mergeTags(photo.subjects, photo.tags);
   const species = photo.species ?? [];
+  const edited = photo.overrides?.species != null;
 
   return (
     <>
@@ -72,10 +74,11 @@ const PhotoTags = ({ photo, palette }: { photo: SerializedPhoto; palette: Swatch
           </Badge>
         </Group>
       )}
-      {species.length > 0 && (
+      {(species.length > 0 || edited) && (
         <Row icon={<TbPaw size={20} aria-hidden />} label="Species">
           {species.map((sp) => {
-            const detail = `${sp.scientific} · ${Math.round(sp.score * 100)}%`;
+            // An owner's species has no model score: show no percentage for it.
+            const detail = edited ? sp.scientific : `${sp.scientific} · ${Math.round(sp.score * 100)}%`;
             return (
               <Tooltip key={sp.scientific} label={detail}>
                 <Badge
@@ -92,6 +95,12 @@ const PhotoTags = ({ photo, palette }: { photo: SerializedPhoto; palette: Swatch
               </Tooltip>
             );
           })}
+          {species.length === 0 && (
+            <Badge variant="light" color="gray" size="md" tt="none" fw={400}>
+              Not an animal
+            </Badge>
+          )}
+          <SpeciesEditor photo={photo} />
         </Row>
       )}
       {tags.length > 0 && (

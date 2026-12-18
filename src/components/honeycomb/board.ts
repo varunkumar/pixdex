@@ -1,13 +1,16 @@
 import { moment, sizes } from './timeline';
 import * as T from 'three';
 
-// The board uses ten grids of instanced hexagonal prisms. Only two grids move at a time.
+// The board uses sixteen grids of instanced hexagonal prisms. Only two grids move at a time.
 export function board(
   stage: HTMLDivElement,
   pic: HTMLImageElement,
   reduced: boolean,
-  output?: { width: number; height: number }
+  output?: { width: number; height: number },
+  /** The page theme. The video is always drawn on a dark background. */
+  scheme: 'light' | 'dark' = 'dark'
 ) {
+  const dark = scheme === 'dark';
   let time = 0,
     rx = 0.31,
     ry = -0.24,
@@ -35,8 +38,8 @@ export function board(
   if (!output) observer.observe(stage);
   resize();
   const group = new T.Group();
-  scene.add(group, new T.HemisphereLight(0xffefcd, 0x542807, 1.5));
-  const light = new T.DirectionalLight(0xffe6b0, 2);
+  scene.add(group, dark ? new T.HemisphereLight(0xffefcd, 0x542807, 1.5) : new T.HemisphereLight(0xffffff, 0x8d94a0, 1.7));
+  const light = new T.DirectionalLight(dark ? 0xffe6b0 : 0xffffff, 2);
   light.position.set(-4, 5, 4);
   scene.add(light);
   stage.onpointerdown = (e) => {
@@ -68,7 +71,7 @@ export function board(
         if (Math.abs(x) < width / 2 && Math.abs(y) < height / 2) points.push([x, y]);
       }
     const geo = new T.CylinderGeometry(r * 0.966, r * 0.91, 0.12 + r * 0.65, 6).rotateX(Math.PI / 2);
-    const side = new T.MeshStandardMaterial({ color: 0xad702e, metalness: 0.32, roughness: 0.53 });
+    const side = new T.MeshStandardMaterial({ color: dark ? 0xad702e : 0xaab1bd, metalness: 0.32, roughness: 0.53 });
     const face = new T.MeshBasicMaterial(),
       mesh = new T.InstancedMesh(geo, [side, face, side], points.length);
     const c = document.createElement('canvas');

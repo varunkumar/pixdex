@@ -1,16 +1,18 @@
-import { MdMovie, MdArrowBack, MdQuiz } from 'react-icons/md';
-import { Control } from '../mosaic/MosaicControls';
+import './honeycomb.css';
+import { MdDownload, MdQuiz } from 'react-icons/md';
+import { Link } from 'react-router-dom';
+import BackLink from '../BackLink';
 import { useShowExport } from '../mosaic/useShowExport';
 import LeaveDialog from '../mosaic/LeaveDialog';
 import VideoProgress from '../mosaic/VideoProgress';
 import { formats, videoFrames, VIDEO_MS } from './video';
-import { Button, Group, Loader, Modal, Stack, Title, Text, Paper, Badge, Slider, Center } from '@mantine/core';
+import { Button, Group, Loader, Modal, Stack, Title, Text, Paper, Badge, Slider, Center, useComputedColorScheme } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { workerApiClient as api } from '../../services/api/WorkerApiClient';
 import { getOriginalUrl } from '../../services/originals';
 import { board } from './board';
-import type { rounds } from './library';
+import type { HoneycombRound } from '../../types/api';
 import { createPlayer, type Player } from '../../mosaic/player';
 import { INTRO_MS } from '../../mosaic/timeline';
 import { createSoundtrack, type Soundtrack } from '../../mosaic/music/soundtrack';
@@ -20,16 +22,18 @@ import TimelineBar from '../mosaic/TimelineBar';
 import { MusicPanel } from '../mosaic/ShowControls';
 import { blocks, moment, REVEAL, sizes, STEP, TOTAL } from './timeline';
 
-type Game = ReturnType<typeof rounds>;
+type Mode = 'species' | 'album';
+const question = (mode: Mode) => (mode === 'album' ? 'Which album is it?' : 'Which animal is it?');
 
 function Stage({ image, player, level }: { image: HTMLImageElement; player: Player; level: number }) {
   const stage = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const [fallback, setFallback] = useState(false);
+  const scheme = useComputedColorScheme('light');
   useEffect(() => {
     const el = stage.current!;
     try {
-      const scene = board(el, image, reduced);
+      const scene = board(el, image, reduced, undefined, scheme);
       const sync = () => scene.show(player.get().t);
       sync();
       const off = player.subscribe(sync);
@@ -40,7 +44,7 @@ function Stage({ image, player, level }: { image: HTMLImageElement; player: Play
     } catch {
       queueMicrotask(() => setFallback(true));
     }
-  }, [image, reduced, player]);
+  }, [image, reduced, player, scheme]);
   return (
     <div className="honey-stage" ref={stage}>
       {fallback ? (
@@ -87,22 +91,37 @@ function LevelSeek({ level, seek }: { level: number; seek: (n: number) => void }
   );
 }
 
+function Header({ back, backLabel }: { back: string; backLabel: string }) {
+  return (
+    <>
+      <BackLink to={back}>{backLabel}</BackLink>
+      <Title order={1} size="h2">
+        Honeycomb
+      </Title>
+    </>
+  );
+}
+
 function Round({
   game,
   index,
+  mode,
+  back,
+  backLabel,
   next,
-  close,
   track,
   setTrack,
 }: {
-  game: Game;
+  game: HoneycombRound[];
   index: number;
+  mode: Mode;
+  back: string;
+  backLabel: string;
   next: () => void;
-  close: () => void;
   track: TrackId | null;
   setTrack: (id: TrackId | null) => void;
 }) {
-  const { photo, choices } = game[index];
+  const { photo, choices, answer: correct } = game[index];
   const [image, setImage] = useState<HTMLImageElement>();
   const [error, setError] = useState(false);
   const [answer, setAnswer] = useState('');
@@ -171,23 +190,17 @@ function Round({
   }, [image, upcoming]);
   const output = useShowExport({
     choices: formats(image ?? { width: 1, height: 1 }),
-    frames: (size) => (image ? videoFrames(size, image, photo) : null),
+    frames: (size) => (image ? videoFrames(size, image, { mode, answer: correct, album: photo.album }) : null),
     changes: track,
     time: () => player.get().t,
     video: () => ({ faces: 1, holds: [VIDEO_MS - INTRO_MS] }),
     sound: track === null ? undefined : (composer) => composer.spans(track, slideSpans(VIDEO_MS), VIDEO_MS),
     prefix: 'pixdex-honeycomb',
   });
-  const leave = () => output.guard.confirm(close);
-  const nextLabel = upcoming ? 'Next photo →' : 'Back to Explore';
+  const nextLabel = upcoming ? 'Next photo →' : 'Finish';
   return (
     <Stack className="honey">
-      <Group justify="space-between">
-        <Title>Honeycomb</Title>
-        <Button variant="light" leftSection={<MdArrowBack />} onClick={leave}>
-          Explore
-        </Button>
-      </Group>
+      <Header back={back} backLabel={backLabel} />
       <Paper withBorder p="md">
         {error ? (
           <Group>
@@ -204,10 +217,12 @@ function Round({
                 <Text size="sm" c="dimmed">
                   Photo {index + 1} of {game.length}
                 </Text>
-                <Title order={2}>{done ? photo.common : 'Which animal is it?'}</Title>
-                {done && (
+                <Title order={2} size="h3">
+                  {done ? correct : question(mode)}
+                </Title>
+                {done && mode === 'species' && (
                   <Text size="sm" c="dimmed">
-                    {photo.scientific} · {photo.album}
+                    {photo.album}
                   </Text>
                 )}
               </Stack>
@@ -266,15 +281,17 @@ function Round({
                       }}
                     />
                     {output.choice && (
-                      <Control
-                        label="Download video"
+                      <Button
+                        size="sm"
+                        variant="light"
+                        leftSection={<MdDownload size={16} />}
                         onClick={() => {
                           pause();
                           output.downloadVideo(output.choice!);
                         }}
                       >
-                        <MdMovie size={22} />
-                      </Control>
+                        Download video
+                      </Button>
                     )}
                   </>
                 }
@@ -294,7 +311,7 @@ function Round({
           </>
         )}
       </Paper>
-      <Modal opened={guess} onClose={() => setGuess(false)} title="Which animal is it?" centered>
+      <Modal opened={guess} onClose={() => setGuess(false)} title={question(mode)} centered>
         {choices.map((c) => (
           <Button
             key={c}
@@ -303,7 +320,7 @@ function Round({
             mb="xs"
             onClick={() => {
               setGuess(false);
-              setAnswer(c === photo.common ? 'Correct' : 'Your guess · ' + c);
+              setAnswer(c === correct ? 'Correct' : 'Your guess · ' + c);
               player.seek(REVEAL + 1400, Date.now());
             }}
           >
@@ -314,18 +331,80 @@ function Round({
     </Stack>
   );
 }
-export default function Honeycomb({ game, close }: { game: Game; close: () => void }) {
+function End({
+  count,
+  back,
+  backLabel,
+  again,
+  home,
+}: {
+  count: number;
+  back: string;
+  backLabel: string;
+  again: () => void;
+  home: string;
+}) {
+  return (
+    <Stack className="honey">
+      <Header back={back} backLabel={backLabel} />
+      <Paper withBorder p="md">
+        <Stack gap="sm" align="flex-start">
+          <Title order={2} size="h3">
+            Round over
+          </Title>
+          <Text size="sm" c="dimmed">
+            You played {count} {count === 1 ? 'photo' : 'photos'}.
+          </Text>
+          <Group gap="xs">
+            <Button onClick={again}>Play again</Button>
+            <Button component={Link} to={back} variant="light">
+              {home}
+            </Button>
+          </Group>
+        </Stack>
+      </Paper>
+    </Stack>
+  );
+}
+
+/** A game of up to ten rounds. `back` is the page it came from; `again` loads a new game. */
+export default function Honeycomb({
+  rounds,
+  mode,
+  back,
+  again,
+}: {
+  rounds: HoneycombRound[];
+  mode: Mode;
+  back: string;
+  again: () => void;
+}) {
   const [index, setIndex] = useState(0);
+  const [finished, setFinished] = useState(false);
   const [track, setTrack] = useState<TrackId | null>(TRACKS[0].id);
+  const backLabel = mode === 'album' ? 'This species' : 'All species';
+  if (finished) {
+    return (
+      <End
+        count={rounds.length}
+        back={back}
+        backLabel={backLabel}
+        again={again}
+        home={mode === 'album' ? 'Back to species page' : 'Back to Species'}
+      />
+    );
+  }
   return (
     <Round
       key={index}
-      game={game}
+      game={rounds}
       index={index}
+      mode={mode}
+      back={back}
+      backLabel={backLabel}
       track={track}
       setTrack={setTrack}
-      close={close}
-      next={() => (index + 1 < game.length ? setIndex(index + 1) : close())}
+      next={() => (index + 1 < rounds.length ? setIndex(index + 1) : setFinished(true))}
     />
   );
 }
