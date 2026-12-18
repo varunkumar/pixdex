@@ -8,30 +8,31 @@ const landscape = WIDE_CHOICES.filter((c) => c.height === 1080);
 export const formats = (image: { width: number; height: number }) =>
   image.height > image.width ? TALL_CHOICES : landscape;
 
+/** The Mantine colours of the page for each theme: body, stage (`default-hover`), text, dimmed text and the aurora accent. */
+const LOOK = {
+  light: { body: '#ffffff', stage: '#f8f9fa', text: '#000000', dimmed: '#868e96', accent: '#0E8F9A' },
+  dark: { body: '#242424', stage: '#3b3b3b', text: '#c9c9c9', dimmed: '#828282', accent: '#3FC6CF' },
+};
+
 // Draw the same grid as the player, at the encoder time. Never wait for a screen refresh.
 export function videoFrames(
   { width, height }: { width: number; height: number },
   image: HTMLImageElement,
-  round: { mode: 'species' | 'album'; answer: string; album: string }
+  round: { mode: 'species' | 'album'; answer: string; album: string },
+  scheme: 'light' | 'dark' = 'light'
 ) {
+  const look = LOOK[scheme];
   const canvas = new OffscreenCanvas(width, height);
   const ctx = canvas.getContext('2d')!;
   const tall = height > width;
-  const w = tall ? width : Math.round(width * 0.7);
+  const w = tall ? width : Math.round(width * 0.66);
   const h = tall ? Math.round(height * 0.68) : height;
-  const scene = board(document.createElement('div'), image, false, { width: w, height: h });
-  const bg = ctx.createRadialGradient(
-    width * 0.65,
-    height * 0.45,
-    0,
-    width * 0.65,
-    height * 0.45,
-    Math.max(width, height) * 0.7
-  );
-  bg.addColorStop(0, '#264942');
-  bg.addColorStop(1, '#071613');
-  const center = tall ? width / 2 : width * 0.19;
-  const max = tall ? width * 0.9 : width * 0.33;
+  // The stage panel of the page, with a margin on the sides that touch the edge of the video.
+  const m = Math.round(Math.min(width, height) * 0.03);
+  const panel = { x: tall ? m : width - w, y: (height - h) / 2 + m, w: tall ? w - 2 * m : w - m, h: h - 2 * m };
+  const scene = board(document.createElement('div'), image, false, { width: panel.w, height: panel.h }, scheme);
+  const center = tall ? width / 2 : (width - w) / 2;
+  const max = tall ? width * 0.9 : width - w - 2 * m;
   function text(value: string, y: number, size: number, color: string, heading = false) {
     ctx.textAlign = 'center';
     ctx.fillStyle = color;
@@ -47,11 +48,16 @@ export function videoFrames(
     // Still frames share the last completed image.
     if (held === level) return;
     if (phase >= 1.4) held = level;
-    ctx.fillStyle = bg;
+    ctx.fillStyle = look.body;
     ctx.fillRect(0, 0, width, height);
-    ctx.drawImage(scene.draw(t), width - w, (height - h) / 2);
-    text(answer ? 'SIGHTING REVEALED' : 'HONEYCOMB', tall ? 0.095 : 0.36, 36, '#ffca70', true);
-    text(answer ? round.answer : round.mode === 'album' ? 'Guess the album' : 'Guess the animal', tall ? 0.15 : 0.48, tall ? 82 : 70, '#faf6e9', true);
+    // The stage of the page: a rounded panel behind the board.
+    ctx.fillStyle = look.stage;
+    ctx.beginPath();
+    ctx.roundRect(panel.x, panel.y, panel.w, panel.h, Math.round(Math.min(width, height) * 0.02));
+    ctx.fill();
+    ctx.drawImage(scene.draw(t), panel.x, panel.y);
+    text(answer ? 'SIGHTING REVEALED' : 'HONEYCOMB', tall ? 0.095 : 0.36, 36, look.accent, true);
+    text(answer ? round.answer : round.mode === 'album' ? 'Guess the album' : 'Guess the animal', tall ? 0.15 : 0.48, tall ? 82 : 70, look.text, true);
     text(
       answer
         ? round.mode === 'album'
@@ -62,7 +68,7 @@ export function videoFrames(
           : 'Clue ' + (level + 1) + ' of ' + sizes.length,
       tall ? 0.87 : 0.59,
       45,
-      '#bcd0c6'
+      look.dimmed
     );
   }
   return withCards(

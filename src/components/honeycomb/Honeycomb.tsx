@@ -190,9 +190,10 @@ function Round({
     preload.src = getOriginalUrl(upcoming) ?? api.thumbnailUrl(upcoming);
     return () => preload.removeAttribute('src');
   }, [image, upcoming]);
+  const scheme = useComputedColorScheme('light');
   const output = useShowExport({
     choices: formats(image ?? { width: 1, height: 1 }),
-    frames: (size) => (image ? videoFrames(size, image, { mode, answer: correct, album: photo.album }) : null),
+    frames: (size) => (image ? videoFrames(size, image, { mode, answer: correct, album: photo.album }, scheme) : null),
     changes: track,
     time: () => player.get().t,
     video: () => ({ faces: 1, holds: [VIDEO_MS - INTRO_MS] }),
