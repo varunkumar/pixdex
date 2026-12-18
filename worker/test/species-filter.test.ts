@@ -10,8 +10,8 @@ const ids = async (path: string, as?: string) => (await json(path, as)).results.
 
 const elephant = JSON.stringify([{ common: 'Asian elephant', scientific: 'Elephas maximus', score: 0.9 }]);
 const both = JSON.stringify([
-  { common: 'Asian elephant', scientific: 'Elephas maximus', score: 0.8 },
-  { common: 'Tiger', scientific: 'Panthera tigris', score: 0.7 },
+  { common: 'Asian elephant', scientific: 'Elephas maximus', score: 0.95 },
+  { common: 'Tiger', scientific: 'Panthera tigris', score: 0.92 },
 ]);
 
 async function insert(id: string, album: string, species: string | null) {
