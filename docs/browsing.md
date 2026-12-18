@@ -96,7 +96,6 @@ The home page shows these parts:
   photos, best score first. Select a photo to open it.
 - **Your photo habits:** facts about your own photos, as tiles. Select a tile to see its chart. Select a topic to
   filter the tiles.
-- Recently indexed albums: the 6 albums with the newest indexed photo.
 - Recently indexed photos.
 
 Rules for the facts:
