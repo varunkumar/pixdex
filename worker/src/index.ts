@@ -17,6 +17,7 @@ import { ingestSpeciesRoute, pendingSpeciesRoute, speciesSummaryRoute } from './
 import { ingestPhotoRoute } from './routes/ingest-photo';
 import { ingestPlacesRoute, pendingPlacesRoute } from './routes/ingest-places';
 import { ingestRelocateRoute } from './routes/ingest-relocate';
+import { ingestRelinkRoute } from './routes/ingest-relink';
 import { getIngestThumbnailRoute, getThumbnailRoute, putThumbnailRoute } from './routes/ingest-thumbnail';
 import { colorsSummaryRoute, pendingColorsRoute, setColorsRoute } from './routes/ingest-colors';
 import { albumContentsRoute } from './routes/album-contents';
@@ -80,6 +81,7 @@ app.post('/ingest/check-hashes', checkHashesRoute);
 app.post('/ingest/photo', ingestPhotoRoute);
 app.post('/ingest/exif', ingestExifRoute);
 app.post('/ingest/relocate', ingestRelocateRoute);
+app.post('/ingest/relink', ingestRelinkRoute);
 app.post('/ingest/faces/pending', pendingFacesRoute);
 app.post('/ingest/faces/unscanned', unscannedFacesRoute);
 app.post('/ingest/faces/embeddings', faceEmbeddingsRoute);

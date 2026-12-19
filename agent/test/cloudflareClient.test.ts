@@ -19,6 +19,18 @@ describe('CloudflareClient', () => {
     client = new CloudflareClient(config, fetchMock as unknown as typeof fetch);
   });
 
+  it('relinkPhotos posts items to /ingest/relink and returns the counts', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ matched: 2, updated: 0, alreadyDrive: 1 }), { status: 200 }));
+
+    const result = await client.relinkPhotos([{ hash: 'h1', driveFileId: 'd1' }], true);
+
+    expect(result).toEqual({ matched: 2, updated: 0, alreadyDrive: 1 });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://example.workers.dev/ingest/relink');
+    expect(JSON.parse(init.body)).toEqual({ items: [{ hash: 'h1', driveFileId: 'd1' }], dryRun: true });
+    await expect(client.relinkPhotos([], false)).resolves.toEqual({ matched: 0, updated: 0, alreadyDrive: 0 });
+  });
+
   it('checkHashes posts to /ingest/check-hashes with the bearer token', async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({ known: ['h1'] }), { status: 200 })

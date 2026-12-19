@@ -43,7 +43,7 @@ touches two areas, read both.
 | [slideshow](docs/agents/slideshow.md), [journey](docs/agents/journey.md), [map](docs/agents/map.md) | Album slideshow, its looks, video and renderer; journeys, album place, public map services; the photo map, `/map/*`, `hasGps` |
 | [mosaic](docs/agents/mosaic.md) | Face mosaic show, `/people/mosaic`, its saved lists, rate limit and WebGPU renderer |
 | [known](docs/agents/known.md) | Known personalities: gallery, agent commands, Worker routes, `known=` |
-| [indexing](docs/agents/indexing.md), [google-photos](docs/agents/google-photos.md) | Agent indexing, Google Drive and Photos, originals server, thumbnails, logs |
+| [indexing](docs/agents/indexing.md), [google-photos](docs/agents/google-photos.md), [relink-drive](docs/agents/relink-drive.md) | Agent indexing, Google Drive and Photos, switching local photos to Drive, originals server, thumbnails, logs |
 | [species](docs/agents/species.md) | Species sidecar, backfill, species ingest, the Species pages, the override and `species_photos` |
 | [honeycomb](docs/agents/honeycomb.md) | Honeycomb game, its rounds route, clue grids and video |
 | [favourites](docs/agents/favourites.md) | The favourite heart, the Favourites album, `favorites`, `@favourites` |
@@ -174,7 +174,7 @@ The pre-commit hook enforces the limit. Do not raise it, and do not join lines t
   before changing live data by hand
 - [README](README.md): short overview and quick setup; details go in the guides below, not in the README
 - Guides: [browse and review](docs/browsing.md), [shows](docs/shows.md), [journeys](docs/journeys.md),
-  [search](docs/search.md), [indexing](docs/indexing.md), [Google Photos](docs/google-photos.md), [people](docs/people.md), [sharing, access and originals](docs/sharing.md)
+  [search](docs/search.md), [indexing](docs/indexing.md), [Google Photos](docs/google-photos.md), [people](docs/people.md), [sharing, access and originals](docs/sharing.md), [switch to Drive](docs/relink-drive.md)
 - Agent notes: `docs/agents/` (see "Feature notes")
 - [Original design spec](docs/superpowers/specs/2026-09-18-pixdex-local-cloud-redesign-design.md)
 
