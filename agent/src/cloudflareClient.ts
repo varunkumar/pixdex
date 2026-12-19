@@ -446,6 +446,26 @@ export class CloudflareClient {
     return (await response.json()) as { matched: number; updated: number };
   }
 
+  /**
+   * Switches indexed local photos to Google Drive, matched by content hash. With `dryRun` it only counts them.
+   * Send at most 100 items per call (the Worker limit).
+   */
+  async relinkPhotos(
+    items: { hash: string; driveFileId: string }[],
+    dryRun = false
+  ): Promise<{ matched: number; updated: number; alreadyDrive: number }> {
+    if (items.length === 0) return { matched: 0, updated: 0, alreadyDrive: 0 };
+    const response = await this.fetchFn(`${this.config.CLOUDFLARE_API_BASE_URL}/ingest/relink`, {
+      method: 'POST',
+      headers: this.authHeaders('application/json'),
+      body: JSON.stringify({ items, dryRun }),
+    });
+    if (!response.ok) {
+      throw new Error(`ingest/relink failed: ${response.status}`);
+    }
+    return (await response.json()) as { matched: number; updated: number; alreadyDrive: number };
+  }
+
   /** Sets the aesthetic score and/or short caption on an already-indexed photo; false if the hash is unknown. */
   async updateRating(contentHash: string, rating: { score?: number; shortCaption?: string }): Promise<boolean> {
     const response = await this.fetchFn(`${this.config.CLOUDFLARE_API_BASE_URL}/ingest/rating`, {
