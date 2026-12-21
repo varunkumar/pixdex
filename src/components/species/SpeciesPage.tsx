@@ -1,4 +1,4 @@
-import { ActionIcon, Button, Group, Image, Paper, Stack, Text, Title, Tooltip } from '@mantine/core';
+import { ActionIcon, Button, Group, Paper, Stack, Text, Title, Tooltip } from '@mantine/core';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import type { IconType } from 'react-icons';
@@ -22,6 +22,8 @@ import PageLoading from '../PageLoading';
 import PhotoGrid from '../PhotoGrid';
 import SetCoverButton from '../SetCoverButton';
 import SortIcons from '../SortIcons';
+import SpeciesCover from './SpeciesCover';
+import SpeciesCoverEditor from './SpeciesCoverEditor';
 import SpeciesPicker from './SpeciesPicker';
 
 const SORT_OPTIONS: { value: PhotoSort; label: string; icon?: IconType; text?: string }[] = [
@@ -47,6 +49,7 @@ const SpeciesPage = () => {
   const [changing, setChanging] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [repositioning, setRepositioning] = useState(false);
   const navigate = useNavigate();
 
   const info = useQuery({
@@ -111,7 +114,7 @@ const SpeciesPage = () => {
       {species && (
         <Group justify="space-between" align="center">
           <Group gap="md" wrap="nowrap">
-            <Image src={workerApiClient.thumbnailUrl(species.cover)} alt="" w={72} h={72} radius="md" fit="cover" />
+            <SpeciesCover cover={species.cover} size={72} />
             <Stack gap={0}>
               <Title order={1} size="h2">
                 {species.common}
@@ -138,6 +141,11 @@ const SpeciesPage = () => {
                 </ActionIcon>
               </Tooltip>
             )}
+            {!selecting && !removing && !repositioning && (
+              <Button size="xs" variant="light" onClick={() => setRepositioning(true)}>
+                Reposition
+              </Button>
+            )}
             {species.canEdit && !selecting && (
               <Button size="xs" variant="light" onClick={() => setSelecting(true)}>
                 Select photos
@@ -150,6 +158,15 @@ const SpeciesPage = () => {
             )}
           </Group>
         </Group>
+      )}
+
+      {species && repositioning && (
+        <SpeciesCoverEditor
+          scientific={species.scientific}
+          cover={species.cover}
+          label={species.common}
+          onDone={() => setRepositioning(false)}
+        />
       )}
 
       {species?.canEdit && removing && (

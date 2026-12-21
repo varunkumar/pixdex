@@ -77,7 +77,8 @@ Read this note before you change the album page, the cover banner, framing, albu
 
 ### Framing
 
-- Only the owner sees "Reposition", after the sharp image shows.
+- Only the owner sees "Reposition", after the sharp image shows. `FramingSurface` and `FramingToolbar` also serve the
+  species cover ([species](species.md)), for any viewer.
 - Drag, pinch, slider (1x to 3x), arrows (1%, 10% with Shift), `+`, `-`, "Reset", "Cancel", "Save".
 - A failed save stays in edit mode. A 409 also refreshes `['album-summary', album]`.
 - Framing is `{ x, y, zoom }`, x and y 0 to 100. `frameStyle` renders it with CSS, on the thumbnail also.

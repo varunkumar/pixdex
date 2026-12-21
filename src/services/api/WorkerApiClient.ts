@@ -199,6 +199,11 @@ export class WorkerApiClient {
     await this.sendJson('PUT', `/species/${encodeURIComponent(scientific)}/cover`, { photoId });
   }
 
+  /** The viewer's own cover for a species and where it sits in its square frame. */
+  async setSpeciesCoverFraming(scientific: string, photoId: string, framing: Framing): Promise<void> {
+    await this.sendJson('PUT', `/species/${encodeURIComponent(scientific)}/cover/framing`, { photoId, ...framing });
+  }
+
   /** Sets the species of photos (album owner only), or marks them "Not an animal" with null. Returns how many changed. */
   async setPhotoSpecies(photoIds: string[], species: SpeciesChoice | null): Promise<number> {
     const response = await this.sendJson('PUT', '/photos/species', { photoIds, species });
