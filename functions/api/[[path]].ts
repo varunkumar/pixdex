@@ -192,7 +192,7 @@ const WRITE_PATHS: Record<'PUT' | 'POST' | 'PATCH' | 'DELETE', RegExp[]> = {
   // Choosing an album's cover; sharing an album, framing its cover and its journey place (owner-only, enforced by the
   // Worker); a viewer's own name for a person; adding a photo to the viewer's own favourites (the Worker checks that
   // it is visible).
-  PUT: [/^photos\/species$/, /^species\/[^/]+\/cover$/, /^albums\/cover$/, /^albums\/shares$/, /^albums\/framing$/, /^albums\/place$/, /^people\/[^/]+\/label$/, /^favorites\/[^/]+$/,
+  PUT: [/^photos\/species$/, /^species\/[^/]+\/cover$/, /^species\/[^/]+\/cover\/framing$/, /^albums\/cover$/, /^albums\/shares$/, /^albums\/framing$/, /^albums\/place$/, /^people\/[^/]+\/label$/, /^favorites\/[^/]+$/,
     // Saving the viewer's own journey (creator only, enforced by the Worker).
     /^journeys\/[^/]+$/],
   // Creating people, assigning faces to people, and face review.

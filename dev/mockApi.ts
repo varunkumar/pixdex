@@ -753,6 +753,8 @@ function journeyRoutes(req: IncomingMessage, res: ServerResponse, path: string, 
 /** Species the owner set by hand (photo id to a name, or null for "Not an animal"). Kept until the dev server restarts. */
 const SPECIES_OVERRIDE = new Map<string, SpeciesName | null>();
 const SPECIES_COVER = new Map<string, string>();
+/** The viewer's framing of each species cover: `{ x, y, zoom }` for the cover photo it was saved with. */
+const SPECIES_FRAMING = new Map<string, { photoId: string; x: number; y: number; zoom: number }>();
 interface SpeciesName {
   common: string;
   scientific: string;
@@ -771,12 +773,17 @@ function speciesCard(s: SpeciesName) {
   const have = LIBRARY.filter((m) => speciesOf(m).some((x) => x.scientific === s.scientific));
   if (have.length === 0) return null;
   const coverId = SPECIES_COVER.get(s.scientific);
+  const framed = SPECIES_FRAMING.get(s.scientific);
   const cover = have.find((m) => m.photo.id === coverId) ?? have.reduce((a, b) => ((b.photo.combinedScore ?? 0) > (a.photo.combinedScore ?? 0) ? b : a));
   return {
     ...s,
     photoCount: have.length,
     albumCount: new Set(have.map((m) => m.photo.album)).size,
-    cover: { photoId: cover.photo.id, thumbnailUrl: `/thumbnails/${cover.photo.id}` },
+    cover: {
+      photoId: cover.photo.id,
+      thumbnailUrl: `/thumbnails/${cover.photo.id}`,
+      framing: framed && framed.photoId === cover.photo.id ? { x: framed.x, y: framed.y, zoom: framed.zoom } : null,
+    },
   };
 }
 
@@ -842,7 +849,7 @@ function speciesRoutes(req: IncomingMessage, res: ServerResponse, path: string, 
     }).sort((a, b) => (url.searchParams.get('sort') === 'count' ? b.photoCount - a.photoCount : 0) || a.common.localeCompare(b.common));
     return sendJson(res, 200, { species: list.slice(offset, offset + limit), total: list.length });
   }
-  const one = /^\/species\/([^/]+)(\/cover)?$/.exec(path);
+  const one = /^\/species\/([^/]+)(\/cover(?:\/framing)?)?$/.exec(path);
   if (!one) return false;
   const sci = decodeURIComponent(one[1]);
   const known = SPECIES.find((s) => s.scientific === sci);
@@ -850,10 +857,17 @@ function speciesRoutes(req: IncomingMessage, res: ServerResponse, path: string, 
   if (!card) return sendJson(res, 404, { error: 'Not found' });
   if (method === 'GET' && !one[2]) return sendJson(res, 200, { ...card, canEdit: true });
   if (method === 'PUT' && one[2])
-    return readJson(req, ({ photoId }) => {
+    return readJson(req, (body) => {
+      const { photoId } = body;
       const ok = LIBRARY.some((m) => m.photo.id === photoId && speciesOf(m).some((x) => x.scientific === sci));
       if (!ok) return sendJson(res, 404, { error: 'Not found' });
       SPECIES_COVER.set(sci, photoId as string);
+      // A new cover clears the framing; the framing route sets it again below.
+      if (SPECIES_FRAMING.get(sci)?.photoId !== photoId) SPECIES_FRAMING.delete(sci);
+      if (one[2] === '/cover/framing') {
+        const { x, y, zoom } = body as { x: number; y: number; zoom: number };
+        SPECIES_FRAMING.set(sci, { photoId: photoId as string, x, y, zoom });
+      }
       sendJson(res, 200, { photoId });
     });
   return false;

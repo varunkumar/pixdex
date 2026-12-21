@@ -189,6 +189,31 @@ describe('Pages Function identity', () => {
     expect(upstreamCalls()).toHaveLength(2);
   });
 
+  it('forwards PUT species/:name/cover/framing, and refuses a GET and a deeper path', async () => {
+    const send = async (fn: typeof onRequestPut | typeof onRequestGet, method: string, path: string) =>
+      fn({
+        request: new Request(`https://pixdex.example.dev/api/${path}`, {
+          method,
+          headers: {
+            'content-type': 'application/json',
+            'Cf-Access-Jwt-Assertion': await signJwt(key, validClaims({ email: 'friend@example.com' })),
+          },
+          ...(method === 'PUT' ? { body: '{}' } : {}),
+        }),
+        env,
+      });
+
+    expect((await send(onRequestPut, 'PUT', 'species/Panthera%20tigris/cover/framing')).status).toBe(200);
+    const [url, init] = upstreamCalls()[0];
+    expect(String(url)).toBe('https://worker.example.dev/species/Panthera%20tigris/cover/framing');
+    expect(init.method).toBe('PUT');
+    expect(new Headers(init.headers).get('x-viewer-email')).toBe('friend@example.com');
+
+    expect((await send(onRequestGet, 'GET', 'species/Panthera%20tigris/cover/framing')).status).toBe(404);
+    expect((await send(onRequestPut, 'PUT', 'species/a/cover/framing/b')).status).toBe(404);
+    expect(upstreamCalls()).toHaveLength(1);
+  });
+
   it('forwards the journey routes, and refuses a deeper path', async () => {
     const send = async (fn: typeof onRequestPut, method: string, path: string) =>
       fn({
