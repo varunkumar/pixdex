@@ -29,6 +29,8 @@ Check the label before you use a photo. The model can make mistakes.
 2. Type a name and select a suggestion. For a new name, type both names and select **Use other name**.
 3. To remove a wrong tag, select **Not an animal**, then **Confirm**.
 4. To go back to the model result, select **Reset to model**.
+5. A photo that you marked **Not an animal** shows no label. Only its owner sees the species row, with the pencil
+   and the **edited** mark.
 
 Only the album owner can correct species. A corrected photo shows an **edited** badge.
 Search finds the corrected name, not the model's name.
