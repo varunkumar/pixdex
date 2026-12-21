@@ -16,6 +16,9 @@ Check the label before you use a photo. The model can make mistakes.
 
 - Sort the photos by **Newest first**, **Best rated** or **Alphabetical**. Change the columns and the page size.
 - Select **Set as cover** on a photo to choose the cover. Each person chooses their own cover.
+- Select **Reposition** to move the cover in its square frame.
+  Drag it, use the arrow keys or use the zoom slider. Select **Save**.
+- Each person has their own position. A new cover starts in the centre.
 - Select the hexagon icon (**Play Honeycomb**) to guess the album of a random photo of this species.
 - Select **Select photos** (album owners only), then **Select all**, **Change species** or **Not an animal**.
 - Select **Remove species** to mark all photos of this species as not an animal. Only your own albums change.

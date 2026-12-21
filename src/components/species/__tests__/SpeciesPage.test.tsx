@@ -6,11 +6,17 @@ import { renderWithRouter } from '../../../test/renderWithProviders';
 import type { SpeciesDetail } from '../../../types/api';
 import SpeciesPage from '../SpeciesPage';
 
+vi.mock('../../../services/heroImage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../services/heroImage')>()),
+  loadHero: vi.fn().mockResolvedValue(null),
+}));
+
 vi.mock('../../../services/api/WorkerApiClient', () => ({
   workerApiClient: {
     getSpecies: vi.fn(),
     searchPage: vi.fn(),
     setSpeciesCover: vi.fn(),
+    setSpeciesCoverFraming: vi.fn(),
     setPhotoSpecies: vi.fn(),
     removeSpecies: vi.fn(),
     suggestSpecies: vi.fn(),
@@ -60,6 +66,16 @@ describe('SpeciesPage', () => {
     await waitFor(() =>
       expect(workerApiClient.searchPage).toHaveBeenCalledWith({ species: 'Panthera pardus', sort: 'date', limit: 48, offset: 0 }),
     );
+  });
+
+  it('opens the cover editor from Reposition, for any viewer, and closes it on Cancel', async () => {
+    vi.mocked(workerApiClient.getSpecies).mockResolvedValue(detail({ canEdit: false }));
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reposition' }));
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Reposition' })).toBeInTheDocument();
   });
 
   it('has a back link to the species list', async () => {

@@ -8,7 +8,7 @@ const OTHER = 'other@example.com';
 
 const run = (sql: string, ...params: unknown[]) => env.DB.prepare(sql).bind(...params).run();
 const get = (path: string, as = OWNER) => SELF.fetch(`https://example.com${path}`, { headers: readHeaders(as) });
-interface Summary { scientific: string; common: string; photoCount: number; albumCount: number; cover: { photoId: string; thumbnailUrl: string } }
+interface Summary { scientific: string; common: string; photoCount: number; albumCount: number; cover: { photoId: string; thumbnailUrl: string; framing: unknown } }
 const list = async (query = '', as = OWNER) => (await (await get('/species' + query, as)).json()) as { species: Summary[]; total: number };
 const putCover = (as: string, name: string, photoId: string) =>
   SELF.fetch(`https://example.com/species/${encodeURIComponent(name)}/cover`, {
@@ -83,7 +83,7 @@ describe('GET /species', () => {
 
   it('uses the best photo as the cover', async () => {
     const tiger = (await list()).species.find((s) => s.scientific === 'Panthera tigris')!;
-    expect(tiger.cover).toEqual({ photoId: 't2', thumbnailUrl: '/thumbnails/hash-t2' });
+    expect(tiger.cover).toEqual({ photoId: 't2', thumbnailUrl: '/thumbnails/hash-t2', framing: null });
     expect(tiger.common).toBe('Tiger');
   });
 

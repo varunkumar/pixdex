@@ -271,7 +271,8 @@ export interface SpeciesChoice {
 export interface SpeciesSummary extends SpeciesChoice {
   photoCount: number;
   albumCount: number;
-  cover: { photoId: string; thumbnailUrl: string };
+  /** `framing` is the viewer's own position of the cover in its square frame; null or absent is the centre at 1x. */
+  cover: { photoId: string; thumbnailUrl: string; framing?: Framing | null };
 }
 
 /** The page of one species; `canEdit` is true when the viewer owns an album that holds it. */

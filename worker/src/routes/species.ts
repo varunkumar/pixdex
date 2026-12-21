@@ -5,6 +5,7 @@ import { userOf } from '../access';
 import { photoAccess, scopeFor } from '../db/visibility';
 import { COMBINED_SCORE_SQL } from '../db/rating';
 import { cachedText } from '../insights/common';
+import { MAX_ZOOM, parseFramingJson, type Framing } from '../db/framing';
 import { effectiveSpecies, LIST_MIN_SCORE } from '../db/species';
 import { primaryTextForRow, searchTextForRow, type PhotoRow } from '../db/photos';
 
@@ -165,14 +166,21 @@ export async function suggestSpeciesRoute(c: Ctx) {
  * species edits delete the rows at once; other viewers see a change within this time.
  */
 export const LIST_TTL_SECONDS = 120;
-const LIST_VERSION = 1;
+const LIST_VERSION = 2;
+
+/** A species cover; `framing` is the viewer's own position of it, null for the centre or a default cover. */
+interface Cover {
+  photoId: string;
+  thumbnailUrl: string;
+  framing: Framing | null;
+}
 
 interface Summary {
   scientific: string;
   common: string;
   photoCount: number;
   albumCount: number;
-  cover: { photoId: string; thumbnailUrl: string };
+  cover: Cover;
 }
 
 /**
@@ -206,27 +214,27 @@ async function buildList(c: Ctx): Promise<Summary[]> {
       common: t.common,
       photoCount: r.n,
       albumCount: r.albums,
-      cover: { photoId: t.id, thumbnailUrl: `/thumbnails/${t.content_hash}` },
+      cover: { photoId: t.id, thumbnailUrl: `/thumbnails/${t.content_hash}`, framing: null },
     });
   }
   return out;
 }
 
 /** The viewer's own covers for these species, kept only when the photo is visible and still has the species. */
-async function viewerCovers(c: Ctx, names: string[]): Promise<Map<string, { photoId: string; thumbnailUrl: string }>> {
+async function viewerCovers(c: Ctx, names: string[]): Promise<Map<string, Cover>> {
   if (names.length === 0) return new Map();
   const user = userOf(c);
   const scope = scopeFor(user, 'p.album');
   const { results } = await c.env.DB.prepare(
-    `SELECT sc.scientific AS scientific, p.id AS id, p.content_hash AS content_hash
+    `SELECT sc.scientific AS scientific, sc.framing AS framing, p.id AS id, p.content_hash AS content_hash
      FROM species_covers sc
      JOIN species_photos sp ON sp.photo_id = sc.photo_id AND sp.scientific = sc.scientific
      JOIN photos p ON p.id = sc.photo_id
      WHERE sc.user_email = ? AND sc.scientific IN (SELECT value FROM json_each(?)) AND p.content_hash > ''${scope.sql}`
   )
     .bind(user.email, JSON.stringify(names), ...scope.params)
-    .all<{ scientific: string; id: string; content_hash: string }>();
-  return new Map(results.map((r) => [r.scientific, { photoId: r.id, thumbnailUrl: `/thumbnails/${r.content_hash}` }]));
+    .all<{ scientific: string; framing: string | null; id: string; content_hash: string }>();
+  return new Map(results.map((r) => [r.scientific, { photoId: r.id, thumbnailUrl: `/thumbnails/${r.content_hash}`, framing: parseFramingJson(r.framing) }]));
 }
 
 /** `GET /species?sort=name|count&q=&limit=&offset=`: the species of the visible photos, a page of at most 48. */
@@ -271,33 +279,70 @@ export async function getSpeciesRoute(c: Ctx) {
     common: t.common,
     photoCount: s.n,
     albumCount: s.albums,
-    cover: own ?? { photoId: t.id, thumbnailUrl: `/thumbnails/${t.content_hash}` },
+    cover: own ?? { photoId: t.id, thumbnailUrl: `/thumbnails/${t.content_hash}`, framing: null },
     canEdit: s.can_edit === 1,
   });
 }
 
 const coverBody = z.object({ photoId: z.string().check(z.minLength(1), z.maxLength(128)) });
 
-/** `PUT /species/:name/cover`: the viewer's own cover. Any viewer may set it: it is a display choice, like the favourites cover. */
+/** Whether the viewer can see this photo and it has this species. One indexed probe. */
+async function canCover(c: Ctx, name: string, photoId: string): Promise<boolean> {
+  const access = photoAccess(userOf(c), 'p');
+  const found = await c.env.DB.prepare(
+    `SELECT 1 AS ok FROM species_photos sp JOIN photos p ON p.id = sp.photo_id${access.join} WHERE sp.photo_id = ? AND sp.scientific = ?${access.where}`
+  )
+    .bind(photoId, name, ...access.params)
+    .first();
+  return found !== null;
+}
+
+/**
+ * `PUT /species/:name/cover`: the viewer's own cover. Any viewer may set it: it is a display choice, like the favourites cover.
+ * The framing stays only when the photo stays the same.
+ */
 export async function putSpeciesCoverRoute(c: Ctx) {
   const parsed = coverBody.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: z.flattenError(parsed.error) }, 400);
   const name = c.req.param('name') ?? '';
-  const user = userOf(c);
-  const access = photoAccess(user, 'p');
-  const found = await c.env.DB.prepare(
-    `SELECT 1 AS ok FROM species_photos sp JOIN photos p ON p.id = sp.photo_id${access.join} WHERE sp.photo_id = ? AND sp.scientific = ?${access.where}`
-  )
-    .bind(parsed.data.photoId, name, ...access.params)
-    .first();
-  if (!found) return c.text('Not Found', 404);
+  if (!(await canCover(c, name, parsed.data.photoId))) return c.text('Not Found', 404);
   await c.env.DB.prepare(
     `INSERT INTO species_covers (user_email, scientific, photo_id) VALUES (?, ?, ?)
-     ON CONFLICT(user_email, scientific) DO UPDATE SET photo_id = excluded.photo_id`
+     ON CONFLICT(user_email, scientific) DO UPDATE SET
+       framing = CASE WHEN photo_id = excluded.photo_id THEN framing ELSE NULL END, photo_id = excluded.photo_id`
   )
-    .bind(user.email, name, parsed.data.photoId)
+    .bind(userOf(c).email, name, parsed.data.photoId)
     .run();
   return c.json({ scientific: name, photoId: parsed.data.photoId });
+}
+
+const percent = z.number().check(z.minimum(0), z.maximum(100));
+const framingBody = z.object({
+  photoId: z.string().check(z.minLength(1), z.maxLength(128)),
+  x: percent,
+  y: percent,
+  zoom: z.number().check(z.minimum(1), z.maximum(MAX_ZOOM)),
+});
+
+/**
+ * `PUT /species/:name/cover/framing`: the viewer's own cover and where it sits in its square frame. The cover becomes
+ * `photoId` (a viewer with the default cover has no row, so this pins it). The centre at 1x is stored as NULL.
+ * D1: 1 indexed read (canCover) and 1 write (one `species_covers` row).
+ */
+export async function putSpeciesCoverFramingRoute(c: Ctx) {
+  const parsed = framingBody.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: z.flattenError(parsed.error) }, 400);
+  const { photoId, x, y, zoom } = parsed.data;
+  const name = c.req.param('name') ?? '';
+  if (!(await canCover(c, name, photoId))) return c.text('Not Found', 404);
+  const framing: Framing | null = x === 50 && y === 50 && zoom === 1 ? null : { x, y, zoom };
+  await c.env.DB.prepare(
+    `INSERT INTO species_covers (user_email, scientific, photo_id, framing) VALUES (?, ?, ?, ?)
+     ON CONFLICT(user_email, scientific) DO UPDATE SET photo_id = excluded.photo_id, framing = excluded.framing`
+  )
+    .bind(userOf(c).email, name, photoId, framing && JSON.stringify(framing))
+    .run();
+  return c.json({ scientific: name, photoId, framing });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

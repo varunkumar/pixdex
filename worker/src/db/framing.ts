@@ -11,15 +11,24 @@ export interface Framing {
 
 const inRange = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && v >= min && v <= max;
 
-/** The stored framing for this cover, or null: none stored, another cover's, or not a valid value. */
-export function parseFraming(raw: string | null, contentHash: string | null): Framing | null {
-  if (!raw || !contentHash) return null;
+/** A stored `{x, y, zoom}` (any extra keys ignored), or null: none stored or not a valid value. */
+export function parseFramingJson(raw: string | null): Framing | null {
+  if (!raw) return null;
   try {
-    const v = JSON.parse(raw);
-    if (v?.hash !== contentHash) return null;
-    const { x, y, zoom } = v;
+    const { x, y, zoom } = JSON.parse(raw) ?? {};
     return inRange(x, 0, 100) && inRange(y, 0, 100) && inRange(zoom, 1, MAX_ZOOM) ? { x, y, zoom } : null;
   } catch {
     return null;
   }
+}
+
+/** The stored framing for this cover, or null: none stored, another cover's, or not a valid value. */
+export function parseFraming(raw: string | null, contentHash: string | null): Framing | null {
+  if (!raw || !contentHash) return null;
+  try {
+    if (JSON.parse(raw)?.hash !== contentHash) return null;
+  } catch {
+    return null;
+  }
+  return parseFramingJson(raw);
 }

@@ -30,6 +30,16 @@ describe('WorkerApiClient species methods', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/species/Panthera%20tigris/cover', { method: 'PUT', headers: json, body: '{"photoId":"p1"}' });
   });
 
+  it('setSpeciesCoverFraming PUTs the photo id and the framing to the framing path', async () => {
+    fetchMock.mockResolvedValue({ ok: true, type: 'basic' });
+    await client.setSpeciesCoverFraming('Panthera tigris', 'p1', { x: 20, y: 70, zoom: 1.5 });
+    expect(fetchMock).toHaveBeenCalledWith('/api/species/Panthera%20tigris/cover/framing', {
+      method: 'PUT',
+      headers: json,
+      body: '{"photoId":"p1","x":20,"y":70,"zoom":1.5}',
+    });
+  });
+
   it('removeSpecies DELETEs the encoded name until nothing remains and adds up the counts', async () => {
     fetchMock.mockResolvedValueOnce(ok({ updated: 200, remaining: true })).mockResolvedValueOnce(ok({ updated: 5, remaining: false }));
     expect(await client.removeSpecies('Axis axis')).toBe(205);
