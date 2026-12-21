@@ -33,6 +33,8 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md).
 - The species cover is per viewer (`species_covers`). It is a display choice, so it needs no owner check.
 - `species_covers.framing` is JSON `{x, y, zoom}` (x and y 0 to 100, zoom 1 to 3), NULL for the centre at 1x.
   It belongs to the row's `photo_id`: a new cover clears it. Only the two cover routes write it.
+- A photo marked "Not an animal" shows no label. `PhotoTags` keeps its species row only for a viewer who can edit
+  (the pencil and the `edited` mark), and hides it for others.
 - A batch change of species is one `guardedWrite`. A photo that the viewer does not own gives 403 for the whole batch.
 
 ## Behaviour

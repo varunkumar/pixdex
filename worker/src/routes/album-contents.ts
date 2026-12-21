@@ -4,6 +4,7 @@ import { userOf } from '../access';
 import { scopeFor } from '../db/visibility';
 import { albumPick, isFavouritesAlbum } from '../db/favorites';
 import { WITH_GPS_SQL } from '../db/photoFilters';
+import { LIST_MIN_SCORE } from '../db/species';
 import { PERSON_NAME_SQL, nameBinds, serializeFace, type FaceRow, type SerializedFace } from '../db/faces';
 
 export const MAX_TILES = 200;
@@ -28,9 +29,6 @@ export interface AlbumSpeciesTile {
   coverPhotoId: string;
   thumbnailUrl: string;
 }
-
-/** Wraps photos.species so malformed JSON yields no rows (SQLite does not order AND terms). */
-const SPECIES_EACH = `json_each(CASE WHEN json_valid(ph.species) THEN ph.species ELSE '[]' END)`;
 
 /** People in the album (auto or confirmed faces only), photo-driven from idx_photos_album. Binds: email, name x2, album, scope. */
 export const PEOPLE_COUNTS_SQL = (scopeSql: string, pickSql = 'ph.album = ?') => `SELECT f.person_id AS id, COUNT(DISTINCT f.photo_id) AS photo_count,
@@ -73,14 +71,16 @@ export const PEOPLE_COVERS_SQL = (scopeSql: string, pickSql = 'ph.album = ?') =>
 export const KNOWN_COVERS_SQL = (scopeSql: string, pickSql = 'ph.album = ?') =>
   coversSql('known_id', 'f.known_id IS NOT NULL AND +f.ignored_at IS NULL', 'f.known_score DESC, f.det_score DESC, f.id', scopeSql, false, pickSql);
 
-/** Species grouped by scientific name; the bare columns (common, pid, h) come from the row holding MAX(score). */
-export const SPECIES_SQL = (scopeSql: string, pickSql = 'ph.album = ?') => `SELECT sci AS scientific, com AS common, pid, h, COUNT(DISTINCT pid) AS photo_count, MAX(score) AS best FROM (
-  SELECT ph.id AS pid, ph.content_hash AS h, CASE WHEN j.type = 'object' THEN json_extract(j.value, '$.scientific') END AS sci,
-    CASE WHEN j.type = 'object' THEN json_extract(j.value, '$.common') END AS com,
-    CASE WHEN j.type = 'object' THEN COALESCE(json_extract(j.value, '$.score'), 0) ELSE 0 END AS score
-  FROM photos ph, ${SPECIES_EACH} j
-  WHERE ${pickSql}${scopeSql}
-) WHERE sci IS NOT NULL GROUP BY sci ORDER BY photo_count DESC, sci COLLATE NOCASE LIMIT ${MAX_TILES}`;
+/**
+ * Species grouped by scientific name, from species_photos (the effective species: the owner's override wins) with
+ * score at least LIST_MIN_SCORE, so the tiles match the Species page. The bare columns (common, pid, h) come from the
+ * row holding MAX(score). Photo-driven: idx_photos_album, then idx_species_photos_photo (photo_id).
+ */
+export const SPECIES_SQL = (scopeSql: string, pickSql = 'ph.album = ?') => `SELECT sp.scientific AS scientific, sp.common AS common, ph.id AS pid, ph.content_hash AS h,
+  COUNT(DISTINCT ph.id) AS photo_count, MAX(sp.score) AS best
+  FROM photos ph CROSS JOIN species_photos sp ON sp.photo_id = ph.id
+  WHERE ${pickSql}${scopeSql} AND sp.score >= ${LIST_MIN_SCORE}
+  GROUP BY sp.scientific ORDER BY photo_count DESC, sp.scientific COLLATE NOCASE LIMIT ${MAX_TILES}`;
 
 type CoverRow = FaceRow & { key: string; person_name: string | null; content_hash: string };
 
@@ -93,7 +93,7 @@ export const HAS_GPS_SQL = (scopeSql: string, pickSql: string) =>
  *
  * D1 (one batch, 7 statements, no N+1, 0 writes): a visibility check (albums primary key plus json_each over one
  * row), then five photo-driven statements that start from idx_photos_album and probe faces via idx_faces_photo_id
- * (or json_each over photos.species). Rows read are bounded by the album's photos and faces; the person-name
+ * (or species_photos). Rows read are bounded by the album's photos and faces; the person-name
  * label lookup runs once per people-count row and once per kept cover (never per face row), only for people the
  * caller does not own. The last statement (hasGps) is a covering read of idx_photos_gps_album: no photo rows. Worker CPU: mapping at most 200 tiles per list.
  */

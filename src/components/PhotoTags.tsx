@@ -74,7 +74,7 @@ const PhotoTags = ({ photo, palette }: { photo: SerializedPhoto; palette: Swatch
           </Badge>
         </Group>
       )}
-      {(species.length > 0 || edited) && (
+      {(species.length > 0 || (edited && photo.canEdit)) && (
         <Row icon={<TbPaw size={20} aria-hidden />} label="Species">
           {species.map((sp) => {
             // An owner's species has no model score: show no percentage for it.
@@ -95,11 +95,6 @@ const PhotoTags = ({ photo, palette }: { photo: SerializedPhoto; palette: Swatch
               </Tooltip>
             );
           })}
-          {species.length === 0 && (
-            <Badge variant="light" color="gray" size="md" tt="none" fw={400}>
-              Not an animal
-            </Badge>
-          )}
           <SpeciesEditor photo={photo} />
         </Row>
       )}
