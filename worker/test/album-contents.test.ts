@@ -49,7 +49,7 @@ describe('GET /albums/contents', () => {
     await run('DELETE FROM persons');
     await run('DELETE FROM photos');
     await run('DELETE FROM known_people');
-    await insertPhoto('a1', 'Kanha', JSON.stringify([sp('Tiger', 'Panthera tigris', 0.7), sp('Chital', 'Axis axis', 0.6)]));
+    await insertPhoto('a1', 'Kanha', JSON.stringify([sp('Tiger', 'Panthera tigris', 0.92), sp('Chital', 'Axis axis', 0.91)]));
     await insertPhoto('a2', 'Kanha', JSON.stringify([sp('Bengal tiger', 'Panthera tigris', 0.95)]));
     await insertPhoto('a3', 'Kanha');
     await insertPhoto('r1', 'Ranthambore');
@@ -113,6 +113,15 @@ describe('GET /albums/contents', () => {
       { scientific: 'Panthera tigris', common: 'Bengal tiger', photoCount: 2, coverPhotoId: 'a2', thumbnailUrl: '/thumbnails/hash-a2-0123456789' },
       { scientific: 'Axis axis', common: 'Chital', photoCount: 1, coverPhotoId: 'a1', thumbnailUrl: '/thumbnails/hash-a1-0123456789' },
     ]);
+  });
+
+  it('uses the effective species: low scores and "Not an animal" photos give no tile, an override does', async () => {
+    await run(`UPDATE photos SET species = ? WHERE id = 'a3'`, JSON.stringify([sp('Lion', 'Panthera leo', 0.6)]));
+    expect((await (await get('Kanha')).json<any>()).species.map((s: any) => s.scientific)).toEqual(['Panthera tigris', 'Axis axis']);
+    await run(`UPDATE photos SET user_species = '[]' WHERE id IN ('a1', 'a2')`);
+    expect((await (await get('Kanha')).json<any>()).species).toEqual([]);
+    await run(`UPDATE photos SET user_species = ? WHERE id = 'a3'`, JSON.stringify([sp('Lion', 'Panthera leo', 0.1)]));
+    expect((await (await get('Kanha')).json<any>()).species.map((s: any) => [s.scientific, s.photoCount])).toEqual([['Panthera leo', 1]]);
   });
 
   it('ignores malformed species JSON', async () => {

@@ -115,6 +115,8 @@ of the album has GPS.
 - `photoCount` is distinct photos. People count only `auto` and `confirmed` faces.
 - A person that the viewer does not own shows the viewer's label, or `null` ("Unnamed").
 - Face covers come from a window function. The species cover is the photo with the best score.
+- Species tiles read `species_photos` (the effective species, with the owner's override) with score 0.9 or more
+  (`LIST_MIN_SCORE`), like the Species page. Do not read `photos.species` here.
 - The query key is `['album-contents', name]`, stale time 5 minutes.
 
 ### `GET /albums/carousel?name=&after=`

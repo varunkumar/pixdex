@@ -44,8 +44,8 @@ beforeEach(async () => {
   await run('DELETE FROM persons');
   await run('DELETE FROM photos');
   await run('DELETE FROM known_people');
-  await insertPhoto('k1', 'Kanha', JSON.stringify([sp('Tiger', 'Panthera tigris', 0.7)]));
-  await insertPhoto('k2', 'Kanha', JSON.stringify([sp('Chital', 'Axis axis', 0.6)]));
+  await insertPhoto('k1', 'Kanha', JSON.stringify([sp('Tiger', 'Panthera tigris', 0.92)]));
+  await insertPhoto('k2', 'Kanha', JSON.stringify([sp('Chital', 'Axis axis', 0.91)]));
   await insertPhoto('s1', 'Sundarbans', JSON.stringify([sp('Tiger', 'Panthera tigris', 0.9)]));
   await run(`UPDATE albums SET shared_with = '["viewer@example.com"]' WHERE name = 'Kanha'`);
   await run(`INSERT INTO persons (id, name, owner_email, created_at) VALUES ('p1', 'Mina', 'owner@example.com', 'x')`);

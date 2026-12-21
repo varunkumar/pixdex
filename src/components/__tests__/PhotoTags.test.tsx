@@ -83,9 +83,14 @@ describe('PhotoTags', () => {
     expect(screen.getByLabelText('Tiger · Panthera tigris')).toBeInTheDocument();
   });
 
-  it('keeps the species row for a photo marked "Not an animal", so the owner can reset it', () => {
-    show({ species: [], overrides: { shortCaption: null, subjects: null, tags: null, species: [] } });
-    expect(screen.getByLabelText('Species')).toHaveTextContent('Not an animal');
+  it('shows no "Not an animal" label, and keeps the row with the edit button for the owner so they can reset it', () => {
+    show({ species: [], canEdit: true, overrides: { shortCaption: null, subjects: null, tags: null, species: [] } });
+    expect(screen.getByLabelText('Species')).not.toHaveTextContent('Not an animal');
     expect(screen.getByRole('button', { name: 'Edit species' })).toBeInTheDocument();
+  });
+
+  it('hides the species row of a "Not an animal" photo from a viewer who cannot edit', () => {
+    show({ species: [], canEdit: false, overrides: { shortCaption: null, subjects: null, tags: null, species: [] } });
+    expect(screen.queryByLabelText('Species')).not.toBeInTheDocument();
   });
 });
