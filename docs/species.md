@@ -35,6 +35,8 @@ Check the label before you use a photo. The model can make mistakes.
 Only the album owner can correct species. A corrected photo shows an **edited** badge.
 Search finds the corrected name, not the model's name.
 
+Species names use one style, for example "Scaly-breasted Munia". A name that you type changes to this style.
+
 ## Play Honeycomb
 
 ![Honeycomb at clue one in the light theme](screenshots/honeycomb.png)

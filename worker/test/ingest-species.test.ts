@@ -6,7 +6,7 @@ const read = readHeaders();
 const ingestHeaders = () => ({ Authorization: `Bearer ${env.INGEST_TOKEN}`, 'Content-Type': 'application/json' });
 
 const oriole = { common: 'Indian Golden Oriole', scientific: 'Oriolus kundoo', score: 0.98 };
-const myna = { common: 'Jungle myna', scientific: 'Acridotheres fuscus', score: 0.999, box: [0.1, 0.2, 0.3, 0.4] };
+const myna = { common: 'Jungle Myna', scientific: 'Acridotheres fuscus', score: 0.999, box: [0.1, 0.2, 0.3, 0.4] };
 
 const post = (photos: unknown, model: unknown = 'bioclip-2') =>
   SELF.fetch('https://example.com/ingest/species', {
@@ -65,8 +65,8 @@ describe('POST /ingest/species', () => {
     await post([{ contentHash: 'h1', species: [myna] }]);
     expect(await searchIds('Oriolus')).not.toContain('p1');
     const row = await env.DB.prepare('SELECT search_text, search_primary FROM photos WHERE id = ?').bind('p1').first<{ search_text: string; search_primary: string }>();
-    expect(row!.search_text.split('Jungle myna').length).toBe(2);
-    expect(row!.search_primary.split('Jungle myna').length).toBe(2);
+    expect(row!.search_text.split('Jungle Myna').length).toBe(2);
+    expect(row!.search_primary.split('Jungle Myna').length).toBe(2);
   });
 
   it('keeps the existing text in the index', async () => {

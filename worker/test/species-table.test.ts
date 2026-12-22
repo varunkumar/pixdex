@@ -6,7 +6,7 @@ import { readHeaders } from './helpers';
 const read = readHeaders();
 const run = (sql: string, ...params: unknown[]) => env.DB.prepare(sql).bind(...params).run();
 const oriole = { common: 'Indian Golden Oriole', scientific: 'Oriolus kundoo', score: 0.98 };
-const myna = { common: 'Jungle myna', scientific: 'Acridotheres fuscus', score: 0.97 };
+const myna = { common: 'Jungle Myna', scientific: 'Acridotheres fuscus', score: 0.97 };
 const tiger = { common: 'Tiger', scientific: 'Panthera tigris', score: 0.99 };
 
 async function insert(id: string, species: unknown[], album = 'A') {
@@ -27,7 +27,7 @@ describe('species_photos', () => {
   it('fills the table when a photo is inserted', async () => {
     await insert('p1', [oriole, myna]);
     expect(await rows('p1')).toEqual([
-      { scientific: 'Acridotheres fuscus', common: 'Jungle myna', score: 0.97 },
+      { scientific: 'Acridotheres fuscus', common: 'Jungle Myna', score: 0.97 },
       { scientific: 'Oriolus kundoo', common: 'Indian Golden Oriole', score: 0.98 },
     ]);
   });
