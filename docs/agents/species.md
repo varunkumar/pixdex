@@ -14,7 +14,7 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md).
 | `agent/src/species/driveReader.ts` | Reads Drive originals for the backfill |
 | Migration `0020_species.sql` | `photos.species`, `photos.species_model` |
 | Migration `0033_species.sql` | `photos.user_species`, `species_photos`, `species_covers`, their triggers |
-| `worker/src/db/species.ts`, `worker/src/routes/species.ts` | Effective species, filter SQL, the routes below |
+| `worker/src/db/species.ts`, `speciesNames.ts`, `worker/src/routes/species.ts` | Effective species, filter SQL, the routes below |
 | Migration `0034_species_cover_framing.sql` | `species_covers.framing` |
 | `src/components/species/` | List, detail page, `SpeciesCover`, `SpeciesCoverEditor`, `SpeciesPicker`, `SpeciesEditor` (in `PhotoTags`) |
 
@@ -33,6 +33,9 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md).
 - The species cover is per viewer (`species_covers`). It is a display choice, so it needs no owner check.
 - `species_covers.framing` is JSON `{x, y, zoom}` (x and y 0 to 100, zoom 1 to 3), NULL for the centre at 1x.
   It belongs to the row's `photo_id`: a new cover clears it. Only the two cover routes write it.
+- Common names have one style: title case, lowercase after a hyphen. `speciesName`
+  (`worker/src/db/speciesNames.ts`) applies it on each write (ingest and owner edit), not on reads.
+- To rename a species, add its scientific name to `RENAMES` there. Then post the stored rows again to rewrite them.
 - A photo marked "Not an animal" shows no label. `PhotoTags` keeps its species row only for a viewer who can edit
   (the pencil and the `edited` mark), and hides it for others.
 - A batch change of species is one `guardedWrite`. A photo that the viewer does not own gives 403 for the whole batch.
