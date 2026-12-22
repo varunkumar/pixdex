@@ -7,6 +7,7 @@ import { isFavouritesAlbum } from '../db/favorites';
 import { replacePalettesStatements } from '../db/colors';
 import { effectiveSpecies } from '../db/species';
 import { buildPrimaryText, buildSearchText, effectiveText, ingestPhotoSchema, speciesWords, type PhotoRow } from '../db/photos';
+import { namedSpecies } from '../db/speciesNames';
 
 export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
   let body: unknown;
@@ -49,7 +50,7 @@ export async function ingestPhotoRoute(c: Context<{ Bindings: Env }>) {
   }
   const eff = edits ? effectiveText({ ...edits, subjects: JSON.stringify(p.subjects), tags: JSON.stringify(p.tags), short_caption: p.shortCaption ?? null }) : null;
   // Species the agent sent now replace the stored ones; none sent keeps them (a re-index without the species model must not erase them).
-  const species: unknown[] = p.species ?? (edits?.species ? JSON.parse(edits.species) : []);
+  const species: unknown[] = p.species ? namedSpecies(p.species) : edits?.species ? JSON.parse(edits.species) : [];
   const speciesModel = p.speciesModel ?? edits?.species_model ?? null;
   const speciesIndexed = speciesWords(
     edits?.user_species != null ? effectiveSpecies({ species: JSON.stringify(species), user_species: edits.user_species }) : species,

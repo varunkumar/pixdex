@@ -3,6 +3,7 @@ import * as z from 'zod/mini';
 import type { Env } from '../types';
 import { isPhoneCaller } from '../auth';
 import { primaryTextForRow, searchTextForRow, speciesListSchema, speciesModelSchema, type PhotoRow } from '../db/photos';
+import { namedSpecies } from '../db/speciesNames';
 
 const MAX_PHOTOS = 100;
 
@@ -49,7 +50,7 @@ export async function ingestSpeciesRoute(c: Context<{ Bindings: Env }>) {
 
   const update = c.env.DB.prepare('UPDATE photos SET species = ?, species_model = ?, search_text = ?, search_primary = ? WHERE id = ?');
   const statements = rows.results.map((row) => {
-    row.species = JSON.stringify(byHash.get(row.content_hash as string) ?? []);
+    row.species = JSON.stringify(namedSpecies(byHash.get(row.content_hash as string) ?? []));
     row.species_model = model;
     return update.bind(row.species, model, searchTextForRow(row), primaryTextForRow(row), row.id);
   });

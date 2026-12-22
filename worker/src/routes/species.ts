@@ -7,6 +7,7 @@ import { COMBINED_SCORE_SQL } from '../db/rating';
 import { cachedText } from '../insights/common';
 import { MAX_ZOOM, parseFramingJson, type Framing } from '../db/framing';
 import { effectiveSpecies, LIST_MIN_SCORE } from '../db/species';
+import { namedSpecies } from '../db/speciesNames';
 import { primaryTextForRow, searchTextForRow, type PhotoRow } from '../db/photos';
 
 const MAX_IDS = 200;
@@ -78,7 +79,7 @@ export async function putSpeciesRoute(c: Ctx) {
   const parsed = putBody.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: z.flattenError(parsed.error) }, 400);
   const { photoIds: ids, species } = parsed.data;
-  return writeOverride(c, ids, JSON.stringify(species ? [{ common: species.common, scientific: species.scientific }] : []));
+  return writeOverride(c, ids, JSON.stringify(species ? namedSpecies([{ common: species.common, scientific: species.scientific }]) : []));
 }
 
 /** Clears the override, so the model species show again. Album owner only. */
