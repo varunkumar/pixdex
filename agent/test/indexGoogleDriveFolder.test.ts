@@ -324,10 +324,10 @@ describe('indexGoogleDriveFolder', () => {
     ]);
     const byParent: Record<string, unknown[]> = {
       root: [
-        { id: 'bandipur', name: 'Forest', mimeType: 'application/vnd.google-apps.folder' },
+        { id: 'forest', name: 'Forest', mimeType: 'application/vnd.google-apps.folder' },
         { id: 'kanha', name: 'Kanha', mimeType: 'application/vnd.google-apps.folder' },
       ],
-      bandipur: [
+      forest: [
         { id: 'proc', name: 'Processed', mimeType: 'application/vnd.google-apps.folder' },
         { id: 'a', name: 'a.jpg', mimeType: 'image/jpeg' }, // outside Processed: ignored
       ],

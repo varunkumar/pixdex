@@ -92,9 +92,9 @@ describe('queue', () => {
 
   it('orders priority matches first, then alphabetically', () => {
     const state = emptyState();
-    mergeDiscovered(state, [album('Pongal', 1), album('Forest 2', 1), album('Studio', 1), album('Forest 1', 1)]);
-    const ordered = orderQueue(Object.values(state.albums), [/bandipur/i]).map((a) => a.name);
-    expect(ordered).toEqual(['Forest 1', 'Forest 2', 'Studio', 'Pongal']);
+    mergeDiscovered(state, [album('Pongal', 1), album('Forest 2', 1), album('Album', 1), album('Forest 1', 1)]);
+    const ordered = orderQueue(Object.values(state.albums), [/forest/i]).map((a) => a.name);
+    expect(ordered).toEqual(['Forest 1', 'Forest 2', 'Album', 'Pongal']);
   });
 });
 

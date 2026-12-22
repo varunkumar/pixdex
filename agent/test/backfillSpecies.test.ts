@@ -10,7 +10,7 @@ import type { RegionsConfig } from '../src/species/regions';
 const regions: RegionsConfig = {
   default: 'IN',
   regions: { IN: { country: 'IN' }, 'IN-KA': { country: 'IN', stateProvince: 'Karnataka' } },
-  rules: [{ region: 'IN-KA', albumPattern: 'bandipur' }],
+  rules: [{ region: 'IN-KA', albumPattern: 'forest' }],
 };
 
 const tiger = { model: 'bioclip-2', whole: [['Tiger', 'Panthera tigris', 'Mammalia', 0.97]], boxes: [] };

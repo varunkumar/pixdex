@@ -9,7 +9,7 @@ const config: RegionsConfig = {
   regions: { IN: { country: 'IN' }, 'IN-KA': { country: 'IN', stateProvince: 'Karnataka' } },
   rules: [
     { region: 'IN-KA', bbox: [11.5, 74, 18.5, 78.6] },
-    { region: 'IN-KA', albumPattern: 'bandipur|nagarhole' },
+    { region: 'IN-KA', albumPattern: 'forest|nagarhole' },
   ],
 };
 const photo = (over: Partial<{ album: string | null; latitude: number | null; longitude: number | null }> = {}) => ({ album: null, latitude: null, longitude: null, ...over });
@@ -36,7 +36,7 @@ describe('resolveRegion', () => {
 
   it('rejects a rule or default that names an unknown region', () => {
     expect(() => resolveRegion(photo(), { ...config, default: 'XX' })).toThrow(/XX/);
-    expect(() => resolveRegion(photo({ album: 'bandipur' }), { ...config, rules: [{ region: 'ZZ', albumPattern: 'bandipur' }] })).toThrow(/ZZ/);
+    expect(() => resolveRegion(photo({ album: 'forest' }), { ...config, rules: [{ region: 'ZZ', albumPattern: 'forest' }] })).toThrow(/ZZ/);
   });
 });
 
