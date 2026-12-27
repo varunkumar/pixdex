@@ -30,6 +30,10 @@ export function effectiveSpecies(row: { species?: string | null; user_species?: 
   return (parseList(row.species) ?? []) as SpeciesEntry[];
 }
 
+/** The species a page shows: only confident matches, like the species list (an owner's species has score 1). */
+export const shownSpecies = (row: { species?: string | null; user_species?: string | null }): SpeciesEntry[] =>
+  effectiveSpecies(row).filter((e) => e.score >= LIST_MIN_SCORE);
+
 /** AND clause on species_photos; empty when the name is undefined, blank or longer than 200 characters. */
 export function speciesFilterSql(scientific: string | undefined): { sql: string; params: unknown[] } {
   const name = (scientific ?? '').trim();

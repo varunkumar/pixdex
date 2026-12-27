@@ -18,8 +18,13 @@ const show = (overrides = {}, palette: { hex: string; name: string; share: numbe
   );
 
 describe('PhotoTags', () => {
-  it('renders no row for empty lists', () => {
+  it('gives an owner an "Add species" button on a photo with no species', () => {
     show();
+    expect(screen.getByRole('button', { name: 'Add species' })).toBeInTheDocument();
+  });
+
+  it('renders no row for empty lists', () => {
+    show({ canEdit: false });
     for (const label of ['Tags', 'Colors', 'Species']) {
       expect(screen.queryByLabelText(label)).toBeNull();
     }
@@ -68,10 +73,10 @@ describe('PhotoTags', () => {
   it('shows an edit button on the species row for an owner, not for a viewer', () => {
     const species = [{ common: 'Tiger', scientific: 'Panthera tigris', score: 0.9 }];
     const { unmount } = show({ species, canEdit: true });
-    expect(screen.getByRole('button', { name: 'Edit species' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add species' })).toBeInTheDocument();
     unmount();
     show({ species, canEdit: false });
-    expect(screen.queryByRole('button', { name: 'Edit species' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add species' })).toBeNull();
   });
 
   it('shows an owner species as edited, with no percentage', () => {
@@ -83,10 +88,10 @@ describe('PhotoTags', () => {
     expect(screen.getByLabelText('Tiger · Panthera tigris')).toBeInTheDocument();
   });
 
-  it('shows no "Not an animal" label, and keeps the row with the edit button for the owner so they can reset it', () => {
+  it('shows no "Not an animal" label, and keeps the row with the add button for the owner so they can reset it', () => {
     show({ species: [], canEdit: true, overrides: { shortCaption: null, subjects: null, tags: null, species: [] } });
     expect(screen.getByLabelText('Species')).not.toHaveTextContent('Not an animal');
-    expect(screen.getByRole('button', { name: 'Edit species' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add species' })).toBeInTheDocument();
   });
 
   it('hides the species row of a "Not an animal" photo from a viewer who cannot edit', () => {

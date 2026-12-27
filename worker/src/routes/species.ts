@@ -6,21 +6,23 @@ import { photoAccess, scopeFor } from '../db/visibility';
 import { COMBINED_SCORE_SQL } from '../db/rating';
 import { cachedText } from '../insights/common';
 import { MAX_ZOOM, parseFramingJson, type Framing } from '../db/framing';
-import { effectiveSpecies, LIST_MIN_SCORE } from '../db/species';
+import { LIST_MIN_SCORE, shownSpecies } from '../db/species';
 import { namedSpecies } from '../db/speciesNames';
 import { primaryTextForRow, searchTextForRow, type PhotoRow } from '../db/photos';
 
 const MAX_IDS = 200;
 const photoIds = z.array(z.string().check(z.minLength(1), z.maxLength(128))).check(z.minLength(1), z.maxLength(MAX_IDS));
+const choice = z.object({
+  common: z.string().check(z.trim(), z.minLength(1), z.maxLength(120)),
+  scientific: z.string().check(z.trim(), z.minLength(1), z.maxLength(200)),
+});
 const putBody = z.object({
   photoIds,
-  // null means "Not an animal": the photo leaves every species page and the search words of the model.
-  species: z.nullable(
-    z.object({
-      common: z.string().check(z.trim(), z.minLength(1), z.maxLength(120)),
-      scientific: z.string().check(z.trim(), z.minLength(1), z.maxLength(200)),
-    })
-  ),
+  // One species or the full list. null or [] means "Not an animal": the photo leaves every species page and the
+  // search words of the model.
+  species: z.nullable(z.union([choice, z.array(choice).check(z.maxLength(12))])),
+  // A scientific name: only this species is replaced (or removed), and each photo keeps its other species.
+  replace: z.optional(z.string().check(z.minLength(1), z.maxLength(200))),
 });
 const deleteBody = z.object({ photoIds });
 
@@ -56,10 +58,11 @@ async function ownedPhotos(c: Ctx, ids: string[]): Promise<{ rows: PhotoRow[] } 
   return { rows: found.results };
 }
 
-async function writeOverride(c: Ctx, ids: string[], value: string | null) {
+async function writeOverride(c: Ctx, ids: string[], valueFor: (row: PhotoRow) => string | null) {
   const owned = await ownedPhotos(c, ids);
   if (owned instanceof Response) return owned;
   const statements = owned.rows.map((row) => {
+    const value = valueFor(row);
     row.user_species = value;
     return c.env.DB.prepare('UPDATE photos SET user_species = ?, search_text = ?, search_primary = ? WHERE id = ?').bind(
       value,
@@ -78,15 +81,28 @@ async function writeOverride(c: Ctx, ids: string[], value: string | null) {
 export async function putSpeciesRoute(c: Ctx) {
   const parsed = putBody.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: z.flattenError(parsed.error) }, 400);
-  const { photoIds: ids, species } = parsed.data;
-  return writeOverride(c, ids, JSON.stringify(species ? namedSpecies([{ common: species.common, scientific: species.scientific }]) : []));
+  const { photoIds: ids, species, replace } = parsed.data;
+  const list = species === null ? [] : Array.isArray(species) ? species : [species];
+  // One entry for each scientific name: the last one wins.
+  const override = (entries: { common: string; scientific: string }[]) =>
+    JSON.stringify(namedSpecies([...new Map(entries.map((s) => [s.scientific, s])).values()]));
+  if (replace === undefined) {
+    const value = override(list);
+    return writeOverride(c, ids, () => value);
+  }
+  return writeOverride(c, ids, (row) => {
+    const rest = shownSpecies(row)
+      .filter((e) => e.scientific !== replace)
+      .map((e) => ({ common: e.common, scientific: e.scientific }));
+    return override([...rest, ...list]);
+  });
 }
 
 /** Clears the override, so the model species show again. Album owner only. */
 export async function deleteSpeciesRoute(c: Ctx) {
   const parsed = deleteBody.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: z.flattenError(parsed.error) }, 400);
-  return writeOverride(c, parsed.data.photoIds, null);
+  return writeOverride(c, parsed.data.photoIds, () => null);
 }
 
 /**
@@ -118,7 +134,7 @@ export async function deleteSpeciesNameRoute(c: Ctx) {
     .all<PhotoRow>();
   const rows = found.results.slice(0, MAX_IDS);
   const statements = rows.map((row) => {
-    const rest = effectiveSpecies(row)
+    const rest = shownSpecies(row)
       .filter((e) => e.scientific !== name)
       .map((e) => ({ common: e.common, scientific: e.scientific }));
     row.user_species = JSON.stringify(rest);

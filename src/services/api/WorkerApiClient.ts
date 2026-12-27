@@ -204,9 +204,10 @@ export class WorkerApiClient {
     await this.sendJson('PUT', `/species/${encodeURIComponent(scientific)}/cover/framing`, { photoId, ...framing });
   }
 
-  /** Sets the species of photos (album owner only), or marks them "Not an animal" with null. Returns how many changed. */
-  async setPhotoSpecies(photoIds: string[], species: SpeciesChoice | null): Promise<number> {
-    const response = await this.sendJson('PUT', '/photos/species', { photoIds, species });
+  /** Sets the species of photos (album owner only): one or a list. null or [] is "Not an animal".
+   * With `replace` (a scientific name), only that species changes and the photos keep their others. Returns how many changed. */
+  async setPhotoSpecies(photoIds: string[], species: SpeciesChoice | SpeciesChoice[] | null, replace?: string): Promise<number> {
+    const response = await this.sendJson('PUT', '/photos/species', { photoIds, species, replace });
     return ((await response.json()) as { updated: number }).updated;
   }
 

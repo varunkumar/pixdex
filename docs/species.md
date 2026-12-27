@@ -20,22 +20,20 @@ Check the label before you use a photo. The model can make mistakes.
   Drag it, use the arrow keys or use the zoom slider. Select **Save**.
 - Each person has their own position. A new cover starts in the centre.
 - Select the hexagon icon (**Play Honeycomb**) to guess the album of a random photo of this species.
-- Select **Select photos** (album owners only), then **Select all**, **Change species** or **Not an animal**.
-- Select **Remove species** to mark all photos of this species as not an animal. Only your own albums change.
+- Select **Select photos** (album owners only), then **Select all**, **Change species** or **Remove from photos**.
+  Only the species of this page changes. The photos keep their other species.
+- Select **Remove species** to remove this species from all its photos. Only your own albums change.
 
 ## Correct a species
 
-1. Open a photo. In the species row, select the pencil (**Edit species**).
-2. Type a name and select a suggestion. For a new name, type both names and select **Use other name**.
-3. To remove a wrong tag, select **Not an animal**, then **Confirm**.
-4. To go back to the model result, select **Reset to model**.
-5. A photo that you marked **Not an animal** shows no label. Only its owner sees the species row, with the pencil
-   and the **edited** mark.
+1. Open a photo. The species row shows the species with a score of 90% or more, or your own choice.
+2. To remove one species, select its **×**.
+3. To add a species, select **Add**, type a name and select a suggestion. For a new name, type both names and
+   select **Use other name**.
+4. To go back to the model result, select **Add**, then **Reset to model**.
 
-Only the album owner can correct species. A corrected photo shows an **edited** badge.
-Search finds the corrected name, not the model's name.
-
-Species names use one style, for example "Scaly-breasted Munia". A name that you type changes to this style.
+Only the album owner sees **×** and **Add**. Species names use one style, for example "Scaly-breasted Munia". A name
+that you type changes to this style.
 
 ## Play Honeycomb
 

@@ -36,8 +36,12 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md).
 - Common names have one style: title case, lowercase after a hyphen. `speciesName`
   (`worker/src/db/speciesNames.ts`) applies it on each write (ingest and owner edit), not on reads.
 - To rename a species, add its scientific name to `RENAMES` there. Then post the stored rows again to rewrite them.
-- A photo marked "Not an animal" shows no label. `PhotoTags` keeps its species row only for a viewer who can edit
-  (the pencil and the `edited` mark), and hides it for others.
+- The photo view shows only species with score 0.9 or more (`shownSpecies` in `serializePhoto`). Search still matches
+  every stored name.
+- `PhotoTags` shows the species row to anyone if there are species, and always to a viewer who can edit. Each edit
+  saves the shown list, so hidden low scores do not become the owner's species.
+- `PUT /photos/species` takes one species, a list, or null. With `replace`, only that species changes on each photo.
+  The species page uses it.
 - A batch change of species is one `guardedWrite`. A photo that the viewer does not own gives 403 for the whole batch.
 
 ## Behaviour
@@ -91,7 +95,7 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md).
 | `GET /species/:name` | One species by scientific name, with `canEdit`. 404 if the viewer sees no photo of it |
 | `PUT /species/:name/cover` | The viewer's cover. The photo must be visible and have this species. A new photo clears the framing |
 | `PUT /species/:name/cover/framing` | Body `{photoId, x, y, zoom}`. Sets the cover and its framing. A viewer with the default cover has no row, so this pins it. 400 invalid, 404 as for the cover |
-| `DELETE /species/:name` | Mark the viewer's photos of one species as "Not an animal", 200 for each call; the client loops while `remaining`. 404 unseen, 403 for a non-owner |
+| `DELETE /species/:name` | Remove one species from the viewer's photos (they keep the others), 200 for each call; the client loops while `remaining`. 404 unseen, 403 for a non-owner |
 | `PUT`, `DELETE /photos/species` | Set or reset the override for up to 200 photos the viewer owns |
 | `GET /species/suggest?q=` | Names for the picker, from `species_photos` |
 | `GET /species/honeycomb` | Rounds for the game. See [honeycomb](honeycomb.md) |
