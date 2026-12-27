@@ -88,7 +88,7 @@ describe('picture loading', () => {
     const tile = await loadTile('/thumbnails/h1', never());
     expect(sources).toEqual(['/api/thumbnails/h1']);
     expect(bitmaps).toEqual([[50, 0, 300, 300, { resizeWidth: 128, resizeHeight: 128, resizeQuality: 'high' }]]);
-    expect(tile.color).toEqual([10, 20, 30]);
+    expect(tile.color).toEqual({ mean: [10, 20, 30], main: [{ rgb: [10, 20, 30], share: 1 }] });
   });
 
   it('fails for a broken picture and for an aborted load', async () => {

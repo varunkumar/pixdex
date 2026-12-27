@@ -12,7 +12,7 @@ import {
 import { boardFor, cellAt, TOUCH_LIFT, type Board } from '../../mosaic/board';
 import type { FrameSource } from '../../mosaic/capture';
 import { buildMove, shotOf, type MoveKind } from '../../mosaic/frames';
-import { arrange, gridFor, type Rgb, type TileInstance } from '../../mosaic/layout';
+import { arrange, gridFor, type Rgb, type TileColor, type TileInstance } from '../../mosaic/layout';
 import { inParallel, loadPortrait, loadTile, PARALLEL } from '../../mosaic/pictures';
 import type { Player } from '../../mosaic/player';
 import { createRenderer, type MosaicRenderer } from '../../mosaic/renderer';
@@ -35,7 +35,7 @@ interface Pictures {
   abort: AbortController;
   loaded: Set<number>;
   failed: Set<number>;
-  colors: (Rgb | null)[];
+  colors: (TileColor | null)[];
   /** Pictures that wait for the renderer, or for this list to show. */
   waiting: Map<number, ImageBitmap>;
 }
