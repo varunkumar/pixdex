@@ -1,7 +1,7 @@
 import * as z from 'zod/mini';
 import { combinedScore } from './rating';
 import { paletteSchema } from './colors';
-import { effectiveSpecies } from './species';
+import { effectiveSpecies, shownSpecies } from './species';
 
 // Standard camera/EXIF details, stored as first-class columns.
 export const exifFieldsSchema = z.object({
@@ -314,7 +314,7 @@ export function serializePhoto(row: PhotoRow, canEdit: boolean, favorite?: boole
     hasWatermark: row.has_watermark == null ? null : row.has_watermark === 1,
     aestheticScore: row.aesthetic_score ?? null,
     shortCaption: eff.shortCaption,
-    species: effectiveSpecies(row),
+    species: shownSpecies(row),
     userRating: row.user_rating ?? null,
     combinedScore: combinedScore(row),
     canEdit,

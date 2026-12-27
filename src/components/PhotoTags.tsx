@@ -57,7 +57,6 @@ const PhotoTags = ({ photo, palette }: { photo: SerializedPhoto; palette: Swatch
   const SeasonIcon = photo.season ? (SEASON_ICONS[photo.season.toLowerCase()] ?? TbCalendar) : null;
   const tags = mergeTags(photo.subjects, photo.tags);
   const species = photo.species ?? [];
-  const edited = photo.overrides?.species != null;
 
   return (
     <>
@@ -74,28 +73,9 @@ const PhotoTags = ({ photo, palette }: { photo: SerializedPhoto; palette: Swatch
           </Badge>
         </Group>
       )}
-      {(species.length > 0 || (edited && photo.canEdit)) && (
+      {(species.length > 0 || photo.canEdit) && (
         <Row icon={<TbPaw size={20} aria-hidden />} label="Species">
-          {species.map((sp) => {
-            // An owner's species has no model score: show no percentage for it.
-            const detail = edited ? sp.scientific : `${sp.scientific} · ${Math.round(sp.score * 100)}%`;
-            return (
-              <Tooltip key={sp.scientific} label={detail}>
-                <Badge
-                  variant="light"
-                  color="teal"
-                  size="md"
-                  tt="none"
-                  fw={500}
-                  tabIndex={0}
-                  aria-label={`${sp.common} · ${detail}`}
-                >
-                  {sp.common}
-                </Badge>
-              </Tooltip>
-            );
-          })}
-          <SpeciesEditor photo={photo} />
+          <SpeciesEditor key={photo.id} photo={photo} />
         </Row>
       )}
       {tags.length > 0 && (

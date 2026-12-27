@@ -122,7 +122,8 @@ describe('PhotoDetail', () => {
     expect(screen.getByLabelText('Spotted Deer · Axis axis · 65%')).toBeInTheDocument();
   });
 
-  it('shows no species section when there are none', async () => {
+  it('shows no species section to a viewer when there are none', async () => {
+    vi.mocked(workerApiClient.getPhoto).mockResolvedValue({ ...tiger, canEdit: false });
     renderWithRouter(routes, ['/photos/p1']);
     await screen.findByText('A long and detailed description of a tiger on a rock.');
     expect(screen.queryByLabelText('Species')).not.toBeInTheDocument();

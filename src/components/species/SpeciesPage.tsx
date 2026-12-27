@@ -76,7 +76,8 @@ const SpeciesPage = () => {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['species'] }),
   });
   const change = useMutation({
-    mutationFn: (to: SpeciesChoice | null) => workerApiClient.setPhotoSpecies(selected, to),
+    // Only this page's species changes: a photo with other species keeps them.
+    mutationFn: (to: SpeciesChoice | null) => workerApiClient.setPhotoSpecies(selected, to, name),
     onSuccess: () => {
       setSelected([]);
       setChanging(false);
@@ -172,7 +173,7 @@ const SpeciesPage = () => {
       {species?.canEdit && removing && (
         <Paper withBorder p="sm">
           <InlineConfirm
-            message={`Mark all ${species.photoCount} ${species.photoCount === 1 ? 'photo' : 'photos'} of this species as not an animal?`}
+            message={`Remove this species from all ${species.photoCount} ${species.photoCount === 1 ? 'photo' : 'photos'}?`}
             confirmLabel="Confirm"
             loading={remove.isPending}
             onConfirm={() => remove.mutate()}
@@ -212,7 +213,7 @@ const SpeciesPage = () => {
                 disabled={selected.length === 0 || change.isPending}
                 onClick={() => setConfirming(true)}
               >
-                Not an animal
+                Remove from photos
               </Button>
               <Button size="xs" variant="subtle" onClick={stopSelecting}>
                 Done
@@ -221,7 +222,7 @@ const SpeciesPage = () => {
             {changing && <SpeciesPicker disabled={change.isPending} onPick={(s) => change.mutate(s)} />}
             {confirming && (
               <InlineConfirm
-                message={`Mark ${selected.length} ${selected.length === 1 ? 'photo' : 'photos'} as not an animal?`}
+                message={`Remove this species from ${selected.length} ${selected.length === 1 ? 'photo' : 'photos'}?`}
                 confirmLabel="Confirm"
                 loading={change.isPending}
                 onConfirm={() => change.mutate(null)}

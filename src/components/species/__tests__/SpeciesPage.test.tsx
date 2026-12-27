@@ -104,15 +104,15 @@ describe('SpeciesPage', () => {
     expect(screen.queryByRole('button', { name: 'Select photos' })).toBeNull();
   });
 
-  it('marks the selected photos as "Not an animal" after a confirm', async () => {
+  it('removes this species from the selected photos after a confirm', async () => {
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Select photos' }));
     fireEvent.click(screen.getByRole('button', { name: 'First' }));
     fireEvent.click(screen.getByRole('button', { name: 'Second' }));
     expect(screen.getByText('2 selected')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Not an animal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from photos' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-    await waitFor(() => expect(workerApiClient.setPhotoSpecies).toHaveBeenCalledWith(['p1', 'p2'], null));
+    await waitFor(() => expect(workerApiClient.setPhotoSpecies).toHaveBeenCalledWith(['p1', 'p2'], null, 'Panthera pardus'));
   });
 
   it('selects every photo of the page at once', async () => {
@@ -126,7 +126,7 @@ describe('SpeciesPage', () => {
     vi.mocked(workerApiClient.removeSpecies).mockResolvedValue(2);
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Remove species' }));
-    expect(screen.getByText('Mark all 2 photos of this species as not an animal?')).toBeInTheDocument();
+    expect(screen.getByText('Remove this species from all 2 photos?')).toBeInTheDocument();
     expect(workerApiClient.removeSpecies).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(workerApiClient.removeSpecies).toHaveBeenCalledWith('Panthera pardus'));
@@ -149,7 +149,7 @@ describe('SpeciesPage', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Search species' }), { target: { value: 'tig' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Tiger (Panthera tigris)' }));
     await waitFor(() =>
-      expect(workerApiClient.setPhotoSpecies).toHaveBeenCalledWith(['p1'], { common: 'Tiger', scientific: 'Panthera tigris' }),
+      expect(workerApiClient.setPhotoSpecies).toHaveBeenCalledWith(['p1'], { common: 'Tiger', scientific: 'Panthera tigris' }, 'Panthera pardus'),
     );
   });
 

@@ -43,6 +43,31 @@ beforeEach(async () => {
 });
 
 describe('PUT /photos/species', () => {
+  it('owner sets a list of species, one entry for each, and [] means "not an animal"', async () => {
+    const lion = { common: 'Lion', scientific: 'Panthera leo' };
+    expect((await send('PUT', OWNER, { photoIds: ['p1'], species: [TIGER, lion, TIGER] })).status).toBe(200);
+    expect(JSON.parse((await userSpecies('p1'))!)).toEqual([TIGER, lion]);
+    expect((await send('PUT', OWNER, { photoIds: ['p1'], species: [] })).status).toBe(200);
+    expect(await userSpecies('p1')).toBe('[]');
+  });
+
+  it('with `replace`, changes or removes that one species and keeps the other shown ones', async () => {
+    const lion = { common: 'Lion', scientific: 'Panthera leo' };
+    const unsure = { common: 'Cat', scientific: 'Felis catus', score: 0.6 };
+    await run('UPDATE photos SET species = ? WHERE id = ?', JSON.stringify([...oriole, unsure]), 'p1');
+    await send('PUT', OWNER, { photoIds: ['p1', 'p2'], species: TIGER, replace: 'Oriolus kundoo' });
+    expect(JSON.parse((await userSpecies('p1'))!)).toEqual([TIGER]);
+    await send('PUT', OWNER, { photoIds: ['p1'], species: [TIGER, lion] });
+    await send('PUT', OWNER, { photoIds: ['p1'], species: null, replace: TIGER.scientific });
+    expect(JSON.parse((await userSpecies('p1'))!)).toEqual([lion]);
+  });
+
+  it('the photo shows only species with a score of 0.9 or more', async () => {
+    const low = { common: 'Lion', scientific: 'Panthera leo', score: 0.77 };
+    await run('UPDATE photos SET species = ? WHERE id = ?', JSON.stringify([...oriole, low]), 'p1');
+    expect(((await (await get('/photos/p1')).json()) as { species: unknown[] }).species).toEqual(oriole);
+  });
+
   it('owner sets a species', async () => {
     const res = await send('PUT', OWNER, { photoIds: ['p1', 'p2'], species: TIGER });
     expect(res.status).toBe(200);
