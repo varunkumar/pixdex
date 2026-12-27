@@ -52,7 +52,7 @@ describe('Species', () => {
   it('asks for the first page with the default sort', async () => {
     show();
     await screen.findByText('Animal 1');
-    expect(workerApiClient.listSpecies).toHaveBeenCalledWith({ sort: 'name', q: '', limit: 24, offset: 0 });
+    expect(workerApiClient.listSpecies).toHaveBeenCalledWith({ sort: 'name', q: '', limit: 48, offset: 0 });
   });
 
   it('puts the search text in the address', async () => {

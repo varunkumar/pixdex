@@ -24,7 +24,7 @@ type SortValue = (typeof SORT_OPTIONS)[number]['value'];
 const Species = () => {
   useRememberAddress();
   usePageTitle('Species');
-  const { params, page, size, offset, update } = useListParams(24);
+  const { params, page, size, offset, update } = useListParams();
   const sort: SortValue = SORT_OPTIONS.find((o) => o.value === params.get('sort'))?.value ?? 'name';
   const q = params.get('q') ?? '';
   const [text, setText] = useState(q);
