@@ -55,6 +55,11 @@ Design specs are in `docs/superpowers/specs/` (`*mosaic*`). Later specs replace 
 - Time stops while the lens or card is active and starts 1 s after. One frame adds at most 100 ms.
 - Lens and card work only while a face holds.
 
+### Colour match
+
+- `arrange` picks the nearest colour (OKLab, hue weighted), from the tile square: average and `shared/colors.ts`.
+- Do not force equal use: it puts photos of a wrong colour in cells.
+
 ### Morph and bridge
 
 - A morph changes each cell in place. A tile never travels between faces. Only the intro moves tiles.
@@ -120,14 +125,11 @@ Design specs are in `docs/superpowers/specs/` (`*mosaic*`). Later specs replace 
 | Value | Measured |
 |---|---|
 | Frame, also with morph, lens, shimmer or video work | Median 16.7 ms, 95% 18.1 ms or less, longest 18.8 ms |
-| One layout (Node, 100 by 100) | 7 to 10 ms for 12 to 400 photos |
-| Layout with 3 photos | 263 ms; 42% of tiles have a neighbour with the same photo (only with many failed photos) |
+| One layout (Node, 100 by 100, 400 photos) | About 85 ms, once per person and list |
 | Picture | 4000 by 4000 px, 14.9 MB, 0.8 s |
 | Video, 3 people, 21.5 s (movement was longer when measured) | 2160 px, 19.9 s, 1,194 frames, 74 MB, made in 7.4 s |
 | Video, 2 people, 3 s, 2160 px, with AAC | 10.5 s, 37 MB, made in 4.9 s |
 | Video estimate, 4 people at 15 s | About 69 s and 250 MB (not measured) |
 
-Not measured: live D1 rows and Worker CPU, live originals, real photos (they change file sizes), a real phone, battery
-use of a paused page, a video in a really hidden tab (checked with animation frames off and timers at 1 s), and
-thumbnail reuse from the browser cache (the mock sends `no-store`). Check live with `wrangler tail` and
-`wrangler d1 insights`.
+Not measured: live D1 rows and Worker CPU, live originals, real photos, a phone, battery use of a paused page, a
+video in a hidden tab, and thumbnail cache reuse. Check live with `wrangler tail` and `wrangler d1 insights`.

@@ -1,11 +1,10 @@
 import { workerApiClient } from '../services/api/WorkerApiClient';
 import type { SerializedFace } from '../types/api';
-import { averageColor, colorsFromPixels, portraitCut, type Rgb } from './layout';
+import { PALETTE_SAMPLE } from '../../shared/colors';
+import { colorsFromPixels, portraitCut, tileColor, type Rgb, type TileColor } from './layout';
 
 export const TILE_PX = 128;
 export const PARALLEL = 12;
-/** Pixels on each side that give the average colour of a tile. */
-const SAMPLE_PX = 8;
 
 /** Runs `work` for each item, `limit` at a time. A failed item does not stop the others. */
 export async function inParallel<T>(
@@ -55,7 +54,7 @@ function pixels(source: CanvasImageSource, cut: [number, number, number, number]
 
 export interface TilePicture {
   bitmap: ImageBitmap;
-  color: Rgb;
+  color: TileColor;
 }
 
 /** The square centre of a thumbnail, as a tile picture. The caller closes the bitmap. */
@@ -68,7 +67,7 @@ export async function loadTile(url: string, signal: AbortSignal): Promise<TilePi
     resizeHeight: TILE_PX,
     resizeQuality: 'high',
   });
-  return { bitmap, color: averageColor(pixels(bitmap, [0, 0, TILE_PX, TILE_PX], SAMPLE_PX)) };
+  return { bitmap, color: tileColor(pixels(bitmap, [0, 0, TILE_PX, TILE_PX], PALETTE_SAMPLE), PALETTE_SAMPLE) };
 }
 
 /** The face of a person as a square picture of `TILE_PX`: the centre of the crop, or a cut of the thumbnail. */

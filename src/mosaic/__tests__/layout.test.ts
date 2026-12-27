@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { arrange, averageColor, colorsFromPixels, gridFor, portraitCut, type Rgb } from '../layout';
+import { arrange, averageColor, colorsFromPixels, gridFor, portraitCut, tileColor, type Rgb, type TileColor } from '../layout';
 
 const target = (side: number) =>
   Array.from({ length: side * side }, (_, i): Rgb => {
     const v = Math.round((i / (side * side - 1)) * 255);
     return [v, v, v];
   });
+const solid = (rgb: Rgb): TileColor => ({ mean: rgb, main: [{ rgb, share: 1 }] });
 const greys = (n: number) =>
-  Array.from({ length: n }, (_, i): Rgb => {
+  Array.from({ length: n }, (_, i) => {
     const v = (i * 97) % 256;
-    return [v, v, v];
+    return solid([v, v, v]);
   });
+const RED: Rgb = [190, 60, 50];
+const BLUE: Rgb = [40, 110, 200];
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
@@ -32,20 +35,46 @@ describe('mosaic layout', () => {
     for (const t of tiles) expect(t.tint).toEqual(target(56)[t.cell]);
   });
 
-  it('repeats each photo about equally and keeps instance photos across faces', () => {
-    const a = arrange(range(100), greys(100), target(56), 56);
-    const b = arrange(range(100), greys(100), [...target(56)].reverse(), 56);
-    const counts = range(100).map((p) => a.filter((t) => t.photo === p).length);
-    expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
-    expect(b.map((t) => t.photo)).toEqual(a.map((t) => t.photo));
+  it('shares the cells between photos that fit equally well', () => {
+    const tiles = arrange(range(100), range(100).map(() => solid([128, 128, 128])), target(56), 56);
+    const counts = range(100).map((p) => tiles.filter((t) => t.photo === p).length);
+    expect(Math.min(...counts)).toBeGreaterThan(20);
+    expect(Math.max(...counts)).toBeLessThan(45);
+  });
+
+  it('keeps a photo out of cells of another colour with the same brightness', () => {
+    const half = range(40 * 40).map((i): Rgb => (i % 40 < 20 ? RED : BLUE));
+    const colors = range(40).map((p) => solid(p % 2 ? RED : BLUE));
+    for (const t of arrange(range(40), colors, half, 40)) expect(colors[t.photo].mean).toEqual(t.tint);
+  });
+
+  it('uses a photo that fits no cell much less than the others', () => {
+    const colors = range(50).map((p) => solid(p === 0 ? BLUE : RED));
+    const tiles = arrange(range(50), colors, range(1600).map(() => RED), 40);
+    expect(tiles.filter((t) => t.photo === 0)).toHaveLength(0);
+  });
+
+  it('prefers a photo of one colour to a mix that has the same average', () => {
+    const plain = solid([128, 128, 128]);
+    const mixed: TileColor = { mean: [128, 128, 128], main: [{ rgb: RED, share: 0.5 }, { rgb: BLUE, share: 0.5 }] };
+    const colors = range(20).map((p) => (p < 10 ? plain : mixed));
+    const tiles = arrange(range(20), colors, range(1600).map((): Rgb => [128, 128, 128]), 40);
+    expect(tiles.filter((t) => t.photo < 10).length).toBeGreaterThan(1000);
+  });
+
+  it('reads the mean and the dominant colours of a tile', () => {
+    const rgba = new Uint8ClampedArray(64 * 64 * 4).map((_, i) => [190, 60, 50, 255][i % 4]);
+    const color = tileColor(rgba, 64);
+    expect(color.mean).toEqual(RED);
+    expect(color.main).toEqual([{ rgb: RED, share: 1 }]);
   });
 
   it('puts dark photos in dark cells', () => {
     const colors = greys(400);
     const byCell = arrange(range(400), colors, target(56), 56).sort((a, b) => a.cell - b.cell);
     const quarter = byCell.length / 4;
-    expect(mean(byCell.slice(0, quarter).map((t) => colors[t.photo][0]))).toBeLessThan(100);
-    expect(mean(byCell.slice(-quarter).map((t) => colors[t.photo][0]))).toBeGreaterThan(155);
+    expect(mean(byCell.slice(0, quarter).map((t) => colors[t.photo].mean[0]))).toBeLessThan(100);
+    expect(mean(byCell.slice(-quarter).map((t) => colors[t.photo].mean[0]))).toBeGreaterThan(155);
   });
 
   it.each([400, 12])('rarely puts one of %i photos next to itself', (n) => {

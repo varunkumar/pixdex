@@ -168,7 +168,7 @@ beforeEach(() => {
         pending.push({
           url,
           signal,
-          ok: (close = vi.fn()) => resolve({ bitmap: { url, close }, color: [100, 100, 100] }),
+          ok: (close = vi.fn()) => resolve({ bitmap: { url, close }, color: { mean: [100, 100, 100], main: [] } }),
           fail: () => reject(new Error('broken')),
         });
       })
