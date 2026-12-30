@@ -49,7 +49,7 @@ The command shows the date through which your favourites are indexed. Select the
 
 ## What you get
 
-- The album is `Phone Uploads <year>`. A photo without a camera date takes the date that Google Photos shows.
+- The album is `Mobile Uploads <year>`. A photo without a camera date takes the date that Google Photos shows.
 - A JPEG that ends too early is repaired before indexing. The log gives `Repaired a damaged JPEG`.
 - Date and camera details stay. Google removes the GPS position, so these photos have no place.
 - Google gives a JPEG copy, also for HEIC and RAW photos. The sizes in pixels stay.

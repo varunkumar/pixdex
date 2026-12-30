@@ -48,8 +48,8 @@ function setup(items: PickedItem[], overrides: Partial<ImportDeps> = {}) {
 
 describe('mobileUploadsAlbum', () => {
   it('uses the capture year, else the current year', () => {
-    expect(mobileUploadsAlbum('2019-03-02T10:00:00', new Date('2026-12-07'))).toBe('Phone Uploads 2019');
-    expect(mobileUploadsAlbum(undefined, new Date('2026-12-07'))).toBe('Phone Uploads 2026');
+    expect(mobileUploadsAlbum('2019-03-02T10:00:00', new Date('2026-12-07'))).toBe('Mobile Uploads 2019');
+    expect(mobileUploadsAlbum(undefined, new Date('2026-12-07'))).toBe('Mobile Uploads 2026');
   });
 });
 
@@ -68,7 +68,7 @@ describe('importGooglePhotos', () => {
       source: 'google_photos',
       sourcePath: 'gphotos://1',
       filename: 'IMG_1.HEIC',
-      album: 'Phone Uploads 2019',
+      album: 'Mobile Uploads 2019',
     });
     expect(input.contentHash).toMatch(/^[0-9a-f]{64}$/);
     expect(path.dirname(input.localPath)).toBe(dir);
@@ -86,7 +86,7 @@ describe('importGooglePhotos', () => {
 
     await importGooglePhotos('s1', deps);
 
-    expect(processed.mock.calls[0][0].album).toBe('Phone Uploads 2026');
+    expect(processed.mock.calls[0][0].album).toBe('Mobile Uploads 2026');
   });
 
   it('uses the date of Google Photos, in local time, when the file has no date', async () => {
@@ -99,7 +99,7 @@ describe('importGooglePhotos', () => {
     const local = new Date('2015-07-01T08:30:15Z');
     const pad = (n: number) => String(n).padStart(2, '0');
     const expected = `2015-${pad(local.getMonth() + 1)}-${pad(local.getDate())}T${pad(local.getHours())}:${pad(local.getMinutes())}:15`;
-    expect(processed.mock.calls[0][0]).toMatchObject({ album: 'Phone Uploads 2015', fallbackDateTime: expected });
+    expect(processed.mock.calls[0][0]).toMatchObject({ album: 'Mobile Uploads 2015', fallbackDateTime: expected });
   });
 
   it('repairs a truncated JPEG before it indexes it, and keeps the hash of the downloaded bytes', async () => {
@@ -275,10 +275,10 @@ describe('importGooglePhotos', () => {
     await importGooglePhotos('s1', deps);
 
     expect(messages).toEqual([
-      'Indexed: IMG_1.HEIC | album Phone Uploads 2019 | 0.0 MB | download 0s, index 30s, total 30s | analyze 21.0s faces 0.5s | #1 | 1/4 done (25%), 2.0 photos/min, ETA <= 1m30s',
-      'Indexed: IMG_2.HEIC | album Phone Uploads 2019 | 0.0 MB | download 0s, index 30s, total 30s | analyze 21.0s faces 0.5s | #2 | 2/4 done (50%), 2.0 photos/min, ETA <= 1m00s',
+      'Indexed: IMG_1.HEIC | album Mobile Uploads 2019 | 0.0 MB | download 0s, index 30s, total 30s | analyze 21.0s faces 0.5s | #1 | 1/4 done (25%), 2.0 photos/min, ETA <= 1m30s',
+      'Indexed: IMG_2.HEIC | album Mobile Uploads 2019 | 0.0 MB | download 0s, index 30s, total 30s | analyze 21.0s faces 0.5s | #2 | 2/4 done (50%), 2.0 photos/min, ETA <= 1m00s',
       'Skipping video: IMG_3.HEIC | 3/4 done (75%)',
-      'Indexed: IMG_4.HEIC | album Phone Uploads 2019 | 0.0 MB | download 0s, index 30s, total 30s | analyze 21.0s faces 0.5s | #3 | 4/4 done (100%), 2.0 photos/min',
+      'Indexed: IMG_4.HEIC | album Mobile Uploads 2019 | 0.0 MB | download 0s, index 30s, total 30s | analyze 21.0s faces 0.5s | #3 | 4/4 done (100%), 2.0 photos/min',
       'Summary: 3 indexed, 1 skipped, 0 failed | 2.0 photos/min overall, 2.0 last 3 | 0 queued of 4 found | elapsed 1m30s',
     ]);
   });

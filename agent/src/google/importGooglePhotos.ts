@@ -42,7 +42,7 @@ export function localTime(utc: string | undefined): string | undefined {
 
 /** The year of the capture date. Without a date, the current year. */
 export function mobileUploadsAlbum(dateTime: string | undefined, now: Date): string {
-  return `Phone Uploads ${dateTime?.slice(0, 4) ?? now.getFullYear()}`;
+  return `Mobile Uploads ${dateTime?.slice(0, 4) ?? now.getFullYear()}`;
 }
 
 /** Indexes the selected photos, INDEX_PARALLEL at a time. No downloaded photo stays on disk. */
