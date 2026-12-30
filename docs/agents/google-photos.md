@@ -15,7 +15,7 @@ Read this file before you change `index-google-photos` or `google_photos` photos
 
 ## Rules
 
-- Store `source` `google_photos`, `path` `gphotos://<picker id>` and album `Phone Uploads <year>`.
+- Store `source` `google_photos`, `path` `gphotos://<picker id>` and album `Mobile Uploads <year>`.
 - Do not keep a downloaded file. Delete it after use, also after an error or Ctrl-C.
 - Without an EXIF date, `item.createTime` (UTC) becomes `date_time` in the time zone of the Mac (`localTime`).
 - `repairJpeg` rewrites a truncated JPEG after the content hash, so the hash matches the Google Photos bytes.
