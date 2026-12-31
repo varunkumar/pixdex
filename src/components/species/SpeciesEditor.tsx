@@ -1,14 +1,14 @@
-import { Badge, Button, CloseButton, Group, Stack, Text, Tooltip } from '@mantine/core';
+import { ActionIcon, Badge, Button, Group, Stack, Text, Tooltip } from '@mantine/core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { TbPlus } from 'react-icons/tb';
+import { TbPlus, TbTrash } from 'react-icons/tb';
 import { workerApiClient } from '../../services/api/WorkerApiClient';
 import { refreshSpecies, speciesError } from '../../services/speciesKeys';
 import type { SerializedPhoto, SpeciesChoice } from '../../types/api';
 import SpeciesPicker from './SpeciesPicker';
 
 /**
- * The species of a photo as chips, and the edited mark. An album owner removes one species with its ×, adds one with
+ * The species of a photo as chips, and the edited mark. An album owner removes one species with its delete icon, adds one with
  * "Add", or resets to the model. Each change saves the full list, so it keeps only the species shown.
  */
 const SpeciesEditor = ({ photo }: { photo: SerializedPhoto }) => {
@@ -58,17 +58,21 @@ const SpeciesEditor = ({ photo }: { photo: SerializedPhoto }) => {
               tt="none"
               fw={500}
               tabIndex={0}
+              className="pdx-chip"
               aria-label={`${sp.common} · ${detail}`}
               rightSection={
                 photo.canEdit ? (
-                  <CloseButton
-                    size="xs"
+                  <ActionIcon
+                    size={14}
                     variant="transparent"
                     c="inherit"
+                    className="pdx-chip-remove"
                     disabled={busy}
                     aria-label={`Remove ${sp.common}`}
                     onClick={() => change(choices.filter((c) => c.scientific !== sp.scientific))}
-                  />
+                  >
+                    <TbTrash size={11} aria-hidden />
+                  </ActionIcon>
                 ) : undefined
               }
             >

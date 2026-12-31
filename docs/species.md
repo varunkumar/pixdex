@@ -27,13 +27,13 @@ Check the label before you use a photo. The model can make mistakes.
 ## Correct a species
 
 1. Open a photo. The species row shows the species with a score of 90% or more, or your own choice.
-2. To remove one species, select its **×**.
+2. To remove one species, point at the species and select the delete icon.
 3. To add a species, select **Add**, type a name and select a suggestion. For a new name, type both names and
    select **Use other name**.
 4. To go back to the model result, select **Add**, then **Reset to model**.
 
-Only the album owner sees **×** and **Add**. Species names use one style, for example "Scaly-breasted Munia". A name
-that you type changes to this style.
+Only the album owner sees the delete icon and **Add**. Species names use one style, for example
+"Scaly-breasted Munia". A name that you type changes to this style.
 
 ## Play Honeycomb
 

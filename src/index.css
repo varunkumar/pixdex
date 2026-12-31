@@ -224,6 +224,20 @@ body {
 .pdx-tile:focus-within .pdx-tile-actions {
   opacity: 1;
 }
+/* The delete icon of a species chip shows on hover or keyboard focus. A touch screen has no hover, so it stays there. */
+.pdx-chip-remove {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.pdx-chip:hover .pdx-chip-remove,
+.pdx-chip:focus-within .pdx-chip-remove {
+  opacity: 1;
+}
+@media (hover: none), (any-pointer: coarse) {
+  .pdx-chip-remove {
+    opacity: 1;
+  }
+}
 .pdx-tile-cap {
   display: none;
   padding: 3px 2px 0;

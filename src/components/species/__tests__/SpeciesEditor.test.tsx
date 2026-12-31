@@ -71,6 +71,13 @@ describe('SpeciesEditor', () => {
     await waitFor(() => expect(workerApiClient.setPhotoSpecies).toHaveBeenCalledWith(['ph1'], [lion, tiger]));
   });
 
+  it('marks the remove button so that it shows on hover only', () => {
+    show(two());
+    const button = screen.getByRole('button', { name: 'Remove Lion' });
+    expect(button).toHaveClass('pdx-chip-remove');
+    expect(button.closest('.pdx-chip')).not.toBeNull();
+  });
+
   it('shows the chips without a remove button to a viewer', () => {
     show({ ...two(), canEdit: false });
     expect(screen.getByText('Lion')).toBeInTheDocument();
