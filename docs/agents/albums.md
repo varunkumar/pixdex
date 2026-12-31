@@ -95,7 +95,8 @@ Read this note before you change the album page, the cover banner, framing, albu
 - `tab=people|species` in the URL. Only the active panel is mounted.
 - A tile sets one filter (`people`, `known` or `species`), returns to Photos and resets the page.
 - The photo grid uses `GET /search` with `album` and the filter.
-- A chip shows and clears the filter. For an own person it also links to "View all photos of <name>".
+- A chip shows and clears the filter. For an own person or an album species, it
+  also links to "View all photos of <name>".
 - Empty result: "No photos in this album match this filter."
 - Species colour is `SPECIES_COLOR`, beside own (blue), known (violet) and album (teal).
 

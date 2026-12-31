@@ -47,7 +47,7 @@ The `/map` page shows where your photos were taken. Only photos with GPS show.
   arrow keys to move between tabs. Press Enter to select one.
 - Select a person, known personality or species to see only those photos. Only one
   filter is active at a time. Remove its chip to clear it.
-- For a person that you created, a link opens all photos of that person.
+- For a person that you created, or a species, a link opens all their photos from every album.
 
 ### Favourites
 

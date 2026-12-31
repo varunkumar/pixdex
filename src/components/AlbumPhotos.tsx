@@ -105,11 +105,14 @@ const AlbumPhotos = () => {
         ? (known.find((k) => k.id === filter.value)?.name ?? 'Person')
         : (species.find((s) => s.scientific === filter.value)?.common ?? filter.value);
 
-  // "View all photos of" only for a person the user created (canEdit); never for known or species, nor before contents load.
-  const personHref =
+  // "View all photos of" for a person the user created (canEdit) or a species in this album; never for known, nor
+  // before contents load.
+  const allPhotosHref =
     filter?.kind === 'people' && people.find((p) => p.id === filter.value)?.canEdit === true
       ? `/people/${encodeURIComponent(filter.value)}`
-      : undefined;
+      : filter?.kind === 'species' && species.some((s) => s.scientific === filter.value)
+        ? `/species/${encodeURIComponent(filter.value)}`
+        : undefined;
 
   const { data: summary } = useQuery({
     queryKey: ['album-summary', name],
@@ -222,7 +225,7 @@ const AlbumPhotos = () => {
               <AlbumFilterChip
                 label={chipLabel}
                 kind={filter.kind}
-                href={personHref}
+                href={allPhotosHref}
                 onClear={() => update(filterPatch(null), { resetPage: true })}
               />
             )}
