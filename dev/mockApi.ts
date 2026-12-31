@@ -374,7 +374,7 @@ function search(params: URLSearchParams): { results: SerializedPhoto[]; total: n
     if (album === FAVOURITES_ALBUM ? !FAVORITES.has(p.id) : album && p.album !== album) return false;
     if (!people.every((id) => m.people.includes(id))) return false;
     if (!known.every((id) => m.known.includes(id))) return false;
-    if (species && !speciesOf(m).some((s) => s.scientific === species)) return false;
+    if (species && !species.split(',').every((n) => speciesOf(m).some((s) => s.scientific === n))) return false;
     if (!colors.every((c) => m.palette.some((p) => p.name === c))) return false;
     if (from && (!date || date < from)) return false;
     if (to && (!date || date > to)) return false;
@@ -840,6 +840,10 @@ function speciesRoutes(req: IncomingMessage, res: ServerResponse, path: string, 
   }
   if (method === 'GET' && path === '/species/honeycomb') return sendJson(res, 200, { rounds: honeycombRounds(url.searchParams.get('species')) });
   if (method === 'GET' && path === '/species') {
+    if (url.searchParams.get('all') === '1') {
+      const all = SPECIES.flatMap((s) => speciesCard(s) ?? []).map((c) => ({ scientific: c.scientific, common: c.common, photoCount: c.photoCount }));
+      return sendJson(res, 200, { species: all });
+    }
     const q = (url.searchParams.get('q') ?? '').toLowerCase();
     const limit = Number(url.searchParams.get('limit') ?? 24);
     const offset = Number(url.searchParams.get('offset') ?? 0);

@@ -43,8 +43,8 @@ export interface SearchParams {
   people?: string[];
   /** Known personality ids (AND with people, combined cap 5). */
   known?: string[];
-  /** Scientific name of one species (photos of it, any album you can see). */
-  species?: string;
+  /** Scientific names: photos with all of them, in any album you can see. */
+  species?: string | string[];
   /** Dominant color slugs, at most 3 (AND). Without `q` and `sort`, the most of the first color comes first. */
   colors?: string[];
   sort?: PhotoSort;
@@ -88,6 +88,8 @@ export class SaveError extends Error {
     this.status = status;
   }
 }
+
+export type SpeciesName = { scientific: string; common: string; photoCount: number };
 
 export class WorkerApiClient {
   constructor(
@@ -138,7 +140,7 @@ export class WorkerApiClient {
     if (params.album) query.set('album', params.album);
     if (params.people?.length) query.set('people', params.people.join(','));
     if (params.known?.length) query.set('known', params.known.join(','));
-    if (params.species) query.set('species', params.species);
+    if (params.species?.length) query.set('species', [params.species].flat().join(','));
     if (params.colors?.length) query.set('colors', params.colors.join(','));
     if (params.sort) query.set('sort', params.sort);
     if (params.limit != null) query.set('limit', String(params.limit));
@@ -187,6 +189,11 @@ export class WorkerApiClient {
   async listSpecies(p: { sort: 'name' | 'count'; q: string; limit: number; offset: number }): Promise<{ species: SpeciesSummary[]; total: number }> {
     const params = new URLSearchParams({ sort: p.sort, q: p.q, limit: String(p.limit), offset: String(p.offset) });
     return this.getJson(`/species?${params}`);
+  }
+
+  /** The names of all visible species, for the search box. */
+  async listSpeciesNames(): Promise<SpeciesName[]> {
+    return (await this.getJson<{ species: SpeciesName[] }>('/species?all=1')).species;
   }
 
   /** One species by scientific name. Rejects with 404 when the viewer sees no photo of it. */

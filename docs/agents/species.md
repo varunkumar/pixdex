@@ -92,6 +92,7 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md).
 | Route | Contents |
 |---|---|
 | `GET /species` | List: `sort` (`name`, `count`), `q`, `limit` (48 at most), `offset`. Score 0.9 or more. Cached 120 s for each viewer |
+| `GET /species?all=1` | All names and photo counts, no covers, for the search box. Cached 120 s for each viewer |
 | `GET /species/:name` | One species by scientific name, with `canEdit`. 404 if the viewer sees no photo of it |
 | `PUT /species/:name/cover` | The viewer's cover. The photo must be visible and have this species. A new photo clears the framing |
 | `PUT /species/:name/cover/framing` | Body `{photoId, x, y, zoom}`. Sets the cover and its framing. A viewer with the default cover has no row, so this pins it. 400 invalid, 404 as for the cover |
@@ -124,6 +125,8 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md).
 - First run: use `--limit 200`, then check `wrangler d1 insights` before you scale up.
 - `GET /species`: about 1 `species_photos` row and 1 photos probe for each visible species photo, once for each viewer
   in 120 s. A species write adds 1 `photos` update and the trigger rewrites that photo's `species_photos` rows.
+- `GET /species?all=1`: one grouped pass over the visible `species_photos` rows, once for each viewer in 120 s. The
+  search box asks for it at most once in 5 minutes.
 - `PUT .../cover/framing`: 1 indexed read, 1 row written. The framing adds no read to `GET /species` or
   `GET /species/:name`
   (`viewerCovers` already reads the row) and one small JSON parse for each cover on a page (48 at most). Not measured.

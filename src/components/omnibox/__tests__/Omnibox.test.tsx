@@ -11,11 +11,12 @@ vi.mock('../../../services/api/WorkerApiClient', () => ({
     getPeople: vi.fn(),
     getKnownPeople: vi.fn(),
     getAlbums: vi.fn(),
+    listSpeciesNames: vi.fn(),
     searchPage: vi.fn(),
   },
 }));
 
-const none: OmniboxSelection = { album: '', people: [], known: [], from: '', to: '', onThisDay: '', colors: [] };
+const none: OmniboxSelection = { album: '', people: [], known: [], from: '', to: '', onThisDay: '', colors: [], species: [] };
 const own = (id: string, name: string, photoCount = 5) => ({
   id, name, faceCount: 1, photoCount, canEdit: true, cover: null,
 });
@@ -50,6 +51,7 @@ const loaded = () => waitFor(() => expect(workerApiClient.getAlbums).toHaveBeenC
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(workerApiClient.listSpeciesNames).mockResolvedValue([{ scientific: 'Panthera pardus', common: 'Leopard', photoCount: 3 }]);
   vi.mocked(workerApiClient.getPeople).mockResolvedValue([
     own('p1', 'Virat Kohli', 9),
     own('k1', 'Anil Kumar', 5),
@@ -268,7 +270,7 @@ describe('Omnibox', () => {
     expect(screen.getByRole('option', { name: /MS Dhoni/ })).toBeInTheDocument();
   });
 
-  it('the empty list offers no person rows with 5 selected, only albums', async () => {
+  it('the empty list offers no person rows with 5 selected, only species and albums', async () => {
     const selection = { ...none, people: ['k1', 'k2', 'k3', 'k4', 'k5'] };
     renderWithProviders(<Harness selection={selection} />);
     await loaded();
@@ -276,7 +278,7 @@ describe('Omnibox', () => {
     expect(await screen.findByText('Albums')).toBeInTheDocument();
     expect(screen.queryByText('Your people')).not.toBeInTheDocument();
     expect(screen.queryByText('Known personalities in your photos')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Goa Trip (album)']);
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Leopard (species)', 'Goa Trip (album)']);
   });
 
   it('the empty list has no Albums group while an album is selected', async () => {
@@ -363,5 +365,21 @@ describe('Omnibox', () => {
 
     fireEvent.keyDown(kw, { key: 'Enter' });
     expect(onSearchAgain).toHaveBeenLastCalledWith(['beach', 'sunset']);
+  });
+});
+
+describe('Omnibox species', () => {
+  it('adds a species chip from a suggestion and removes it again', async () => {
+    const onSelection = vi.fn();
+    const first = renderWithProviders(<Harness onSelection={onSelection} />);
+    await loaded();
+    type('leopard');
+    fireEvent.click(await screen.findByRole('option', { name: /Leopard/ }));
+    expect(onSelection).toHaveBeenCalledWith({ species: ['Panthera pardus'] }, '');
+    first.unmount();
+
+    renderWithProviders(<Harness onSelection={onSelection} selection={{ ...none, species: ['Panthera pardus'] }} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Leopard' }));
+    expect(onSelection).toHaveBeenLastCalledWith({ species: [] });
   });
 });

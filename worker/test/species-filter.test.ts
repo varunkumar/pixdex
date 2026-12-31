@@ -35,6 +35,11 @@ describe('speciesFilterSql', () => {
     expect(f.params).toEqual(['Elephas maximus']);
     expect(f.sql).not.toContain('Elephas');
   });
+
+  it('takes a comma list: unique names, 5 at most, all bound', () => {
+    expect(speciesFilterSql('A a, B b,,A a').params).toEqual(['A a', 'B b']);
+    expect(speciesFilterSql('a,b,c,d,e,f,g').params).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
 });
 
 describe('GET /search?species=', () => {
@@ -72,6 +77,19 @@ describe('GET /search?species=', () => {
     const body = await json('/search?album=A&species=Nope%20nope');
     expect(body.total).toBe(0);
     expect(body.results).toEqual([]);
+  });
+
+  it('ANDs several species', async () => {
+    expect(await ids('/search?species=Elephas%20maximus,Panthera%20tigris')).toEqual(['e2']);
+  });
+
+  it('lists every species name for the search box, without covers', async () => {
+    const body = await json('/species?all=1');
+    expect(body.species).toEqual([
+      { scientific: 'Elephas maximus', common: 'Asian elephant', photoCount: 3 },
+      { scientific: 'Panthera tigris', common: 'Tiger', photoCount: 2 },
+    ]);
+    expect((await json('/species?all=1', 'stranger@example.com')).species).toEqual([]);
   });
 
   it('ANDs with the people filter', async () => {

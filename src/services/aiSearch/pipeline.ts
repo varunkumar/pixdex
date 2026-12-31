@@ -38,6 +38,7 @@ export interface AiFilters {
   album?: string;
   people?: string[];
   known?: string[];
+  species?: string[];
   from?: string;
   to?: string;
   onThisDay?: string;
@@ -51,6 +52,7 @@ function cleanFilters(filters: AiFilters | undefined): AiFilters {
   if (filters.album) out.album = filters.album;
   if (filters.people?.length) out.people = filters.people;
   if (filters.known?.length) out.known = filters.known;
+  if (filters.species?.length) out.species = filters.species;
   if (filters.from) out.from = filters.from;
   if (filters.to) out.to = filters.to;
   if (filters.onThisDay) out.onThisDay = filters.onThisDay;

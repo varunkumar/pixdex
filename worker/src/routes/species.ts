@@ -254,7 +254,21 @@ async function viewerCovers(c: Ctx, names: string[]): Promise<Map<string, Cover>
   return new Map(results.map((r) => [r.scientific, { photoId: r.id, thumbnailUrl: `/thumbnails/${r.content_hash}`, framing: parseFramingJson(r.framing) }]));
 }
 
-/** `GET /species?sort=name|count&q=&limit=&offset=`: the species of the visible photos, a page of at most 48. */
+/** Every visible species with its photo count, for the search box: one grouped scan, no covers. */
+async function buildNames(c: Ctx) {
+  const scope = scopeFor(userOf(c), 'p.album');
+  const { results } = await c.env.DB.prepare(
+    `SELECT sp.scientific AS scientific, MIN(sp.common) AS common, COUNT(*) AS photoCount
+     FROM species_photos sp JOIN photos p ON p.id = sp.photo_id
+     WHERE sp.score >= ${LIST_MIN_SCORE} AND p.content_hash > ''${scope.sql} GROUP BY sp.scientific`
+  )
+    .bind(...scope.params)
+    .all<{ scientific: string; common: string; photoCount: number }>();
+  return results;
+}
+
+/** `GET /species?sort=name|count&q=&limit=&offset=`: the species of the visible photos, a page of at most 48.
+ * `GET /species?all=1`: all their names (no covers), cached like the list. */
 export async function listSpeciesRoute(c: Ctx) {
   const sort = c.req.query('sort') === 'count' ? 'count' : 'name';
   const q = (c.req.query('q') ?? '').trim().toLowerCase().slice(0, 80);
@@ -262,6 +276,10 @@ export async function listSpeciesRoute(c: Ctx) {
   const offset = Math.max(Math.floor(Number(c.req.query('offset'))) || 0, 0);
   const user = userOf(c);
   const bucket = String(Math.floor(Date.now() / (LIST_TTL_SECONDS * 1000)));
+  if (c.req.query('all') === '1') {
+    const names = await cachedText(c.env.DB, user.email, 'species-names', bucket, LIST_VERSION, async () => JSON.stringify(await buildNames(c)));
+    return c.body(`{"species":${names}}`, 200, { 'Content-Type': 'application/json' });
+  }
   const text = await cachedText(c.env.DB, user.email, 'species', bucket, LIST_VERSION, async () => JSON.stringify(await buildList(c)));
   let all = JSON.parse(text) as Summary[];
   if (q) all = all.filter((s) => s.common.toLowerCase().includes(q) || s.scientific.toLowerCase().includes(q));

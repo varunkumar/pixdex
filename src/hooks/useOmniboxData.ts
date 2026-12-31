@@ -16,6 +16,8 @@ const COLOR_CANDIDATES: Candidate[] = COLOR_NAMES.map((name) => ({
   photoCount: 0,
 }));
 
+export const MAX_SPECIES_FILTER = 5;
+
 const FIVE_MINUTES = 5 * 60 * 1000;
 const DEBOUNCE_MS = 150;
 
@@ -28,6 +30,8 @@ export interface OmniboxSelection {
   onThisDay: string;
   /** Dominant color slugs, at most 3. */
   colors: string[];
+  /** Scientific names, at most MAX_SPECIES_FILTER. */
+  species: string[];
 }
 
 /**
@@ -52,7 +56,14 @@ export function useOmniboxData(text: string, selection: OmniboxSelection) {
     staleTime: FIVE_MINUTES,
   });
 
-  const { album, people, known, from, to, onThisDay, colors } = selection;
+  const { data: speciesList = [], isSuccess: speciesLoaded } = useQuery({
+    queryKey: ['species', 'names'],
+    queryFn: () => workerApiClient.listSpeciesNames(),
+    staleTime: FIVE_MINUTES,
+  });
+
+  const { album, people, known, from, to, onThisDay, colors, species } = selection;
+  const speciesKey = species.join(',');
   const colorsKey = colors.join(',');
   const peopleKey = people.join(',');
   const knownKey = known.join(',');
@@ -74,19 +85,27 @@ export function useOmniboxData(text: string, selection: OmniboxSelection) {
       photoCount: k.photoCount,
     }));
     const albumC: Candidate[] = albumNames.map((a) => ({ kind: 'album', id: a, label: a, aliases: [], photoCount: 0 }));
-    return [...ownC, ...knownC, ...albumC, ...COLOR_CANDIDATES];
-  }, [own, knownList, albumNames]);
+    const speciesC: Candidate[] = speciesList.map((s) => ({
+      kind: 'species',
+      id: s.scientific,
+      label: s.common,
+      aliases: [s.scientific],
+      photoCount: s.photoCount,
+    }));
+    return [...ownC, ...knownC, ...albumC, ...speciesC, ...COLOR_CANDIDATES];
+  }, [own, knownList, albumNames, speciesList]);
 
   const candidates = useMemo(() => {
     const picked = new Set([...people.map((id) => `own:${id}`), ...known.map((id) => `known:${id}`)]);
     return all.filter((c) => {
       if (c.kind === 'album') return album === '';
       if (c.kind === 'color') return colors.length < MAX_PALETTE_COLORS && !colors.includes(c.id);
+      if (c.kind === 'species') return species.length < MAX_SPECIES_FILTER && !species.includes(c.id);
       return !picked.has(candidateKey(c));
     });
-    // peopleKey, knownKey and colorsKey stand in for the arrays
+    // peopleKey, knownKey, colorsKey and speciesKey stand in for the arrays
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, album, peopleKey, knownKey, colorsKey]);
+  }, [all, album, peopleKey, knownKey, colorsKey, speciesKey]);
 
   const labelFor = useCallback(
     (kind: CandidateKind, id: string): string | null => all.find((c) => c.kind === kind && c.id === id)?.label ?? null,
@@ -106,7 +125,7 @@ export function useOmniboxData(text: string, selection: OmniboxSelection) {
   const allKnown = [...known, ...newKnown];
 
   const { data: total } = useQuery({
-    queryKey: ['omnibox-both', allPeople.join(','), allKnown.join(','), album, from, to, onThisDay, colorsKey],
+    queryKey: ['omnibox-both', allPeople.join(','), allKnown.join(','), album, from, to, onThisDay, colorsKey, speciesKey],
     queryFn: async () => {
       const res = await workerApiClient.searchPage({
         ...(allPeople.length > 0 && { people: allPeople }),
@@ -116,6 +135,7 @@ export function useOmniboxData(text: string, selection: OmniboxSelection) {
         ...(to !== '' && { to }),
         ...(onThisDay !== '' && { onThisDay }),
         ...(colors.length > 0 && { colors }),
+        ...(species.length > 0 && { species }),
         limit: 1,
       });
       return res.total ?? null;
@@ -126,5 +146,5 @@ export function useOmniboxData(text: string, selection: OmniboxSelection) {
 
   const bothCount = bothShown ? { ids: bothIds, total: total ?? null } : null;
 
-  return { candidates, labelFor, spans, bothCount, listsLoaded: { people: peopleLoaded, known: knownLoaded, albums: albumsLoaded } };
+  return { candidates, labelFor, spans, bothCount, listsLoaded: { people: peopleLoaded, known: knownLoaded, albums: albumsLoaded, species: speciesLoaded } };
 }

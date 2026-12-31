@@ -8,7 +8,7 @@ import { MdSearch } from 'react-icons/md';
 import { TbCalendar, TbStar, TbTarget } from 'react-icons/tb';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { PAGE_SIZES, useListParams } from '../hooks/useListParams';
-import type { OmniboxSelection } from '../hooks/useOmniboxData';
+import { MAX_SPECIES_FILTER, type OmniboxSelection } from '../hooks/useOmniboxData';
 import { parseColorsParam } from '../services/colorParam';
 import ColorDots from './ColorDots';
 import { usePromptApiSupport } from '../hooks/usePromptApiSupport';
@@ -75,6 +75,8 @@ const Search = () => {
   const knownKey = known.join(',');
   const colors = parseColorsParam(params.get('colors'));
   const colorsKey = colors.join(',');
+  const species = [...new Set((params.get('species') ?? '').split(',').filter(Boolean))].slice(0, MAX_SPECIES_FILTER);
+  const speciesKey = species.join(',');
   // Colors without text default to "Best match": the most of the first color first, the order the Worker gives.
   const defaultSort = colors.length > 0 && q === '' ? 'relevance' : 'rating';
   const sort = (SORT_OPTIONS.find((o) => o.value === params.get('sort'))?.value ?? defaultSort) as PhotoSort | 'relevance';
@@ -106,16 +108,17 @@ const Search = () => {
   };
 
   // Plain mode: no term, album, person or date means nothing to look for, so show a prompt, not the whole library.
-  const hasCriteria = q !== '' || colors.length > 0 || album !== '' || people.length > 0 || known.length > 0 || from !== '' || to !== '' || onThisDay !== '';
+  const hasCriteria = q !== '' || colors.length > 0 || album !== '' || people.length > 0 || known.length > 0 || species.length > 0 || from !== '' || to !== '' || onThisDay !== '';
 
   const { data, isFetching, error, isPlaceholderData } = useQuery({
-    queryKey: ['search', q, album, peopleKey, knownKey, colorsKey, from, to, onThisDay, page, size, sort],
+    queryKey: ['search', q, album, peopleKey, knownKey, speciesKey, colorsKey, from, to, onThisDay, page, size, sort],
     queryFn: () =>
       workerApiClient.searchPage({
         q,
         album,
         ...(people.length > 0 && { people }),
         ...(known.length > 0 && { known }),
+        ...(species.length > 0 && { species }),
         ...(from && { from }),
         ...(to && { to }),
         ...(onThisDay && { onThisDay }),
@@ -133,9 +136,9 @@ const Search = () => {
   const personChips = people.length > 0 || known.length > 0;
   const hidePeople = state.hidePeople && !personChips;
   const leaveRoom = state.leaveRoom;
-  const filters: AiFilters = { album, people, known, from, to, onThisDay, colors };
+  const filters: AiFilters = { album, people, known, species, from, to, onThisDay, colors };
   const aiSearch = useQuery({
-    queryKey: ['ai-search', terms, hidePeople, leaveRoom, album, peopleKey, knownKey, colorsKey, from, to, onThisDay],
+    queryKey: ['ai-search', terms, hidePeople, leaveRoom, album, peopleKey, knownKey, speciesKey, colorsKey, from, to, onThisDay],
     queryFn: () => runAiSearch(terms, { hidePeople, leaveRoom }, undefined, filters),
     enabled: ai && support === 'supported' && terms.length > 0,
   });
@@ -233,6 +236,7 @@ const Search = () => {
     if (patch.album !== undefined) next.album = patch.album;
     if (patch.people !== undefined) next.people = patch.people.join(',');
     if (patch.known !== undefined) next.known = patch.known.join(',');
+    if (patch.species !== undefined) next.species = patch.species.join(',');
     if (patch.from !== undefined) next.from = patch.from;
     if (patch.to !== undefined) next.to = patch.to;
     if (patch.onThisDay !== undefined) next.onThisDay = patch.onThisDay;
@@ -293,7 +297,7 @@ const Search = () => {
           <Omnibox
             text={text}
             onText={setText}
-            selection={{ album, people, known, from, to, onThisDay, colors }}
+            selection={{ album, people, known, species, from, to, onThisDay, colors }}
             onSelection={onSelection}
             onSubmit={submit}
             onAskAi={supported ? askAi : undefined}
@@ -399,7 +403,7 @@ const Search = () => {
       </Card>
 
       {!ai && !hasCriteria && (
-        <Text c="dimmed">Enter a search term or pick an album, person or date to find photos.</Text>
+        <Text c="dimmed">Enter a search term or pick an album, person, species or date to find photos.</Text>
       )}
 
       {!ai && hasCriteria && error && <Text c="red">{errorMessage(error)}</Text>}

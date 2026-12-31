@@ -22,6 +22,7 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the 
 - AI Search runs only in the browser. It uses `GET /search` and thumbnail reads. Do not add a route or an allowlist
   entry.
 - `known=` and `people=` are AND filters. They share a cap of 5. People come first and the Worker drops extras.
+- `species=` is an AND filter too, 5 at most, with one index probe for each name.
 - People filters count only `auto` and `confirmed` faces.
 - Quote every FTS term.
 - `from`, `to` and `onThisDay` use one parser (`db/dateFilter.ts`) for search and timeline.
@@ -31,7 +32,7 @@ The core rules are in [`AGENTS.md`](../../AGENTS.md). Paths are relative to the 
 
 ### Search
 
-- Filters: text, album, `people=<id>,<id>`, `known=<Q-id>,...`, `species=<scientific name>`, `colors=` and dates.
+- Filters: text, album, `people=<id>,<id>`, `known=<Q-id>,...`, `species=<scientific name>,...`, `colors=` and dates.
   [Colors](colors.md) has the color filter, its order and its UI.
 - Synonyms apply at query time, so a change needs no re-index.
 - Category words (for example "big cat" to leopard and tiger) and word families match on word boundaries with plurals

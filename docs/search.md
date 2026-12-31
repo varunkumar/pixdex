@@ -4,7 +4,7 @@ Search examines the titles, descriptions, species, tags, environment and places 
 
 ## Use the search box
 
-The box accepts text, albums, people, known personalities and dates. Filters show as chips that you can remove.
+The box accepts text, albums, people, known personalities, species and dates. Filters show as chips that you can remove.
 
 1. Type at least 3 characters of a name. Suggestions show.
 2. Select a suggestion to add a filter. Text alone does not filter by name.
@@ -53,6 +53,12 @@ Add the new groups to `worker/src/search/word-families.json` (words that mean th
 - "Your people" are blue. Known personalities are violet and have a "known" mark. The two lists can contain the same
   real person.
 - The Timeline page has the same filter.
+
+## Filter by species
+
+- Type a common or scientific name, then pick the suggestion. An empty box also lists the species.
+- Species chips are green. You can select at most 5. A photo must contain all of them.
+- The filter uses the same species as the Species pages. It also applies to AI Search.
 
 ## Filter by color
 
