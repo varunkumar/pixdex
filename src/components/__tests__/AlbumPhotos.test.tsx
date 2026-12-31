@@ -202,6 +202,14 @@ describe('AlbumPhotos tabs', () => {
     expect(await screen.findByRole('link', { name: 'View all photos of Asha' })).toHaveAttribute('href', '/people/p1');
   });
 
+  it('links a species chip to the species page, once contents load', async () => {
+    renderAlbum('/albums/Kanha?species=Elephas%20maximus');
+    expect(await screen.findByRole('link', { name: /view all photos of/i })).toHaveAttribute(
+      'href',
+      '/species/Elephas%20maximus'
+    );
+  });
+
   it('shows no person link before contents load', async () => {
     vi.mocked(workerApiClient.getAlbumContents).mockReturnValue(new Promise(() => {}));
     renderAlbum('/albums/Kanha?people=p1');
@@ -209,7 +217,7 @@ describe('AlbumPhotos tabs', () => {
     expect(screen.queryByRole('link', { name: /view all photos/i })).not.toBeInTheDocument();
   });
 
-  it('shows no person link for a person the user does not own, nor for known or species', async () => {
+  it('shows no person link for a person the user does not own, nor for known', async () => {
     vi.mocked(workerApiClient.getAlbumContents).mockResolvedValue({
       ...CONTENTS,
       people: [{ id: 'p9', name: 'Theirs', canEdit: false, photoCount: 1, cover: null }],
@@ -219,9 +227,6 @@ describe('AlbumPhotos tabs', () => {
     expect(screen.queryByRole('link', { name: /view all photos/i })).not.toBeInTheDocument();
     await router.navigate('/albums/Kanha?known=Q1');
     expect(await screen.findByText('Some Star')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /view all photos/i })).not.toBeInTheDocument();
-    await router.navigate('/albums/Kanha?species=Elephas%20maximus');
-    expect(await screen.findByText('Asian Elephant')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /view all photos/i })).not.toBeInTheDocument();
   });
 
