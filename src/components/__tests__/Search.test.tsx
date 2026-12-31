@@ -14,6 +14,7 @@ vi.mock('../../services/api/WorkerApiClient', () => ({
     getAlbums: vi.fn(),
     getPeople: vi.fn(),
     getKnownPeople: vi.fn(),
+    listSpeciesNames: vi.fn(),
     thumbnailUrl: vi.fn((p: { thumbnailUrl?: string }) => `/api${p.thumbnailUrl}`),
   },
 }));
@@ -43,6 +44,7 @@ beforeEach(() => {
   vi.mocked(getPromptApiStatus).mockResolvedValue('unsupported');
   vi.mocked(runAiSearch).mockResolvedValue(emptyResult);
   vi.mocked(workerApiClient.getAlbums).mockResolvedValue(['Kanha', 'Kaziranga']);
+  vi.mocked(workerApiClient.listSpeciesNames).mockResolvedValue([{ scientific: 'Panthera pardus', common: 'Leopard', photoCount: 3 }]);
   vi.mocked(workerApiClient.searchPage).mockResolvedValue({ results: page(10), total: 56 });
   vi.mocked(workerApiClient.getKnownPeople).mockResolvedValue([
     { id: 'ms', name: 'MS Dhoni', aliases: ['Mahendra Singh Dhoni'], photoCount: 4 },
@@ -542,6 +544,7 @@ describe('Search (AI mode)', () => {
         album: '',
         people: [],
         known: [],
+        species: [],
         from: '',
         to: '',
         onThisDay: '',
@@ -588,6 +591,7 @@ describe('Search (AI mode)', () => {
         album: 'Kanha',
         people: [],
         known: ['ms'],
+        species: [],
         from: '2025-01-01',
         to: '2025-12-31',
         onThisDay: '',
@@ -953,5 +957,14 @@ describe('Search (AI mode)', () => {
     // each of the 48 tiles shows its note in the overlay and on the caption line
     expect(screen.getAllByText(/^matched: diya/)).toHaveLength(96);
     expect(screen.queryByText('Ranked 48.')).not.toBeInTheDocument();
+  });
+});
+
+describe('Search (species)', () => {
+  it('searches the species of the URL without a term, shows the chip, and removing it clears the param', async () => {
+    const { router } = go('/search?species=Panthera%20pardus');
+    await waitFor(() => expect(workerApiClient.searchPage).toHaveBeenCalledWith(expect.objectContaining({ species: ['Panthera pardus'] })));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Leopard' }));
+    await waitFor(() => expect(urlParams(router).get('species')).toBeNull());
   });
 });

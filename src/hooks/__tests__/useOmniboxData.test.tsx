@@ -11,6 +11,7 @@ vi.mock('../../services/api/WorkerApiClient', () => ({
     getPeople: vi.fn(),
     getKnownPeople: vi.fn(),
     getAlbums: vi.fn(),
+    listSpeciesNames: vi.fn(),
     searchPage: vi.fn(),
   },
 }));
@@ -23,7 +24,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
   </MantineProvider>
 );
 
-const none: OmniboxSelection = { album: '', people: [], known: [], from: '', to: '', onThisDay: '', colors: [] };
+const none: OmniboxSelection = { album: '', people: [], known: [], from: '', to: '', onThisDay: '', colors: [], species: [] };
 const person = (id: string, name: string | null, photoCount = 5) => ({
   id, name, faceCount: 1, photoCount, canEdit: true, cover: null,
 });
@@ -37,13 +38,26 @@ beforeEach(() => {
     { id: 'Q2', name: 'Carl Moon', aliases: ['Charlie'], photoCount: 2 },
   ]);
   vi.mocked(workerApiClient.getAlbums).mockResolvedValue(['Goa Trip']);
+  vi.mocked(workerApiClient.listSpeciesNames).mockResolvedValue([{ scientific: 'Panthera leo', common: 'Lion', photoCount: 4 }]);
   vi.mocked(workerApiClient.searchPage).mockResolvedValue({ results: [], total: 7 });
 });
 
 const loaded = async (result: { current: ReturnType<typeof useOmniboxData> }) =>
-  waitFor(() => expect(result.current.listsLoaded).toEqual({ people: true, known: true, albums: true }));
+  waitFor(() => expect(result.current.listsLoaded).toEqual({ people: true, known: true, albums: true, species: true }));
 
 describe('useOmniboxData', () => {
+  it('suggests species by common or scientific name, and not one that is picked', async () => {
+    const { result, rerender } = renderHook(({ t, s }) => useOmniboxData(t, { ...none, species: s }), {
+      wrapper,
+      initialProps: { t: 'panthera', s: [] as string[] },
+    });
+    await loaded(result);
+    await waitFor(() => expect(result.current.spans[0]?.matches[0]).toMatchObject({ kind: 'species', id: 'Panthera leo', label: 'Lion' }));
+    expect(result.current.labelFor('species', 'Panthera leo')).toBe('Lion');
+    rerender({ t: 'panthera', s: ['Panthera leo'] });
+    await waitFor(() => expect(result.current.spans).toEqual([]));
+  });
+
   it('loads each list once across text changes and searches only after the debounce, once', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

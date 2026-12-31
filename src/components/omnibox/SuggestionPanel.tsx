@@ -25,6 +25,7 @@ export interface PanelSection {
 export const OWN_GROUP = 'Your people';
 export const KNOWN_GROUP = 'Known personalities in your photos';
 export const ALBUM_GROUP = 'Albums';
+export const SPECIES_GROUP = 'Species in your photos';
 
 /** A small dot of a color name's sample, before its label. */
 export function ColorDot({ name }: { name: ColorName }) {
@@ -55,6 +56,7 @@ export function ChipLabel({ kind, label }: { kind: PanelItem['kind']; label: str
       {kind === 'known' && <VisuallyHidden> (known personality)</VisuallyHidden>}
       {kind === 'album' && <VisuallyHidden> (album)</VisuallyHidden>}
       {kind === 'color' && <VisuallyHidden> (color)</VisuallyHidden>}
+      {kind === 'species' && <VisuallyHidden> (species)</VisuallyHidden>}
     </>
   );
 }

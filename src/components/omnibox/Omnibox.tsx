@@ -1,7 +1,7 @@
 import { Box, Button, Group, Pill, PillsInput, TextInput, UnstyledButton } from '@mantine/core';
 import { useEffect, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import { MdAutoAwesome } from 'react-icons/md';
-import { useOmniboxData, type OmniboxSelection } from '../../hooks/useOmniboxData';
+import { MAX_SPECIES_FILTER, useOmniboxData, type OmniboxSelection } from '../../hooks/useOmniboxData';
 import { removeWords, type Candidate, type CandidateKind, type Span } from '../../services/omnibox/matcher';
 import { MAX_PEOPLE_FILTER } from '../../services/peopleSelection';
 import { kindColor } from '../chipStyle';
@@ -11,6 +11,7 @@ import SuggestionPanel, {
   ChipLabel,
   KNOWN_GROUP,
   OWN_GROUP,
+  SPECIES_GROUP,
   type PanelItem,
   type PanelSection,
 } from './SuggestionPanel';
@@ -74,10 +75,15 @@ export default function Omnibox(props: OmniboxProps) {
     if (expanded !== null) inputRef.current?.focus();
   }, [expanded]);
 
-  const { people, known, album, colors } = selection;
+  const { people, known, album, colors, species } = selection;
   const canAddPerson = people.length + known.length < MAX_PEOPLE_FILTER;
   const allowed = (c: Candidate) =>
-    c.kind === 'album' || (c.kind === 'color' ? colors.length < MAX_PALETTE_COLORS : canAddPerson);
+    c.kind === 'album' ||
+    (c.kind === 'color'
+      ? colors.length < MAX_PALETTE_COLORS
+      : c.kind === 'species'
+        ? species.length < MAX_SPECIES_FILTER
+        : canAddPerson);
 
   const pick = (c: Candidate, span?: Span) => {
     const patch: Partial<OmniboxSelection> =
@@ -87,6 +93,8 @@ export default function Omnibox(props: OmniboxProps) {
           ? { known: [...known, c.id] }
           : c.kind === 'color'
             ? { colors: [...colors, c.id] }
+            : c.kind === 'species'
+              ? { species: [...species, c.id] }
             : { album: c.id };
     if (span) onSelection(patch, removeWords(text, [span]));
     else onSelection(patch);
@@ -125,7 +133,7 @@ export default function Omnibox(props: OmniboxProps) {
           .filter((c) => c.kind === kind && allowed(c))
           .map((c) => ({ key: `${c.kind}:${c.id}`, kind: c.kind, label: c.label, pick: () => pick(c) })),
       });
-      sections = [group('own', OWN_GROUP), group('known', KNOWN_GROUP), group('album', ALBUM_GROUP)];
+      sections = [group('own', OWN_GROUP), group('known', KNOWN_GROUP), group('species', SPECIES_GROUP), group('album', ALBUM_GROUP)];
       layout = 'list';
     }
   } else if (expandedIndex >= 0) {
@@ -253,6 +261,11 @@ export default function Omnibox(props: OmniboxProps) {
                 onSelection({ known: known.filter((k) => k !== id) }),
               ),
             )}
+            {species.map((name) =>
+              chip('species', `species:${name}`, labelFor('species', name) ?? name, () =>
+                onSelection({ species: species.filter((s) => s !== name) }),
+              ),
+            )}
             {date && chip('date', 'date', date, () => onSelection({ from: '', to: '', onThisDay: '' }))}
             {colors.map((slug) =>
               chip('color', `color:${slug}`, colorLabel(slug), () => onSelection({ colors: colors.filter((c) => c !== slug) })),
@@ -266,7 +279,7 @@ export default function Omnibox(props: OmniboxProps) {
               aria-controls={layout !== null ? panelId : undefined}
               aria-autocomplete="list"
               aria-activedescendant={active >= 0 ? optionId(items[active].key) : undefined}
-              placeholder="Search photos, people, albums"
+              placeholder="Search photos, people, species, albums"
               value={text}
               onChange={(e) => {
                 onText(e.currentTarget.value);

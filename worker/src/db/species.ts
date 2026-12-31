@@ -5,6 +5,7 @@ import type { SpeciesEntry } from './photos';
 export const MAX_SPECIES_NAME = 200;
 /** The species list, its counts and the `species=` filter use only confident matches: score at least this (an override has 1). */
 export const LIST_MIN_SCORE = 0.9;
+const MAX_FILTER_SPECIES = 5;
 
 function parseList(text: string | null | undefined): unknown[] | null {
   if (text == null) return null;
@@ -34,12 +35,14 @@ export function effectiveSpecies(row: { species?: string | null; user_species?: 
 export const shownSpecies = (row: { species?: string | null; user_species?: string | null }): SpeciesEntry[] =>
   effectiveSpecies(row).filter((e) => e.score >= LIST_MIN_SCORE);
 
-/** AND clause on species_photos; empty when the name is undefined, blank or longer than 200 characters. */
-export function speciesFilterSql(scientific: string | undefined): { sql: string; params: unknown[] } {
-  const name = (scientific ?? '').trim();
-  if (!name || name.length > MAX_SPECIES_NAME) return { sql: '', params: [] };
-  return {
-    sql: ` AND photos.id IN (SELECT photo_id FROM species_photos WHERE scientific = ? AND score >= ${LIST_MIN_SCORE})`,
-    params: [name],
-  };
+/**
+ * `species=` as SQL: one scientific name or a comma list (5 at most). A photo must have all of them.
+ * Each name is one bound probe of `(scientific, photo_id)`.
+ */
+export function speciesFilterSql(value: string | undefined): { sql: string; params: unknown[] } {
+  const names = [...new Set((value ?? '').split(',').map((n) => n.trim()))]
+    .filter((n) => n && n.length <= MAX_SPECIES_NAME)
+    .slice(0, MAX_FILTER_SPECIES);
+  const one = ` AND photos.id IN (SELECT photo_id FROM species_photos WHERE scientific = ? AND score >= ${LIST_MIN_SCORE})`;
+  return { sql: one.repeat(names.length), params: names };
 }
