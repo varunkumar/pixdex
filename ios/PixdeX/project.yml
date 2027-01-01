@@ -32,6 +32,11 @@ targets:
         CFBundleDisplayName: PixdeX
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIBackgroundModes: [location]
+        NSLocationWhenInUseUsageDescription: Records your GPS track between Start and Stop. The track stays on this iPhone.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Records your GPS track between Start and Stop. The track stays on this iPhone.
+        INAlternativeAppNames:
+          - INAlternativeAppName: Pix Dex
         UILaunchScreen:
           UIImageName: LaunchMark
           UIColorName: LaunchBackground
@@ -48,7 +53,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.pixdex.ios
         # The PixdeX version. Set it with npm run bump, never by hand (docs/development.md).
-        MARKETING_VERSION: "1.9.1"
+        MARKETING_VERSION: "1.10.0"
         CURRENT_PROJECT_VERSION: $(MARKETING_VERSION)
         CODE_SIGN_STYLE: Automatic
         ENABLE_USER_SCRIPT_SANDBOXING: NO
