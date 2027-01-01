@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Two tabs: the site and the sync. The sync tab holds the settings.
+/// Four tabs: the site, the sync, the GPS tracks and the settings.
 struct RootView: View {
     @ObservedObject var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
@@ -13,6 +13,12 @@ struct RootView: View {
             SyncScreen(model: model)
                 .tabItem { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }
                 .tag(AppTab.sync)
+            TracksView(recorder: .shared)
+                .tabItem { Label("Tracks", systemImage: "map") }
+                .tag(AppTab.tracks)
+            NavigationStack { SettingsView(model: model) }
+                .tabItem { Label("Settings", systemImage: "gearshape") }
+                .tag(AppTab.settings)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.refreshSession() } }
@@ -34,7 +40,7 @@ private struct SiteScreen: View {
                             hasSession: model.signedIn, onSessionEnded: { Task { await model.sessionEnded() } },
                             onOpenOriginal: { original = $0 })
             } else if !model.siteConfigured {
-                Text("Open Sync, then Settings, and enter the site URL.")
+                Text("Open Settings and enter the site URL.")
                     .multilineTextAlignment(.center).padding()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -57,16 +63,11 @@ extension URL: @retroactive Identifiable { public var id: String { absoluteStrin
 
 private struct SyncScreen: View {
     @ObservedObject var model: AppModel
-    @State private var showSettings = false
 
     var body: some View {
         NavigationStack {
             SyncView(engine: model.engine)
                 .navigationTitle("Sync")
-                .toolbar { Button("Settings") { showSettings = true } }
-                .sheet(isPresented: $showSettings, onDismiss: { model.rebuildEngineIfIdle() }) {
-                    NavigationStack { SettingsView(model: model) }
-                }
         }
         .task {
             await model.requestPhotoAccess()
