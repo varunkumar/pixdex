@@ -72,7 +72,13 @@ struct SettingsView: View {
             if model.signedIn {
                 Section("Site") { Button("Sign out", role: .destructive) { Task { await model.signOut() } } }
             }
-            Section("About") { LabeledContent("Version", value: Self.version) }
+            Section("About") {
+                LabeledContent("Version", value: Self.version)
+                // A free Apple account signs for 7 days. The app does not open after this time.
+                if let expiry = SigningExpiry.current {
+                    LabeledContent("Signed until", value: expiry.formatted(date: .abbreviated, time: .shortened))
+                }
+            }
         }
         .navigationTitle("Settings")
         .onAppear(perform: load)

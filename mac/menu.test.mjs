@@ -1,7 +1,7 @@
 // Run: node --test mac/
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { menuLines, readState } from './menu.mjs';
+import { iconSvg, menuLines, readState } from './menu.mjs';
 
 const now = 1_000_000;
 const probe = (over = {}) => ({ serverUp: true, tunnelUp: true, indexing: false, installerRunning: false,
@@ -49,4 +49,11 @@ test('a failure reason cannot add menu parameters', () => {
   const line = lines.find((l) => l.includes('bash=/bin/rm'));
   assert.equal(line.split('|').length, 2);
   assert.equal(line.split('|')[1], ' size=11');
+});
+
+test('the icon has a solid dark plate, so that it shows on any wallpaper', () => {
+  const logo = '<svg><rect fill="#FFFFFF"/><circle fill="#00E5F5"/></svg>';
+  const svg = iconSvg(logo, ['serving'], 0);
+  assert.match(svg, /<rect width="512" height="512" rx="128" fill="#1b2233"\/>/);
+  assert.ok(svg.indexOf('fill="#1b2233"') < svg.indexOf('<g mask'), 'the plate is behind the logo, outside the mask');
 });
