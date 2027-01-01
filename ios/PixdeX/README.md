@@ -34,6 +34,36 @@ scripts/install-ios.sh
 - For a short command, add this line to your shell aliases:
   `alias pixdex-ios="$HOME/repos/pixdex/scripts/install-ios.sh"`
 
+## Scheduled install and menu bar
+
+`mac/scheduled-install.sh` renews the 7-day signing and installs. A `launchd` agent runs it. Do not use cron: cron
+cannot write the signing certificate.
+
+- It uses `install-ios.sh --close-if-idle`, which closes an idle PixdeX. It does not close PixdeX while PixdeX records
+  GPS or syncs (exit code 3). The script then sends a notification to the phone and tries again each minute for an hour.
+- It moves the old provisioning profile away first. Without this, the expiry date does not change.
+- After a good install, it moves one Apple Reminders item, "PixdeX expires tomorrow". The iPhone gets it from iCloud.
+- The log is `~/.local/state/pixdex-ios.log`.
+
+Write `~/Library/LaunchAgents/app.pixdex.ios-install.plist` with `ProgramArguments` set to the full path of the script
+and `StartCalendarInterval` set to your times. Load it with `launchctl bootstrap gui/$(id -u) <plist>`. Then use
+"Install now" in the menu one time, and let it use Reminders.
+
+`mac/pixdex.1m.sh` is a SwiftBar plugin. Link it: `ln -s "$PWD/mac/pixdex.1m.sh" ~/.config/swiftbar/`. The icon is
+the PixdeX logo. Each corner mark shows one thing, and the marks show together:
+
+| Mark | Meaning |
+|---|---|
+| Red up and green down arrows | An original is being sent |
+| Red crossed-out cloud | The originals server or its tunnel is down |
+| Violet magnifier | The indexer runs |
+| Blue download arrow | An install runs |
+| Amber hourglass | An install waits for PixdeX to be idle |
+| Red triangle | The last install failed |
+
+The originals server writes `~/.local/state/pixdex-originals.json`. Restart it after an update. Indexer progress
+shows only for the batch indexer. Test the menu with `node --test mac/*.test.mjs`.
+
 ## Run the app
 
 1. In Settings, enter the Worker URL, the site URL, your owner email and the phone ingest token.

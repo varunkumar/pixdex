@@ -24,6 +24,8 @@ final class AppModel: ObservableObject {
         self.auth = auth ?? AuthSession(siteURL: { settings.siteURL })
         self.handler = OriginalSchemeHandler(lookup: SyncStateLookup(state: state))
         self.pageURL = settings.siteURL
+        // A sync cannot outlive the app: a marker from a past launch is stale.
+        try? FileManager.default.removeItem(at: SyncEngine.defaultActiveMarker)
         self.engine = AppModel.makeEngine(settings: settings, state: state)
         Task { await refreshSession() }
     }
@@ -34,7 +36,8 @@ final class AppModel: ObservableObject {
                                      ingest: ingest, ownerEmail: settings.ownerEmail, speciesOn: settings.speciesOn)
         return SyncEngine(listing: PhotoKitListing(filter: settings.filter), processor: PipelineProcessor(pipeline: pipeline),
                           state: state, chargingOnly: { settings.chargingOnly },
-                          onlyChanged: { settings.onlyChanged }, environment: .live)
+                          onlyChanged: { settings.onlyChanged }, environment: .live,
+                          activeMarker: SyncEngine.defaultActiveMarker)
     }
 
     /// New settings reach the engine only when it is idle: a running sync keeps the settings it started with.

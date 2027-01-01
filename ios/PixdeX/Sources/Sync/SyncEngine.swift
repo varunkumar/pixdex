@@ -130,7 +130,9 @@ final class SyncEngine: ObservableObject {
     static let yieldEvery = 200
     static let overlap: TimeInterval = 24 * 60 * 60
 
-    @Published private(set) var progress = SyncProgress()
+    @Published private(set) var progress = SyncProgress() {
+        didSet { updateActiveMarker() }
+    }
     @Published private(set) var needsToken = false
     @Published private(set) var blocked: [String] = []
 
@@ -140,6 +142,9 @@ final class SyncEngine: ObservableObject {
     private let chargingOnly: () -> Bool
     private let onlyChanged: () -> Bool
     private let env: SyncEnvironment
+    /// A file that exists while a sync is active. `scripts/install-ios.sh` reads it before it closes the app.
+    private let activeMarker: URL?
+    private var marked = false
     private let policy = ThermalPolicy()
 
     private var task: Task<Void, Never>?
@@ -151,12 +156,27 @@ final class SyncEngine: ObservableObject {
     private var expired = false
 
     init(listing: AssetListing, processor: PhotoProcessing, state: SyncState, chargingOnly: @escaping () -> Bool,
-         onlyChanged: @escaping () -> Bool = { false }, environment: SyncEnvironment) {
+         onlyChanged: @escaping () -> Bool = { false }, environment: SyncEnvironment, activeMarker: URL? = nil) {
         (self.listing, self.processor, self.state) = (listing, processor, state)
         (self.chargingOnly, self.onlyChanged, self.env) = (chargingOnly, onlyChanged, environment)
+        self.activeMarker = activeMarker
     }
 
     var isActive: Bool { [.running, .paused, .waiting, .stopping].contains(progress.status) }
+
+    static var defaultActiveMarker: URL { URL.applicationSupportDirectory.appending(path: "PixdeX/sync-active") }
+
+    private func updateActiveMarker() {
+        guard let activeMarker, marked != isActive else { return }
+        marked = isActive
+        if marked {
+            try? FileManager.default.createDirectory(at: activeMarker.deletingLastPathComponent(),
+                                                     withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: activeMarker.path, contents: Data())
+        } else {
+            try? FileManager.default.removeItem(at: activeMarker)
+        }
+    }
 
     func start() {
         guard !isActive else { return }

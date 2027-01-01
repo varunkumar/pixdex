@@ -21,7 +21,7 @@ describe('runServeOriginals', () => {
     const code = runServeOriginals(baseConfig, { createServer });
 
     expect(code).toBe(0);
-    expect(createServer).toHaveBeenCalledWith(baseConfig);
+    expect(createServer).toHaveBeenCalledWith(baseConfig, { onTransfers: expect.any(Function) });
     expect(listen).toHaveBeenCalledWith(8787, '127.0.0.1', expect.any(Function));
   });
 
