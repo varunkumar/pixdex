@@ -49,10 +49,11 @@ export function menuLines(state) {
   return lines;
 }
 
-// Icons: the PixdeX logo, with a corner replaced by a coloured outline mark.
+// Icons: the PixdeX logo, with a corner replaced by a coloured outline mark. The plate makes it show on any
+// wallpaper: the menu bar is transparent.
 const THEMES = {
-  Dark: { white: '#FFFFFF', cyan: '#00E5F5', purple: '#A855F7', green: '#4ade80', red: '#f87171', violet: '#c084fc', blue: '#38bdf8', amber: '#fbbf24' },
-  Light: { white: '#27272a', cyan: '#0891b2', purple: '#7e22ce', green: '#15803d', red: '#dc2626', violet: '#7e22ce', blue: '#0369a1', amber: '#b45309' },
+  Dark: { plate: '#1b2233', white: '#FFFFFF', cyan: '#00E5F5', purple: '#A855F7', green: '#4ade80', red: '#f87171', violet: '#c084fc', blue: '#38bdf8', amber: '#fbbf24' },
+  Light: { plate: '#f4f4f5', white: '#27272a', cyan: '#0891b2', purple: '#7e22ce', green: '#15803d', red: '#dc2626', violet: '#7e22ce', blue: '#0369a1', amber: '#b45309' },
 };
 export const FRAMES = 4;
 const ANIMATED = ['serving', 'index', 'install', 'wait'];
@@ -84,9 +85,10 @@ export function iconSvg(logoSvg, badges, theme, frame) {
   const dot = art.match(/<circle[^>]*\/>/)?.[0] ?? '';
   const holes = badges.map((n) => `<rect x="${CORNERS[n][0] - 26}" y="${CORNERS[n][1] - 26}" width="302" height="302" rx="70" fill="#000"/>`).join('');
   const marks = badges.map((n) => `<g transform="translate(${CORNERS[n].join(' ')}) scale(${250 / 24})">${mark(n, frame, t)}</g>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 512 512" fill="none">`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 512 512" fill="none">`
+    + `<rect width="512" height="512" rx="128" fill="${t.plate}"/><g transform="translate(46 46) scale(0.82)">`
     + `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/>${holes}</mask>`
-    + `<g mask="url(#m)">${art.replace(dot, '')}</g>${dot}${marks}</svg>`;
+    + `<g mask="url(#m)">${art.replace(dot, '')}</g>${dot}${marks}</g></svg>`;
 }
 
 const run = (file, args) => new Promise((resolve) => execFile(file, args, (error, out) => resolve(error ? '' : out)));
@@ -145,7 +147,7 @@ async function main() {
     const state = readState({ ...slow, transfer, status: text ? text.split('\n') : null, now });
     const moving = state.badges.some((b) => ANIMATED.includes(b));
     frame = moving ? (frame + 1) % FRAMES : 0;
-    const out = [`| image=${await png(state.badges, slow.theme, frame)} width=18 height=18`, '---', ...menuLines(state)].join('\n');
+    const out = [`| image=${await png(state.badges, slow.theme, frame)} width=20 height=20`, '---', ...menuLines(state)].join('\n');
     if (out !== printed) {
       process.stdout.write(`${printed ? '~~~\n' : ''}${out}\n`);
       printed = out;
