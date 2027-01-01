@@ -15,7 +15,7 @@ const FACTS: Partial<Record<InsightTopic, Fact[]>> = {
   time: [{ id: 'top-weekday', data: { counts: [0, 0, 0, 100, 0, 0, 0], total: 100 } }],
   gear: [{ id: 'top-lens', data: { lens: 'Long', hits: 20, photos: 30, knownLensPhotos: 40 } }],
 };
-const thisYear = new Date().getFullYear();
+const thisYear = 2026; // the year of the mocked response date
 
 const show = (address = '/') =>
   renderWithRouter(

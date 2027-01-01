@@ -59,4 +59,15 @@ final class Settings {
         get { defaults.object(forKey: "chargingOnly") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "chargingOnly") }
     }
+
+    static let trackDistances = [5, 10, 25]
+
+    /// Metres of movement between two GPS track points.
+    var trackDistance: Int {
+        get {
+            let value = defaults.integer(forKey: "trackDistance")
+            return Self.trackDistances.contains(value) ? value : Self.trackDistances[0]
+        }
+        set { defaults.set(newValue, forKey: "trackDistance") }
+    }
 }

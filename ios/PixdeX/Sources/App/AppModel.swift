@@ -1,7 +1,7 @@
 import Photos
 import SwiftUI
 
-enum AppTab: Hashable { case site, sync }
+enum AppTab: Hashable { case site, sync, tracks, settings }
 
 /// The state of the app shell: the tab, the page to show and the sync engine. Plain on purpose.
 @MainActor

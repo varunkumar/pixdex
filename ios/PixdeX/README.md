@@ -1,7 +1,7 @@
 # PixdeX iPhone app
 
 The app indexes photos on the phone (faces, species, description, rating) and sends the result to the Worker.
-It also shows the PixdeX site and opens the original of a photo from Photos.
+It also shows the PixdeX site, opens the original of a photo from Photos, and records GPS tracks.
 
 Rules and design: [agent note](../../docs/agents/iphone-app.md).
 
@@ -46,6 +46,20 @@ scripts/install-ios.sh
 - "Find species" is off by default.
 - It skips a photo that is only in iCloud. It never downloads it.
 - If the token ends, the app asks you to sign in again.
+
+## GPS tracks
+
+Record your path while you shoot, then export it as a GPX file for Lightroom.
+
+1. Open the Tracks tab and tap "Allow location". Select "While Using", then "Always". Keep Precise Location on.
+2. Say "Hey Siri, start GPS tracking using PixdeX", or tap Start.
+3. After the shoot, say "Hey Siri, stop GPS tracking using PixdeX", or tap Stop.
+4. To export, tap Export, select days or a time range, and share the file.
+
+- Do not swipe PixdeX away during a session: the recording stops. Between sessions it is safe.
+- A track stays on this iPhone until you delete it. It is not in the iCloud backup. Deleting the app deletes it.
+- With free signing, the app stops opening after 7 days. Before a shoot, install again over the top.
+- "Point distance" in Settings sets how far you move between two points: 5 (default), 10 or 25 m.
 
 ## Models
 

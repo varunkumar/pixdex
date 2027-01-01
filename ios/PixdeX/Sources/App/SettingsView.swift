@@ -4,7 +4,7 @@ import SwiftUI
 /// The settings that the sync and the web view use. Plain on purpose.
 struct SettingsView: View {
     @ObservedObject var model: AppModel
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var workerURL = ""
     @State private var siteURL = ""
@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var speciesOn = false
     @State private var chargingOnly = true
     @State private var onlyChanged = false
+    @State private var trackDistance = Settings.trackDistances[0]
     @State private var confirmForget = false
     @State private var token = ""
     @State private var hasToken = Keychain.token() != nil
@@ -62,14 +63,24 @@ struct SettingsView: View {
                     Button("Forget sync progress", role: .destructive) { confirmForget = true }
                 }
             }
+            Section("GPS tracks") {
+                Picker("Point distance", selection: $trackDistance) {
+                    ForEach(Settings.trackDistances, id: \.self) { Text("\($0) m").tag($0) }
+                }
+                Text("A change applies to the next Start.").font(.footnote)
+            }
             if model.signedIn {
                 Section("Site") { Button("Sign out", role: .destructive) { Task { await model.signOut() } } }
             }
             Section("About") { LabeledContent("Version", value: Self.version) }
         }
         .navigationTitle("Settings")
-        .toolbar { Button("Done") { commit(); dismiss() } }
         .onAppear(perform: load)
+        // A tab has no Done button: leaving the tab or the app saves.
+        .onDisappear { commit(); model.rebuildEngineIfIdle() }
+        .onChange(of: scenePhase) { _, phase in if phase == .background { commit() } }
+        // The distance applies at once, so that a voice Start just after a change uses it.
+        .onChange(of: trackDistance) { model.settings.trackDistance = trackDistance }
         .confirmationDialog("Forget which photos are done? The next sync checks every photo again. Photos on the server stay.",
                             isPresented: $confirmForget, titleVisibility: .visible) {
             Button("Forget sync progress", role: .destructive) { model.state.forgetProgress(); model.state.saveInBackground() }
@@ -84,6 +95,7 @@ struct SettingsView: View {
         speciesOn = s.speciesOn
         chargingOnly = s.chargingOnly
         onlyChanged = s.onlyChanged
+        trackDistance = s.trackDistance
         albums = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil)
             .objects(at: IndexSet(0..<PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil).count))
             .map { ($0.localIdentifier, $0.localizedTitle ?? "Untitled") }
