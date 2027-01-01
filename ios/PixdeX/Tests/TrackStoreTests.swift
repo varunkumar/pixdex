@@ -39,6 +39,37 @@ final class TrackStoreTests: XCTestCase {
         XCTAssertEqual(TrackStore(directory: dir).sessions().map(\.points), [points])
     }
 
+    /// A failed delete must not lose the day that it keeps. A read-only folder stops an atomic replace.
+    func testFailedDeleteKeepsAllPoints() throws {
+        let dir = TrackFixtures.directory()
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let store = TrackStore(directory: dir)
+        let id = try store.begin(at: TrackFixtures.date("2027-01-01T18:00:00Z"))
+        try store.append(TrackFixtures.point("2027-01-01T18:00:00Z"), to: id)
+        try store.append(TrackFixtures.point("2027-01-01T19:00:00Z"), to: id)
+        try store.end(id)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        XCTAssertThrowsError(try store.delete(day: TrackFixtures.date("2027-01-01T18:00:00Z"),
+                                              calendar: TrackFixtures.kolkata))
+        XCTAssertEqual(store.sessions().first?.points.count, 2)
+    }
+
+    func testEndKeepsAFileThatCannotBeRead() throws {
+        let dir = TrackFixtures.directory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = TrackStore(directory: dir)
+        let id = try store.begin(at: TrackFixtures.date("2027-01-01T03:30:00Z"))
+        try store.append(TrackFixtures.point("2027-01-01T03:30:00Z"), to: id)
+        let path = dir.appending(path: "\(id).csv").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+        try store.end(id)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path)
+        XCTAssertEqual(store.sessions().first?.points.count, 1)
+    }
+
     func testBrokenLastLineIsSkipped() throws {
         let point = TrackFixtures.point("2027-01-01T03:30:00Z")
         let id = try record([point])

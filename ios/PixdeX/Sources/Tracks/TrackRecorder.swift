@@ -1,6 +1,6 @@
 import CoreLocation
 
-enum StartResult: Equatable { case started, alreadyRunning, blocked(LocationAccess) }
+enum StartResult: Equatable { case started, alreadyRunning, failed, blocked(LocationAccess) }
 enum StopResult: Equatable { case stopped(points: Int), notRunning }
 
 /// Records one session from Start to Stop. The Tracks tab and the Siri intents use `shared`.
@@ -14,10 +14,15 @@ final class TrackRecorder: ObservableObject {
     @Published private(set) var points: [TrackPoint] = []
     @Published private(set) var lastAccuracy: Double?
     @Published private(set) var access: LocationAccess
-    @Published var notice: String?
+    /// Kept on disk until Dismiss: iOS can end a background launch before the owner opens the app.
+    @Published var notice: String? {
+        didSet { defaults.set(notice, forKey: Self.noticeKey) }
+    }
 
     let store: TrackStore
     private let source: LocationSource
+    private let defaults: UserDefaults
+    private static let noticeKey = "trackNotice"
     private let distance: () -> Double
     private let now: () -> Date
     private var sessionID = ""
@@ -30,14 +35,18 @@ final class TrackRecorder: ObservableObject {
     private static let staleAge = 5.0
 
     init(source: LocationSource, store: TrackStore, distance: @escaping () -> Double = { 5 },
-         now: @escaping () -> Date = Date.init) {
+         now: @escaping () -> Date = Date.init, defaults: UserDefaults = .standard) {
         self.source = source
         self.store = store
         self.distance = distance
         self.now = now
+        self.defaults = defaults
         access = source.access
+        // No write back: property observers do not run in an initializer.
+        notice = defaults.string(forKey: Self.noticeKey)
         if store.takeInterrupted() {
             notice = "The last session ended without Stop. It ends at its last saved point."
+            defaults.set(notice, forKey: Self.noticeKey)
         }
         source.onFix = { [weak self] point in MainActor.assumeIsolated { self?.receive(point) } }
         source.onAccessChange = { [weak self] in MainActor.assumeIsolated { self?.accessChanged() } }
@@ -53,7 +62,8 @@ final class TrackRecorder: ObservableObject {
         do {
             sessionID = try store.begin(at: date)
         } catch {
-            notice = "The track file could not be made."
+            notice = "The track file could not be made. Check the free space."
+            return .failed
         }
         startedAt = date
         points = []

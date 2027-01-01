@@ -2,6 +2,7 @@ import AppIntents
 
 func spokenAnswer(_ result: StartResult) -> String {
     switch result {
+    case .failed: "The track file could not be made. GPS tracking did not start."
     case .started: "GPS tracking started."
     case .alreadyRunning: "GPS tracking is already on."
     case .blocked(.approximate): "Turn on Precise Location for PixdeX."

@@ -19,11 +19,20 @@ final class TrackRecorderTests: XCTestCase {
     private let t0 = TrackFixtures.date("2027-01-01T03:30:00Z")
     private var clock = TrackFixtures.date("2027-01-01T03:30:00Z")
     private var distance = 5.0
+    private let suite = "recorder-\(UUID().uuidString)"
+    private lazy var defaults = UserDefaults(suiteName: suite)!
     private lazy var store = TrackStore(directory: dir)
-    private lazy var recorder = TrackRecorder(source: source, store: store, distance: { [unowned self] in distance },
-                                              now: { [unowned self] in clock })
+    private lazy var recorder = makeRecorder()
 
-    override func tearDown() { try? FileManager.default.removeItem(at: dir) }
+    private func makeRecorder() -> TrackRecorder {
+        TrackRecorder(source: source, store: store, distance: { [unowned self] in distance },
+                      now: { [unowned self] in clock }, defaults: defaults)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: dir)
+        defaults.removePersistentDomain(forName: suite)
+    }
 
     /// A fix `metres` north of the first one, `seconds` after the start.
     private func fix(_ metres: Double, at seconds: Double = 1, accuracy: Double = 5) {
@@ -102,6 +111,24 @@ final class TrackRecorderTests: XCTestCase {
         XCTAssertNil(recorder.startedAt)
         XCTAssertFalse(source.running)
         XCTAssertNotNil(recorder.notice)
+    }
+
+    /// The folder is a file, so no track file can be made.
+    func testNoTrackFileMeansNoSession() throws {
+        try Data().write(to: dir)
+        XCTAssertEqual(recorder.start(), .failed)
+        XCTAssertNil(recorder.startedAt)
+        XCTAssertFalse(source.running)
+        XCTAssertNotNil(recorder.notice)
+    }
+
+    func testNoticeStaysUntilDismissed() throws {
+        _ = try store.begin(at: t0)
+        XCTAssertNotNil(makeRecorder().notice)
+        let next = makeRecorder()
+        XCTAssertNotNil(next.notice)
+        next.notice = nil
+        XCTAssertNil(makeRecorder().notice)
     }
 
     func testInterruptedNotice() throws {

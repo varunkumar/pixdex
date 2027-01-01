@@ -41,19 +41,19 @@ final class TrackStore {
     }
 
     func append(_ point: TrackPoint, to id: String) throws {
-        let line = "\(point.time.timeIntervalSince1970),\(point.latitude),\(point.longitude),"
-            + "\(point.elevation),\(point.accuracy)\n"
         let url = file(id)
         if !FileManager.default.fileExists(atPath: url.path) { try write(Data(), to: url) }
         let handle = try FileHandle(forWritingTo: url)
         defer { try? handle.close() }
         try handle.seekToEnd()
-        try handle.write(contentsOf: Data(line.utf8))
+        try handle.write(contentsOf: Data(line(point).utf8))
     }
 
     func end(_ id: String) throws {
         try? FileManager.default.removeItem(at: marker)
-        if points(id).isEmpty { try? FileManager.default.removeItem(at: file(id)) }
+        // By size, not by content: a file that cannot be read can still hold the track.
+        let size = try? FileManager.default.attributesOfItem(atPath: file(id).path)[.size] as? Int
+        if size == 0 { try? FileManager.default.removeItem(at: file(id)) }
     }
 
     /// True one time after a session that was never ended (the app was killed).
@@ -83,10 +83,15 @@ final class TrackStore {
             if kept.isEmpty {
                 try FileManager.default.removeItem(at: file(session.id))
             } else {
-                try write(Data(), to: file(session.id))
-                for point in kept { try append(point, to: session.id) }
+                // One atomic write: a kill or a full disk leaves the old file.
+                try write(Data(kept.map(line).joined().utf8), to: file(session.id))
             }
         }
+    }
+
+    private func line(_ point: TrackPoint) -> String {
+        "\(point.time.timeIntervalSince1970),\(point.latitude),\(point.longitude),"
+            + "\(point.elevation),\(point.accuracy)\n"
     }
 
     /// Readable and writable with the phone locked, after the first unlock.
