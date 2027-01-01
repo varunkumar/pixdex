@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # Build the iPhone app from this checkout and install it on a connected iPhone.
-# Usage: scripts/install-ios.sh [--force] [--device <udid>]
+# Usage: scripts/install-ios.sh [--force | --close-if-idle] [--device <udid>]
+# --close-if-idle closes a running app, but exits 3 if a GPS recording or a sync is active.
 set -euo pipefail
 
 force=0
+idle=0
 device=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --force) force=1 ;;
+    --close-if-idle) idle=1 ;;
     --device) device="${2:?--device needs a UDID}"; shift ;;
-    -h|--help) sed -n '2,3s/^# //p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,4s/^# //p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -40,13 +43,28 @@ if [ -z "$device" ]; then
   [ -n "$device" ] || fail "need exactly one paired iPhone, or use --device <udid>"
 fi
 
-# An install stops the app, and with it a sync in progress.
-if [ "$force" -eq 0 ]; then
+app_running() {
   xcrun devicectl device info processes --device "$device" >"$tmp/processes" ||
     fail "cannot reach the iPhone. Unlock it, then try again"
-  if grep -q '/PixdeX\.app/' "$tmp/processes"; then
-    fail "PixdeX is running on the iPhone. Make sure that no sync runs, close the app, or use --force"
-  fi
+  grep -q '/PixdeX\.app/' "$tmp/processes"
+}
+
+# The app keeps these files only while it records GPS or syncs.
+refuse_if_busy() {
+  app_running || return 0
+  xcrun devicectl device info files --device "$device" --domain-type appDataContainer \
+    --domain-identifier app.pixdex.ios >"$tmp/files" || fail "cannot read the app files on the iPhone"
+  local what=""
+  grep -q 'PixdeX/tracks/open' "$tmp/files" && what="records GPS"
+  grep -q 'PixdeX/sync-active' "$tmp/files" && what="syncs photos"
+  [ -z "$what" ] || { echo "install-ios: PixdeX $what. Not installed." >&2; exit 3; }
+}
+
+# An install stops the app, and with it a sync or a recording in progress.
+if [ "$idle" -eq 1 ]; then
+  refuse_if_busy
+elif [ "$force" -eq 0 ] && app_running; then
+  fail "PixdeX is running on the iPhone. Make sure that no sync runs, close the app, or use --force"
 fi
 
 echo "Source: $(git -C "$repo" log -1 --format='%h %s') ($(git -C "$repo" branch --show-current))"
@@ -58,5 +76,7 @@ xcodebuild -project PixdeX.xcodeproj -scheme PixdeX -configuration Release \
   -allowProvisioningUpdates -quiet build
 
 app="$build_dir/Build/Products/Release-iphoneos/PixdeX.app"
+# The build takes minutes: check again just before the install.
+[ "$idle" -eq 0 ] || refuse_if_busy
 xcrun devicectl device install app --device "$device" "$app"
 echo "Installed PixdeX $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")"

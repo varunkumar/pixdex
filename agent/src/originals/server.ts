@@ -17,6 +17,8 @@ export interface OriginalsServerDeps {
     config: AgentConfig,
     fileId: string
   ) => Promise<{ stream: Readable; contentType: string | null; contentLength: number | null }>;
+  /** Called with the number of transfers in progress each time it changes. The menu bar plugin shows it. */
+  onTransfers: (active: number) => void;
 }
 
 let driveClient: Promise<DriveFilesClient> | null = null;
@@ -33,7 +35,7 @@ async function defaultOpenDriveFile(config: AgentConfig, fileId: string) {
   }
 }
 
-const defaultDeps: OriginalsServerDeps = { fetchIndexedPhoto, openDriveFile: defaultOpenDriveFile };
+const defaultDeps: OriginalsServerDeps = { fetchIndexedPhoto, openDriveFile: defaultOpenDriveFile, onTransfers: () => {} };
 
 const PATH_PATTERN = /^\/originals\/([^/]+)$/;
 
@@ -47,7 +49,12 @@ export function createOriginalsServer(
   config: AgentConfig,
   deps: Partial<OriginalsServerDeps> = {}
 ): Server {
-  const { fetchIndexedPhoto: lookup, openDriveFile } = { ...defaultDeps, ...deps };
+  const { fetchIndexedPhoto: lookup, openDriveFile, onTransfers } = { ...defaultDeps, ...deps };
+  let active = 0;
+  const track = (res: ServerResponse) => {
+    onTransfers(++active);
+    res.once('close', () => onTransfers(--active));
+  };
 
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     // A malformed request target must not throw: this handler is async, so a throw stops the process.
@@ -81,6 +88,7 @@ export function createOriginalsServer(
         };
         if (file.contentLength) headers['Content-Length'] = file.contentLength;
         res.writeHead(200, headers);
+        track(res);
         file.stream.on('error', () => res.destroy());
         file.stream.pipe(res);
         return;
@@ -95,6 +103,7 @@ export function createOriginalsServer(
       const contentType = mime.lookup(photo.path) || 'application/octet-stream';
 
       res.writeHead(200, { 'Content-Type': contentType, 'Content-Length': stats.size });
+      track(res);
       const stream = createReadStream(photo.path);
       stream.on('error', () => {
         if (!res.headersSent) {

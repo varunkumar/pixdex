@@ -54,6 +54,24 @@ describe('originals server', () => {
     expect(await response.text()).toBe('fake jpeg bytes');
   });
 
+  it('reports a transfer when it starts and when it ends', async () => {
+    const onTransfers = vi.fn();
+    await start({ fetchIndexedPhoto: vi.fn().mockResolvedValue({ source: 'local', path: filePath }), onTransfers });
+
+    await (await fetch(`${baseUrl}/originals/photo-1`, { headers: AUTH })).text();
+
+    await vi.waitFor(() => expect(onTransfers.mock.calls).toEqual([[1], [0]]));
+  });
+
+  it('reports no transfer for a photo that it does not send', async () => {
+    const onTransfers = vi.fn();
+    await start({ fetchIndexedPhoto: vi.fn().mockResolvedValue(null), onTransfers });
+
+    await fetch(`${baseUrl}/originals/photo-1`, { headers: AUTH });
+
+    expect(onTransfers).not.toHaveBeenCalled();
+  });
+
   it('looks the photo up as the configured owner (read token plus OWNER_EMAIL)', async () => {
     const lookup = vi.fn().mockResolvedValue({ source: 'local', path: filePath });
     await start({ fetchIndexedPhoto: lookup });
