@@ -64,5 +64,10 @@ test('the icon has a solid plate that follows the theme', () => {
 
 // SwiftBar keeps the old menu when it restarts the plugin. Only a separator clears it.
 test('each frame starts with the separator, also the first one of a new process', () => {
-  assert.equal(frameText('QUJD', ['a', '---', 'b']), '~~~\n| image=QUJD width=20 height=20\n---\na\n---\nb\n');
+  assert.equal(frameText('QUJD', ['a', '---', 'b'], 7), '~~~\n| image=QUJD width=20 height=20 run=7\n---\na\n---\nb\n');
+});
+
+// A manual refresh dims the item until its content changes, so a new process must not repeat the old content.
+test('the same state prints different text in a new process', () => {
+  assert.notEqual(frameText('QUJD', [], 7), frameText('QUJD', [], 8));
 });

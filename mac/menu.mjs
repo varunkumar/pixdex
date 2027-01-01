@@ -49,7 +49,9 @@ export function menuLines(state) {
   return lines;
 }
 
-export const frameText = (image, lines) => `~~~\n${[`| image=${image} width=20 height=20`, '---', ...lines].join('\n')}\n`;
+// `run` is not a SwiftBar parameter. It makes the text of each process differ: a manual refresh dims the item until
+// the content changes.
+export const frameText = (image, lines, run = process.pid) => `~~~\n${[`| image=${image} width=20 height=20 run=${run}`, '---', ...lines].join('\n')}\n`;
 
 // Icons: the PixdeX logo, with a corner replaced by a coloured outline mark. The plate makes it show on any
 // wallpaper: the menu bar is transparent.
