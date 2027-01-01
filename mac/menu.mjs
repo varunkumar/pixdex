@@ -49,6 +49,8 @@ export function menuLines(state) {
   return lines;
 }
 
+export const frameText = (image, lines) => `~~~\n${[`| image=${image} width=20 height=20`, '---', ...lines].join('\n')}\n`;
+
 // Icons: the PixdeX logo, with a corner replaced by a coloured outline mark. The plate makes it show on any
 // wallpaper: the menu bar is transparent.
 const THEMES = {
@@ -147,9 +149,9 @@ async function main() {
     const state = readState({ ...slow, transfer, status: text ? text.split('\n') : null, now });
     const moving = state.badges.some((b) => ANIMATED.includes(b));
     frame = moving ? (frame + 1) % FRAMES : 0;
-    const out = [`| image=${await png(state.badges, slow.theme, frame)} width=20 height=20`, '---', ...menuLines(state)].join('\n');
+    const out = frameText(await png(state.badges, slow.theme, frame), menuLines(state));
     if (out !== printed) {
-      process.stdout.write(`${printed ? '~~~\n' : ''}${out}\n`);
+      process.stdout.write(out);
       printed = out;
     }
     await new Promise((resolve) => setTimeout(resolve, moving ? 300 : 1000));

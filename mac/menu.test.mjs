@@ -1,7 +1,7 @@
 // Run: node --test mac/
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { iconSvg, menuLines, readState } from './menu.mjs';
+import { frameText, iconSvg, menuLines, readState } from './menu.mjs';
 
 const now = 1_000_000;
 const probe = (over = {}) => ({ serverUp: true, tunnelUp: true, indexing: false, installerRunning: false,
@@ -60,4 +60,9 @@ test('the icon has a solid plate that follows the theme', () => {
   const light = iconSvg(logo, [], 'Light', 0);
   assert.ok(light.includes(plate('#f4f4f5')));
   assert.ok(light.includes('fill="#27272a"'), 'dark logo strokes on the light plate');
+});
+
+// SwiftBar keeps the old menu when it restarts the plugin. Only a separator clears it.
+test('each frame starts with the separator, also the first one of a new process', () => {
+  assert.equal(frameText('QUJD', ['a', '---', 'b']), '~~~\n| image=QUJD width=20 height=20\n---\na\n---\nb\n');
 });
