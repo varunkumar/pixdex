@@ -2,6 +2,8 @@
 
 Design: [iPhone app design](../superpowers/specs/2026-12-06-iphone-app-design.md).
 
+Also: [GPS logger](gps-logger.md).
+
 Code: `ios/PixdeX/`. Build and test: [development guide](../development.md#iphone-app).
 
 ## Sign-in hand-off
@@ -107,7 +109,7 @@ The phone reached serious heat after 4 to 11 photos.
 
 ## Web view and originals
 
-Code: `ios/PixdeX/Sources/Web/` and `Sources/App/`. Two tabs: Site (web view) and Sync (with Settings).
+Code: `ios/PixdeX/Sources/Web/` and `Sources/App/`. Four tabs: Site (web view), Sync, Tracks and Settings.
 
 - Sign-in: `AuthSession.signIn()` makes a state (32 random bytes, base64url). It opens `<siteURL>/app/auth?state=` in
   `ASWebAuthenticationSession` (not ephemeral). The callback must echo the state, else `badCallback`. The token becomes
