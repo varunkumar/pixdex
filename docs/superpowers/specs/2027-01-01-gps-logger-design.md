@@ -29,6 +29,11 @@ them as GPX (usually every 3 to 4 days). The owner uses the files in Lightroom.
 - The owner can swipe the app away between sessions. A voice start must still work. Do not swipe it away during a session.
 - A session is usually 3 to 4 hours at most.
 
+## Settings
+
+- Settings moves from a sheet on the Sync tab to its own tab.
+- "Point distance": 5 m (default), 10 m or 25 m. A change applies to the next Start.
+
 ## Map and history
 
 - The Tracks tab shows a MapKit map. During a session it shows the current track and position.
@@ -52,7 +57,7 @@ them as GPX (usually every 3 to 4 days). The owner uses the files in Lightroom.
 
 ## Builder's calls (please check)
 
-- Best accuracy with precise location. Save a point after 5 m of movement. Save also one point at Start and one at
+- Best accuracy with precise location. Save a point after 5 m of movement (the owner can select 10 or 25 m). Save also one point at Start and one at
   Stop. There is no time rule: Lightroom Classic places a photo on a straight line between two points (measured on
   83 photos of one trip), so a stay needs no repeated points.
 - A fix with an accuracy worse than 50 m is not saved.

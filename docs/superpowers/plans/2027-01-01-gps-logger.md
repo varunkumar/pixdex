@@ -186,6 +186,13 @@ shows only while access is not `ready`.
   record, and take a screenshot of the map and the history.
 - [ ] **Step 5:** Commit `feat(ios): Tracks tab with map, history and GPX export`.
 
+**Added by the owner during the build:** a fourth tab "Settings" holds `SettingsView` (the sheet on Sync goes
+away; leaving the tab calls `rebuildEngineIfIdle()`). `Settings.trackDistance: Int` (5, 10 or 25, default 5; other
+values give 5) has a "Point distance" picker. `TrackRecorder.init` takes `distance: @escaping () -> Double`, read at
+Start. Tests: `testTrackDistanceDefaultsAndRejectsOtherValues`, `testDistanceIsReadAtStart`.
+
+---
+
 ### Task 6: Docs, phone check and pull request
 
 **Files:** Modify `ios/PixdeX/README.md` (use: permission, phrases, export, 7 day signing limit, do not swipe away
