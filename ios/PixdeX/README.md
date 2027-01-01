@@ -50,7 +50,7 @@ and `StartCalendarInterval` set to your times. Load it with `launchctl bootstrap
 "Install now" in the menu one time, and let it use Reminders.
 
 `mac/pixdex.1m.sh` is a SwiftBar plugin. Link it: `ln -s "$PWD/mac/pixdex.1m.sh" ~/.config/swiftbar/`. The icon is
-the PixdeX logo on a dark plate. Each corner mark shows one thing, and the marks show together:
+the PixdeX logo on a plate that follows the theme. Each corner mark shows one thing, and the marks show together:
 
 | Mark | Meaning |
 |---|---|

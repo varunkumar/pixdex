@@ -49,10 +49,12 @@ export function menuLines(state) {
   return lines;
 }
 
-// Icons: the PixdeX logo, with a corner replaced by a coloured outline mark. The dark plate makes it show on any
+// Icons: the PixdeX logo, with a corner replaced by a coloured outline mark. The plate makes it show on any
 // wallpaper: the menu bar is transparent.
-const PLATE = '#1b2233';
-const COLORS = { white: '#FFFFFF', cyan: '#00E5F5', purple: '#A855F7', green: '#4ade80', red: '#f87171', violet: '#c084fc', blue: '#38bdf8', amber: '#fbbf24' };
+const THEMES = {
+  Dark: { plate: '#1b2233', white: '#FFFFFF', cyan: '#00E5F5', purple: '#A855F7', green: '#4ade80', red: '#f87171', violet: '#c084fc', blue: '#38bdf8', amber: '#fbbf24' },
+  Light: { plate: '#f4f4f5', white: '#27272a', cyan: '#0891b2', purple: '#7e22ce', green: '#15803d', red: '#dc2626', violet: '#7e22ce', blue: '#0369a1', amber: '#b45309' },
+};
 export const FRAMES = 4;
 const ANIMATED = ['serving', 'index', 'install', 'wait'];
 const CORNERS = { down: [262, 0], serving: [262, 0], index: [0, 262], install: [262, 262], wait: [262, 262], failed: [262, 262] };
@@ -76,14 +78,15 @@ function mark(name, frame, t) {
   }
 }
 
-export function iconSvg(logoSvg, badges, frame) {
-  const t = COLORS;
-  const art = logoSvg.replace(/<\/?svg[^>]*>|<title>.*<\/title>/g, '');
+export function iconSvg(logoSvg, badges, theme, frame) {
+  const t = THEMES[theme] ?? THEMES.Dark;
+  const art = logoSvg.replace(/<\/?svg[^>]*>|<title>.*<\/title>/g, '')
+    .replaceAll('#FFFFFF', t.white).replaceAll('#00E5F5', t.cyan).replaceAll('#A855F7', t.purple);
   const dot = art.match(/<circle[^>]*\/>/)?.[0] ?? '';
   const holes = badges.map((n) => `<rect x="${CORNERS[n][0] - 26}" y="${CORNERS[n][1] - 26}" width="302" height="302" rx="70" fill="#000"/>`).join('');
   const marks = badges.map((n) => `<g transform="translate(${CORNERS[n].join(' ')}) scale(${250 / 24})">${mark(n, frame, t)}</g>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 512 512" fill="none">`
-    + `<rect width="512" height="512" rx="128" fill="${PLATE}"/><g transform="translate(46 46) scale(0.82)">`
+    + `<rect width="512" height="512" rx="128" fill="${t.plate}"/><g transform="translate(46 46) scale(0.82)">`
     + `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/>${holes}</mask>`
     + `<g mask="url(#m)">${art.replace(dot, '')}</g>${dot}${marks}</g></svg>`;
 }
@@ -104,26 +107,27 @@ function portOpen(port) {
 
 async function slowProbe() {
   const port = Number(read(path.join(repo, 'agent/.env')).match(/^ORIGINALS_PORT=(\d+)/m)?.[1] ?? 8787);
-  const [serverUp, tunnelUp, indexing, installerRunning] = await Promise.all([
+  const [serverUp, tunnelUp, indexing, installerRunning, appearance] = await Promise.all([
     portOpen(port),
     running('cloudflared tunnel .*pixdex-originals'),
     running('src/cli\\.ts (index-(local|drive|batch)|backfill-)'),
     running('mac/scheduled-install\\.sh'),
+    run('/usr/bin/defaults', ['read', '-g', 'AppleInterfaceStyle']),
   ]);
   const progress = indexing
     ? read(path.join(repo, 'agent/.index-state/batch.log')).trimEnd().split('\n').findLast((l) => l.includes('Progress:')) ?? ''
     : '';
-  return { serverUp, tunnelUp, indexing, installerRunning, progress };
+  return { serverUp, tunnelUp, indexing, installerRunning, progress, theme: appearance.trim() === 'Dark' ? 'Dark' : 'Light' };
 }
 
 async function main() {
   const sharp = createRequire(path.join(repo, 'agent/package.json'))('sharp');
   const logo = read(path.join(repo, 'public/pixdex-icon.svg'));
   const cache = new Map();
-  const png = async (badges, frame) => {
-    const key = `${badges}/${frame}`;
+  const png = async (badges, theme, frame) => {
+    const key = `${badges}/${theme}/${frame}`;
     if (!cache.has(key)) {
-      cache.set(key, (await sharp(Buffer.from(iconSvg(logo, badges, frame))).png().toBuffer()).toString('base64'));
+      cache.set(key, (await sharp(Buffer.from(iconSvg(logo, badges, theme, frame))).png().toBuffer()).toString('base64'));
     }
     return cache.get(key);
   };
@@ -143,7 +147,7 @@ async function main() {
     const state = readState({ ...slow, transfer, status: text ? text.split('\n') : null, now });
     const moving = state.badges.some((b) => ANIMATED.includes(b));
     frame = moving ? (frame + 1) % FRAMES : 0;
-    const out = [`| image=${await png(state.badges, frame)} width=20 height=20`, '---', ...menuLines(state)].join('\n');
+    const out = [`| image=${await png(state.badges, slow.theme, frame)} width=20 height=20`, '---', ...menuLines(state)].join('\n');
     if (out !== printed) {
       process.stdout.write(`${printed ? '~~~\n' : ''}${out}\n`);
       printed = out;

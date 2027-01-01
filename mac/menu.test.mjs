@@ -51,9 +51,13 @@ test('a failure reason cannot add menu parameters', () => {
   assert.equal(line.split('|')[1], ' size=11');
 });
 
-test('the icon has a solid dark plate, so that it shows on any wallpaper', () => {
+test('the icon has a solid plate that follows the theme', () => {
   const logo = '<svg><rect fill="#FFFFFF"/><circle fill="#00E5F5"/></svg>';
-  const svg = iconSvg(logo, ['serving'], 0);
-  assert.match(svg, /<rect width="512" height="512" rx="128" fill="#1b2233"\/>/);
-  assert.ok(svg.indexOf('fill="#1b2233"') < svg.indexOf('<g mask'), 'the plate is behind the logo, outside the mask');
+  const plate = (color) => `<rect width="512" height="512" rx="128" fill="${color}"/>`;
+  const dark = iconSvg(logo, ['serving'], 'Dark', 0);
+  assert.ok(dark.includes(plate('#1b2233')));
+  assert.ok(dark.indexOf('fill="#1b2233"') < dark.indexOf('<g mask'), 'the plate is behind the logo');
+  const light = iconSvg(logo, [], 'Light', 0);
+  assert.ok(light.includes(plate('#f4f4f5')));
+  assert.ok(light.includes('fill="#27272a"'), 'dark logo strokes on the light plate');
 });
